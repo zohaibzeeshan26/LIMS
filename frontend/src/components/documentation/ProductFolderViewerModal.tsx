@@ -111,6 +111,18 @@ export const DOCUMENT_CATEGORIES: DocumentCategoryConfig[] = [
 // Alias for backwards compatibility
 export const DOCUMENT_SLOTS = DOCUMENT_CATEGORIES;
 
+export const DOCUMENT_CATEGORY_OPTIONS: string[] = [
+  'Standard Testing Procedure (STP / Method)',
+  'Calculation Sheet',
+  'Raw Material & Packaging Spec (RM / PM Spec)',
+  'Certificate of Analysis (COA) Template',
+  'Method Validation Protocol',
+  'Stability Study Protocol',
+  'Finished Product Specification (FPS)',
+  'Core / In-Process Specification',
+  'General Quality Document',
+];
+
 interface ProductFolderViewerModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -160,6 +172,9 @@ export function ProductFolderViewerModal({
   const [isUploadingInModal, setIsUploadingInModal] = useState<boolean>(false);
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [uploadCategory, setUploadCategory] = useState<string>('STP_METHOD');
+  const [uploadCustomCategory, setUploadCustomCategory] = useState<string>('');
+  const [uploadDocumentNumber, setUploadDocumentNumber] = useState<string>('');
+  const [uploadVersionNumber, setUploadVersionNumber] = useState<string>('v1.0');
   const [uploadTitle, setUploadTitle] = useState<string>('');
   const [uploadNotes, setUploadNotes] = useState<string>('');
   const [isSubmittingUpload, setIsSubmittingUpload] = useState<boolean>(false);
@@ -193,6 +208,9 @@ export function ProductFolderViewerModal({
     setIsUploadingInModal(false);
     setUploadFile(null);
     setUploadCategory('STP_METHOD');
+    setUploadCustomCategory('');
+    setUploadDocumentNumber('');
+    setUploadVersionNumber('v1.0');
     setUploadTitle('');
     setUploadNotes('');
     setUploadError(null);
@@ -200,6 +218,15 @@ export function ProductFolderViewerModal({
     if (modalFileInputRef.current) {
       modalFileInputRef.current.value = '';
     }
+  };
+
+  const getNextVersionString = (doc: ProductDocument): string => {
+    const raw = (doc.versionNumber || '').trim();
+    const match = raw.match(/v?(\d+)/i);
+    if (match) {
+      return `v${parseInt(match[1], 10) + 1}.0`;
+    }
+    return `v${(doc.version || 1) + 1}.0`;
   };
 
   const handleModalClose = () => {
@@ -228,6 +255,20 @@ export function ProductFolderViewerModal({
 
   const handleModalUploadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const effectiveCategory =
+      uploadCategory === 'OTHER_CUSTOM' ? uploadCustomCategory.trim() : uploadCategory;
+    if (!effectiveCategory) {
+      setUploadError('Please enter a custom document category.');
+      return;
+    }
+    if (!uploadDocumentNumber.trim()) {
+      setUploadError('Please enter a Document Number (e.g., QC-STP-0042).');
+      return;
+    }
+    if (!uploadVersionNumber.trim()) {
+      setUploadError('Please enter a Version Number (e.g., v1.0).');
+      return;
+    }
     if (!uploadFile) {
       setUploadError('Please choose a document file to upload.');
       return;
@@ -251,8 +292,10 @@ export function ProductFolderViewerModal({
           ? 'Penicillin Lab'
           : 'Cephalosporin Lab'
       );
-      formData.append('category', uploadCategory);
-      formData.append('docType', uploadCategory);
+      formData.append('category', effectiveCategory);
+      formData.append('docType', effectiveCategory);
+      formData.append('documentNumber', uploadDocumentNumber.trim());
+      formData.append('versionNumber', uploadVersionNumber.trim());
       if (uploadNotes.trim()) {
         formData.append('versionNotes', uploadNotes.trim());
       }
@@ -584,47 +627,149 @@ export function ProductFolderViewerModal({
                 </div>
               )}
 
-              <form onSubmit={handleModalUploadSubmit} className="space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Document Category / Type <span className="text-rose-500">*</span>
-                    </label>
-                    <select
-                      value={uploadCategory}
-                      onChange={(e) => setUploadCategory(e.target.value)}
-                      className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-500 text-slate-800 font-medium"
-                    >
-                      {DOCUMENT_CATEGORIES.map((cat) => (
-                        <option key={cat.key} value={cat.key}>
-                          {cat.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+              <form onSubmit={handleModalUploadSubmit} className="space-y-4">
+                {/* 1. Product / Drug Substance / Category (Locked to active folder) */}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5 flex items-center justify-between">
+                    <span>
+                      1. Product / Drug Substance / Category <span className="text-rose-500">*</span>
+                    </span>
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-200/80 text-slate-600">
+                      Locked to this folder
+                    </span>
+                  </label>
+                  <input
+                    type="text"
+                    value={product.brandName}
+                    readOnly
+                    disabled
+                    className="w-full text-xs rounded-lg border border-slate-300 py-2 px-3 bg-slate-100 text-slate-700 font-semibold cursor-not-allowed"
+                  />
+                </div>
 
+                {/* 2. Target Laboratory (Pre-selected & locked for active folder) */}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5 flex items-center justify-between">
+                    <span>
+                      2. Target Laboratory <span className="text-rose-500">*</span>
+                    </span>
+                    <span className="text-[10px] font-medium text-teal-700">
+                      Pre-selected for active folder
+                    </span>
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {[
+                      { id: 'GENERAL', label: 'General Lab' },
+                      { id: 'PENICILLIN', label: 'Penicillin Lab' },
+                      { id: 'CEPHALOSPORIN', label: 'Cephalosporin Lab' },
+                    ].map((lab) => {
+                      const isActiveLab = (product.laboratory || 'GENERAL').toUpperCase() === lab.id;
+                      return (
+                        <button
+                          key={lab.id}
+                          type="button"
+                          disabled
+                          className={cn(
+                            'text-xs font-semibold py-2 px-3 rounded-lg border text-center transition-all cursor-not-allowed',
+                            isActiveLab
+                              ? 'bg-teal-50 border-teal-500 text-teal-800 shadow-xs'
+                              : 'bg-slate-100/70 border-slate-200 text-slate-400 opacity-60'
+                          )}
+                        >
+                          {lab.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 3. Document Category / Type */}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    3. Document Category / Type <span className="text-rose-500">*</span>
+                  </label>
+                  <select
+                    value={uploadCategory}
+                    onChange={(e) => {
+                      setUploadCategory(e.target.value);
+                      if (e.target.value !== 'OTHER_CUSTOM') {
+                        setUploadCustomCategory('');
+                      }
+                    }}
+                    className="w-full text-xs rounded-lg border border-slate-300 py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 bg-white text-slate-900 font-medium cursor-pointer"
+                  >
+                    {DOCUMENT_CATEGORIES.map((cat) => (
+                      <option key={cat.key} value={cat.key}>
+                        {cat.name}
+                      </option>
+                    ))}
+                    <option value="OTHER_CUSTOM">Other / Custom (Type Manually)</option>
+                  </select>
+                  {uploadCategory === 'OTHER_CUSTOM' && (
+                    <input
+                      type="text"
+                      required
+                      value={uploadCustomCategory}
+                      onChange={(e) => setUploadCustomCategory(e.target.value)}
+                      placeholder="Enter custom document category..."
+                      className="mt-2 w-full text-xs rounded-lg border border-slate-300 py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 bg-white text-slate-900 font-medium"
+                    />
+                  )}
+                </div>
+
+                {/* Document Number & Version Number */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Document Title / Specification Description
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Document Number <span className="text-rose-500">*</span>
                     </label>
                     <input
                       type="text"
-                      value={uploadTitle}
-                      onChange={(e) => setUploadTitle(e.target.value)}
-                      placeholder="e.g. Finished Product Testing Procedure"
-                      className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-500 text-slate-800 font-medium placeholder:text-slate-400"
+                      required
+                      value={uploadDocumentNumber}
+                      onChange={(e) => setUploadDocumentNumber(e.target.value)}
+                      placeholder="e.g., QC-STP-0042"
+                      className="w-full text-xs rounded-lg border border-slate-300 py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 bg-white text-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Version Number <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={uploadVersionNumber}
+                      onChange={(e) => setUploadVersionNumber(e.target.value)}
+                      placeholder="e.g., v1.0"
+                      className="w-full text-xs rounded-lg border border-slate-300 py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 bg-white text-slate-900"
                     />
                   </div>
                 </div>
 
+                {/* 4. Document Title / Description Specification */}
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Select Document File <span className="text-rose-500">*</span>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    4. Document Title / Description Specification
+                  </label>
+                  <input
+                    type="text"
+                    value={uploadTitle}
+                    onChange={(e) => setUploadTitle(e.target.value)}
+                    placeholder="e.g., Finished Product Testing Procedure"
+                    className="w-full text-xs rounded-lg border border-slate-300 py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 bg-white text-slate-900"
+                  />
+                </div>
+
+                {/* 5. Select Document File */}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    5. Select Document File <span className="text-rose-500">*</span>
                   </label>
                   <input
                     ref={modalFileInputRef}
                     type="file"
-                    accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.png,.jpg,.jpeg,.txt"
+                    accept="*/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,image/*"
                     onChange={handleFileChange}
                     className="hidden"
                   />
@@ -635,7 +780,7 @@ export function ProductFolderViewerModal({
                       'border-2 border-dashed rounded-xl p-4 text-center cursor-pointer transition-all',
                       uploadFile
                         ? 'border-teal-500 bg-teal-50/50 hover:bg-teal-50/70'
-                        : 'border-slate-300 hover:border-teal-400 bg-white hover:bg-slate-50'
+                        : 'border-slate-300 hover:border-teal-400 bg-white hover:bg-teal-50/20'
                     )}
                   >
                     {uploadFile ? (
@@ -658,8 +803,8 @@ export function ProductFolderViewerModal({
                         <p className="text-xs font-semibold text-slate-700">
                           Click to browse or drop any document file here
                         </p>
-                        <p className="text-[10px] text-slate-400 mt-0.5">
-                          Word (.docx, .doc), Excel (.xlsx, .xls, .csv), PDF, Images • Up to 100MB
+                        <p className="text-[10px] text-teal-600 font-medium mt-0.5">
+                          All formats supported (Word, PDF, Excel, Text, Images) • Up to 100MB
                         </p>
                       </div>
                     )}
@@ -678,7 +823,13 @@ export function ProductFolderViewerModal({
 
                   <button
                     type="submit"
-                    disabled={!uploadFile || isSubmittingUpload}
+                    disabled={
+                      (uploadCategory === 'OTHER_CUSTOM' && !uploadCustomCategory.trim()) ||
+                      !uploadDocumentNumber.trim() ||
+                      !uploadVersionNumber.trim() ||
+                      !uploadFile ||
+                      isSubmittingUpload
+                    }
                     className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-xs transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {isSubmittingUpload ? (
@@ -689,7 +840,7 @@ export function ProductFolderViewerModal({
                     ) : (
                       <>
                         <UploadCloud className="w-3.5 h-3.5" />
-                        <span>Upload to this Folder</span>
+                        <span>Upload & Link Document</span>
                       </>
                     )}
                   </button>
@@ -805,7 +956,9 @@ export function ProductFolderViewerModal({
                 <div className="space-y-1.5">
                   {productDocs.map((doc, idx) => {
                     const matchedCat = DOCUMENT_CATEGORIES.find(
-                      (c) => c.key === doc.category || c.name === doc.category
+                      (c) =>
+                        c.key.toLowerCase() === (doc.category || '').toLowerCase() ||
+                        c.name.toLowerCase() === (doc.category || '').toLowerCase()
                     );
                     const isWord =
                       doc.fileName.toLowerCase().endsWith('.docx') ||
@@ -847,7 +1000,7 @@ export function ProductFolderViewerModal({
                             >
                               {fileIcon} {fileTypeLabel}
                             </span>
-                            {matchedCat && (
+                            {matchedCat ? (
                               <span
                                 className={cn(
                                   'text-[10px] font-bold px-1.5 py-0.5 rounded border uppercase tracking-wider',
@@ -858,7 +1011,11 @@ export function ProductFolderViewerModal({
                               >
                                 {matchedCat.shortLabel}
                               </span>
-                            )}
+                            ) : doc.category ? (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded border uppercase tracking-wider bg-slate-100 text-slate-700 border-slate-200">
+                                {doc.category}
+                              </span>
+                            ) : null}
                             {doc.deleteStatus === 'APPROVED' ? (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold">
                                 <CheckCircle2 className="w-3 h-3 text-emerald-600" />
@@ -938,7 +1095,19 @@ export function ProductFolderViewerModal({
                                     type="button"
                                     onClick={() => {
                                       setOpenActionMenuId(null);
-                                      setUploadCategory(doc.category || 'STP_METHOD');
+                                      const isBuiltInCat = DOCUMENT_CATEGORIES.some((c) => c.key === doc.category);
+                                      if (isBuiltInCat) {
+                                        setUploadCategory(doc.category);
+                                        setUploadCustomCategory('');
+                                      } else if (doc.category) {
+                                        setUploadCategory('OTHER_CUSTOM');
+                                        setUploadCustomCategory(doc.category);
+                                      } else {
+                                        setUploadCategory('STP_METHOD');
+                                        setUploadCustomCategory('');
+                                      }
+                                      setUploadDocumentNumber(doc.documentNumber || '');
+                                      setUploadVersionNumber(getNextVersionString(doc));
                                       setUploadTitle(doc.title || doc.fileName);
                                       setUploadNotes(`Revision update for ${doc.fileName}`);
                                       setUploadError(null);

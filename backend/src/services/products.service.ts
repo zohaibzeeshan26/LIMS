@@ -37,6 +37,8 @@ export class ProductsService {
             fileSize: true,
             mimeType: true,
             category: true,
+            documentNumber: true,
+            versionNumber: true,
             version: true,
             versionNotes: true,
             uploadedById: true,
@@ -311,8 +313,8 @@ export class ProductsService {
       });
     }
 
-    // Document category (e.g. STP_METHOD, FINISHED_SPEC, CORE_SPEC, CALCULATION_GUIDELINE, RAW_MATERIAL_SPEC, etc.)
-    const docCategory = (data.docType || data.category || 'GENERAL_DOC').trim().toUpperCase();
+    // Document category (supports standard keys and custom user-entered category names)
+    const docCategory = (data.docType || data.category || 'GENERAL_DOC').trim();
 
     // Determine document version for this specific file
     const matchingDocs = product.documents.filter(
