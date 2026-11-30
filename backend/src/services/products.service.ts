@@ -228,6 +228,8 @@ export class ProductsService {
     labName?: string;
     docType?: string;
     category?: string;
+    documentNumber?: string;
+    versionNumber?: string;
     file: Express.Multer.File;
     user: any;
   }) {
@@ -348,6 +350,8 @@ export class ProductsService {
         productCode: product.atmCode,
         category: docCategory,
         title: data.title?.trim() || defaultTitle,
+        documentNumber: data.documentNumber?.trim() || null,
+        versionNumber: data.versionNumber?.trim() || `v${nextVersion}.0`,
         fileName: data.file.originalname,
         fileSize: data.file.size,
         mimeType,
@@ -539,6 +543,10 @@ export class ProductsService {
       throw new AppError('Document not found', 404);
     }
 
+    if (user?.id && doc.deleteRequestedById && doc.deleteRequestedById === user.id) {
+      throw new AppError('Forbidden: You cannot approve your own deletion request', 403);
+    }
+
     const userRole = String(user?.role || '').toUpperCase();
     const isAdmin = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN' || userRole === 'HOD';
 
@@ -726,6 +734,10 @@ export class ProductsService {
       throw new AppError('Document not found', 404);
     }
 
+    if (user?.id && doc.deleteRequestedById && doc.deleteRequestedById === user.id) {
+      throw new AppError('Forbidden: You cannot approve your own deletion request', 403);
+    }
+
     const userRoleStr = String(user?.role || 'ADMIN');
     const isUserHOD =
       userRoleStr === 'HOD' ||
@@ -788,6 +800,10 @@ export class ProductsService {
 
     if (!doc) {
       throw new AppError('Document not found', 404);
+    }
+
+    if (user?.id && doc.deleteRequestedById && doc.deleteRequestedById === user.id) {
+      throw new AppError('Forbidden: You cannot approve your own deletion request', 403);
     }
 
     const userRoleStr = String(user?.role || 'ADMIN');

@@ -25,36 +25,59 @@ export class AuthService {
     const cleanPass = (pass || '').trim();
     const lower = cleanId.toLowerCase();
 
-    // 1. Smart role / name priority lookup
-    let user: any = null;
-    if (lower === 'hod' || lower === 'jamil' || lower.includes('jamil') || lower.includes('muhammad.jamil')) {
-      user = await this.prisma.user.findFirst({ where: { username: 'admin.office' } });
-    } else if (lower === 'manager' || lower === 'raza' || lower.includes('raza') || lower === 'qc' || lower.includes('qc') || lower.includes('analyst')) {
-      user = await this.prisma.user.findFirst({ where: { username: 'qc.analyst' } });
-    } else if (lower === 'deputy' || lower === 'azaz' || lower.includes('azaz') || lower.includes('deputy')) {
-      user = await this.prisma.user.findFirst({ where: { username: 'deputy.manager' } });
-    } else if (lower.includes('doc') || lower.includes('officer') || lower === 'asim' || lower.includes('asim')) {
-      user = await this.prisma.user.findFirst({ where: { username: 'doc.manager' } });
-    } else if (lower.includes('reg') || lower.includes('registration') || lower.includes('hamza')) {
-      user = await this.prisma.user.findFirst({ where: { username: 'reg.analyst' } });
-    } else if (lower === 'admin' || lower.includes('zohaib') || lower.includes('zeeshan') || lower === 'lims.office') {
-      user = await this.prisma.user.findFirst({ where: { username: 'admin' } });
-    } else if (lower === 'superadmin') {
-      user = await this.prisma.user.findFirst({ where: { username: 'superadmin' } });
-    } else if (lower === '0012' || lower.includes('nasir')) {
-      user = await this.prisma.user.findFirst({ where: { username: '0012' } });
+    // 1. Direct exact username, email, or employee ID match
+    let user = await this.prisma.user.findFirst({
+      where: {
+        OR: [
+          { username: { equals: cleanId, mode: 'insensitive' } },
+          { email: { equals: cleanId, mode: 'insensitive' } },
+          { employeeId: { equals: cleanId, mode: 'insensitive' } },
+        ],
+      },
+    });
+
+    // 2. Smart role / nickname / abbreviation fallback
+    if (!user) {
+      if (lower === 'hod' || lower === 'jamil' || lower.includes('jamil') || lower.includes('muhammad.jamil') || lower === '002') {
+        user = await this.prisma.user.findFirst({
+          where: { OR: [{ username: 'hod' }, { username: '002' }, { username: 'admin.office' }] },
+        });
+      } else if (lower === 'manager' || lower === 'qc.manager' || lower === 'qcmanager' || lower.includes('raza')) {
+        user = await this.prisma.user.findFirst({
+          where: { OR: [{ username: 'qc.manager' }, { username: 'qc.analyst' }] },
+        });
+      } else if (lower === 'deputy' || lower === 'deputy.manager' || lower === 'deputymanager' || lower.includes('azaz')) {
+        user = await this.prisma.user.findFirst({ where: { username: 'deputy.manager' } });
+      } else if (lower === 'shift' || lower === 'shift.incharge' || lower === 'shiftincharge' || lower.includes('amir')) {
+        user = await this.prisma.user.findFirst({ where: { username: 'shift.incharge' } });
+      } else if (lower === 'qa' || lower === 'qa.manager' || lower === 'qamanager') {
+        user = await this.prisma.user.findFirst({ where: { username: 'qa.manager' } });
+      } else if (lower === 'auditor' || lower === 'audit') {
+        user = await this.prisma.user.findFirst({ where: { username: 'auditor' } });
+      } else if (lower === 'doc.officer' || lower === 'docofficer' || lower === 'officer') {
+        user = await this.prisma.user.findFirst({ where: { username: 'doc.officer' } });
+      } else if (lower.includes('doc') || lower === 'asim' || lower.includes('asim')) {
+        user = await this.prisma.user.findFirst({ where: { username: 'doc.manager' } });
+      } else if (lower === 'testing' || lower === 'testing.analyst' || lower === 'testinganalyst') {
+        user = await this.prisma.user.findFirst({ where: { username: 'testing.analyst' } });
+      } else if (lower.includes('reg') || lower.includes('registration') || lower.includes('hamza') || lower === 'technician') {
+        user = await this.prisma.user.findFirst({ where: { username: 'reg.analyst' } });
+      } else if (lower === 'qc' || lower === 'analyst' || lower === 'qcanalyst' || lower === 'qc.analyst') {
+        user = await this.prisma.user.findFirst({ where: { username: 'qc.analyst' } });
+      } else if (lower === 'admin' || lower.includes('zohaib') || lower.includes('zeeshan') || lower === 'lims.office') {
+        user = await this.prisma.user.findFirst({ where: { username: 'admin' } });
+      } else if (lower === 'superadmin') {
+        user = await this.prisma.user.findFirst({ where: { username: 'superadmin' } });
+      } else if (lower === '0012' || lower.includes('nasir')) {
+        user = await this.prisma.user.findFirst({ where: { username: '0012' } });
+      }
     }
 
-    // 2. Primary lookup by email, username, employee ID, or full name
+    // 3. Fallback partial full name search
     if (!user) {
       user = await this.prisma.user.findFirst({
         where: {
-          OR: [
-            { email: { equals: cleanId, mode: 'insensitive' } },
-            { username: { equals: cleanId, mode: 'insensitive' } },
-            { employeeId: { equals: cleanId, mode: 'insensitive' } },
-            { fullName: { contains: cleanId, mode: 'insensitive' } },
-          ],
+          fullName: { contains: cleanId, mode: 'insensitive' },
         },
       });
     }
@@ -139,7 +162,7 @@ export class AuthService {
   async login(loginDto: LoginDto, ipAddress?: string) {
     const user = await this.validateUser(loginDto.email, loginDto.password);
     if (!user) {
-      throw new UnauthorizedException('Invalid email, employee ID, or password');
+      throw new UnauthorizedException('Invalid Employee ID or password');
     }
 
     if (!user.isActive) {

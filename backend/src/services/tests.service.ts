@@ -1,5 +1,6 @@
 import { prisma } from '../config/prisma';
 import { AppError } from '../middlewares/error.middleware';
+import { isAssignedOnlyRole } from '../config/rbac';
 
 export class TestsService {
   async findAllSpecifications() {
@@ -62,6 +63,15 @@ export class TestsService {
     });
 
     if (!test) throw new AppError('Sample test not found', 404);
+
+    if (
+      user &&
+      isAssignedOnlyRole(user.role) &&
+      test.analystId !== user.id &&
+      test.sample?.assignedToId !== user.id
+    ) {
+      throw new AppError('Forbidden: You can only record results for tests assigned to you', 403);
+    }
 
     let calculatedResultStatus: 'WITHIN_SPEC' | 'OUT_OF_SPEC' | 'NOT_TESTED' = 'WITHIN_SPEC';
 
@@ -133,10 +143,28 @@ export class TestsService {
   async verifyTest(id: string, user: any) {
     const test = await prisma.sampleTest.findUnique({
       where: { id },
-      include: { testSpecification: true },
+      include: { testSpecification: true, sample: true },
     });
 
     if (!test) throw new AppError('Sample test not found', 404);
+
+    if (
+      user?.id &&
+      (test.analystId === user.id ||
+        test.sample?.submittedByUserId === user.id ||
+        test.sample?.assignedToId === user.id)
+    ) {
+      throw new AppError('Forbidden: You cannot review or approve your own work', 403);
+    }
+
+    if (
+      user &&
+      isAssignedOnlyRole(user.role) &&
+      test.analystId !== user.id &&
+      test.sample?.assignedToId !== user.id
+    ) {
+      throw new AppError('Forbidden: You can only record results for tests assigned to you', 403);
+    }
 
     return prisma.$transaction(async (tx) => {
       const updated = await tx.sampleTest.update({

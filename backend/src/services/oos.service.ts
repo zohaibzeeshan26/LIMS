@@ -94,6 +94,9 @@ export class OosService {
     if (!oos) throw new AppError('OOS incident not found', 404);
 
     const isClosing = dto.qaApprovalStatus === 'APPROVED' || dto.phaseOneStatus === 'CONCLUDED';
+    if ((dto.qaApprovalStatus || isClosing) && user?.id && oos.reportedById === user.id) {
+      throw new AppError('Forbidden: You cannot approve or close your own OOS incident', 403);
+    }
     const closedAt = isClosing ? new Date() : oos.closedAt;
     const qaManagerId = dto.qaApprovalStatus ? user.id : oos.qaManagerId;
 

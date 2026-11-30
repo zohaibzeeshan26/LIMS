@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { ENV } from '../config/env';
 import { prisma } from '../config/prisma';
 import { AuthUser } from '../types/express';
+import { resolveEffectivePermissions } from '../config/rbac';
 
 export async function authenticateToken(req: Request, res: Response, next: NextFunction): Promise<void> {
   const authHeader = req.headers.authorization;
@@ -30,6 +31,19 @@ export async function authenticateToken(req: Request, res: Response, next: NextF
         employeeId: true,
         department: true,
         isActive: true,
+        mustChangePassword: true,
+        assignedLab: true,
+        allowedLabs: true,
+        permissions: {
+          select: { permissionKey: true },
+        },
+        accessAuditsTarget: {
+          where: {
+            action: { in: ['USER_CREATED', 'PERMISSIONS_CHANGED', 'ROLE_CHANGED'] },
+          },
+          select: { id: true },
+          take: 1,
+        },
       },
     });
 
@@ -41,10 +55,55 @@ export async function authenticateToken(req: Request, res: Response, next: NextF
       return;
     }
 
-    req.user = user as AuthUser;
+    const explicitKeys = user.permissions.map((p) => p.permissionKey);
+    const hasExplicitConfig = explicitKeys.length > 0 || user.accessAuditsTarget.length > 0;
+    const effectivePermissions = resolveEffectivePermissions(
+      user.role,
+      explicitKeys,
+      hasExplicitConfig
+    );
 
-    // RBAC GUARD (Requirement 9 & 11): HOD role has strictly Read-Only surveillance permissions.
-    // HOD can monitor all modules, users, and activities, but CANNOT add, edit, delete, assign, approve, or modify data.
+    const allowedLabs =
+      user.allowedLabs && user.allowedLabs.length > 0
+        ? user.allowedLabs
+        : user.assignedLab
+        ? [user.assignedLab]
+        : [];
+
+    req.user = {
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      username: user.username || undefined,
+      fullName: user.fullName,
+      employeeId: user.employeeId,
+      department: user.department,
+      isActive: user.isActive,
+      mustChangePassword: user.mustChangePassword,
+      assignedLab: user.assignedLab,
+      allowedLabs,
+      permissions: effectivePermissions,
+    } as AuthUser;
+
+    // Enforce first-login password change before accessing any non-auth resource
+    if (user.mustChangePassword) {
+      const url = req.originalUrl || req.url || '';
+      const allowedDuringPasswordReset =
+        url.includes('/auth/me') ||
+        url.includes('/auth/logout') ||
+        url.includes('/auth/change-password') ||
+        url.includes('/auth/refresh');
+      if (!allowedDuringPasswordReset) {
+        res.status(403).json({
+          statusCode: 403,
+          code: 'MUST_CHANGE_PASSWORD',
+          message: 'Password change required before accessing the system',
+        });
+        return;
+      }
+    }
+
+    // RBAC GUARD: HOD role has strictly Read-Only surveillance permissions.
     const isHOD =
       user.role === 'HOD' ||
       (user.role === 'ADMIN' &&
@@ -55,13 +114,13 @@ export async function authenticateToken(req: Request, res: Response, next: NextF
 
     if (isHOD && isMutation) {
       const url = req.originalUrl || req.url || '';
-      // Allow logging an audit activity, logout, and document deletion approval/rejection only
       const isAllowedAudit = url.includes('/audit');
       const isAllowedLogout = url.includes('/auth/logout');
+      const isAllowedChangePassword = url.includes('/auth/change-password');
       const isAllowedDocApproval =
         url.includes('/approve-deletion') || url.includes('/reject-deletion');
 
-      if (!isAllowedAudit && !isAllowedLogout && !isAllowedDocApproval) {
+      if (!isAllowedAudit && !isAllowedLogout && !isAllowedChangePassword && !isAllowedDocApproval) {
         res.status(403).json({
           statusCode: 403,
           error: 'Forbidden',

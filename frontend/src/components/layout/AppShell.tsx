@@ -7,7 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { NewSampleModal } from '@/components/samples/NewSampleModal';
 import { cn } from '@/lib/utils';
-import { canAccessPath, getEffectiveUserPermissions } from '@/lib/rbac';
+import { canAccessPath, getEffectiveUserPermissions, getPermittedWorkAreas } from '@/lib/rbac';
 import { getRoleDashboardPath } from '@/lib/roleRouting';
 import {
   FlaskConical,
@@ -154,6 +154,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
+  const hidePortalBackButton =
+    (user.role || '').toUpperCase() === 'DOCUMENTATION_MANAGER' ||
+    ((user.role || '').toUpperCase() !== 'SUPER_ADMIN' &&
+      (user.role || '').toUpperCase() !== 'ADMIN' &&
+      getPermittedWorkAreas(user).length <= 1);
+
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
       {/* Left Slider Navigation Drawer — Shown on all workspace pages */}
@@ -171,50 +177,49 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {/* Workspace Top Header (shown on all pages except Portal Hub which has its own header) */}
         {!isPortalPage && (
           <header className="sticky top-0 z-40 bg-white border-b border-slate-200/90 shadow-2xs px-3 sm:px-6 py-2 sm:py-2.5 flex items-center justify-between gap-2 sm:gap-4 shrink-0">
-            {/* Left Actions */}
-            <div className="flex items-center gap-1.5 sm:gap-2">
+            {/* Left Actions + Collapsed-Sidebar Brand Mark */}
+            <div className="flex items-center gap-2 sm:gap-3">
               <button
                 type="button"
                 onClick={() => setSidebarOpen(!sidebarOpen)}
                 className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border border-blue-200 bg-blue-50/80 hover:bg-blue-100 text-blue-700 text-xs font-bold shadow-2xs hover:shadow-xs transition-all cursor-pointer"
-                title={sidebarOpen ? 'Collapse Left Slider' : 'Open Left Slider'}
+                title={sidebarOpen ? 'Collapse Sidebar' : 'Open Sidebar'}
               >
                 <PanelLeft className="h-4 w-4" />
-                <span className="hidden sm:inline">{sidebarOpen ? 'Collapse Slider' : 'Slider'}</span>
+                <span className="hidden sm:inline">{sidebarOpen ? 'Collapse Sidebar' : 'Sidebar'}</span>
               </button>
 
-              <Link
-                href="/"
-                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 text-xs font-semibold shadow-2xs transition-all cursor-pointer"
-                title="Return to Main Portal"
-              >
-                <ArrowLeft className="h-3.5 w-3.5 text-slate-500" />
-                <span className="hidden sm:inline">Portal Hub</span>
-              </Link>
-            </div>
-
-            {/* Center: Brand (visible when slider is collapsed) */}
-            <div
-              className={cn(
-                'flex items-center gap-2 transition-opacity',
-                showSidebar && sidebarOpen ? 'lg:opacity-0 lg:pointer-events-none' : 'opacity-100'
+              {!hidePortalBackButton && (
+                <Link
+                  href="/"
+                  className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 text-xs font-semibold shadow-2xs transition-all cursor-pointer"
+                  title="Return to Main Portal"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5 text-slate-500" />
+                  <span className="hidden sm:inline">Portal Hub</span>
+                </Link>
               )}
-            >
-              <Link href="/" className="flex items-center gap-2 group">
-                <div className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-2.5 py-1 rounded-xl bg-[#0B1A30] border border-slate-800 shadow-xs group-hover:bg-[#071324] transition-colors">
-                  <div className="h-6 sm:h-7 w-6 sm:w-7 rounded-lg bg-white p-0.5 flex items-center justify-center shadow-2xs shrink-0">
-                    <img
-                      src="/city-pharma-logo.png"
-                      alt="Citi Pharma Logo"
-                      className="h-full w-full object-contain"
-                    />
-                  </div>
-                  <span className="hidden sm:inline font-black text-white tracking-tight text-xs sm:text-sm">Citi Pharma</span>
-                  <span className="text-[8px] sm:text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-[#0066FF] text-white">
+
+              {/* Brand Mark (visible on left when sidebar is collapsed) */}
+              {(!showSidebar || !sidebarOpen) && (
+                <Link
+                  href={hidePortalBackButton ? '/documentation-manager' : '/'}
+                  className="flex items-center gap-2 border-l border-slate-200 pl-3 group"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/city-pharma-logo.png"
+                    alt="Citi Pharma Logo"
+                    className="h-8 w-8 object-contain shrink-0"
+                  />
+                  <span className="hidden sm:inline text-slate-900 font-bold text-base tracking-tight">
+                    Citi Pharma
+                  </span>
+                  <span className="bg-teal-50 text-teal-700 border border-teal-200 text-xs font-semibold px-2 py-0.5 rounded-md">
                     LIMS
                   </span>
-                </div>
-              </Link>
+                </Link>
+              )}
             </div>
 
             {/* Right: Authenticated User Badge & Sign Out */}

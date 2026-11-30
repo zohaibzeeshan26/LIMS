@@ -8,5 +8,6 @@ router.post('/login', (req, res, next) => authController.login(req, res, next));
 router.post('/refresh', (req, res, next) => authController.refresh(req, res, next));
 router.post('/logout', authenticateToken, (req, res, next) => authController.logout(req, res, next));
 router.get('/me', authenticateToken, (req, res, next) => authController.getProfile(req, res, next));
+router.post('/change-password', authenticateToken, (req, res, next) => authController.changePassword(req, res, next));
 
 export default router;

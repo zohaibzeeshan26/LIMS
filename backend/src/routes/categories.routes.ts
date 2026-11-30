@@ -1,15 +1,18 @@
 import { Router } from 'express';
 import { categoriesController } from '../controllers/categories.controller';
 import { authenticateToken } from '../middlewares/auth.middleware';
-import { requireRoles } from '../middlewares/roles.middleware';
-import { Role } from '@prisma/client';
+import { requireAnyPermission, requirePermission } from '../middlewares/roles.middleware';
 
 const router = Router();
 
 router.use(authenticateToken);
 
-router.get('/', (req, res, next) => categoriesController.findAll(req, res, next));
-router.post('/', requireRoles(Role.ADMIN, Role.QA_MANAGER), (req, res, next) =>
+router.get(
+  '/',
+  requireAnyPermission('instruments.view', 'samples.view', 'testing.view', 'documents.view'),
+  (req, res, next) => categoriesController.findAll(req, res, next)
+);
+router.post('/', requirePermission('instruments.create'), (req, res, next) =>
   categoriesController.create(req, res, next)
 );
 

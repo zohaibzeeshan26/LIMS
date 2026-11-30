@@ -539,6 +539,8 @@ export interface ProductDocument {
   productCode: string;
   category: string;
   title: string;
+  documentNumber?: string | null;
+  versionNumber?: string | null;
   fileName: string;
   fileSize: number;
   mimeType: string;

@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { prisma } from '../config/prisma';
 import { ENV } from '../config/env';
 import { AppError } from '../middlewares/error.middleware';
+import { resolveEffectivePermissions } from '../config/rbac';
 
 export class AuthService {
   async validateUser(identifier: string, pass: string) {
@@ -11,36 +12,59 @@ export class AuthService {
     const cleanPass = (pass || '').trim();
     const lower = cleanId.toLowerCase();
 
-    // 1. Smart role / name priority lookup
-    let user: any = null;
-    if (lower === 'hod' || lower === 'jamil' || lower.includes('jamil') || lower.includes('muhammad.jamil')) {
-      user = await prisma.user.findFirst({ where: { username: 'admin.office' } });
-    } else if (lower === 'manager' || lower === 'raza' || lower.includes('raza') || lower === 'qc' || lower.includes('qc') || lower.includes('analyst')) {
-      user = await prisma.user.findFirst({ where: { username: 'qc.analyst' } });
-    } else if (lower === 'deputy' || lower === 'azaz' || lower.includes('azaz') || lower.includes('deputy')) {
-      user = await prisma.user.findFirst({ where: { username: 'deputy.manager' } });
-    } else if (lower.includes('doc') || lower.includes('officer') || lower === 'asim' || lower.includes('asim')) {
-      user = await prisma.user.findFirst({ where: { username: 'doc.manager' } });
-    } else if (lower.includes('reg') || lower.includes('registration') || lower.includes('hamza')) {
-      user = await prisma.user.findFirst({ where: { username: 'reg.analyst' } });
-    } else if (lower === 'admin' || lower.includes('zohaib') || lower.includes('zeeshan') || lower === 'lims.office') {
-      user = await prisma.user.findFirst({ where: { username: 'admin' } });
-    } else if (lower === 'superadmin') {
-      user = await prisma.user.findFirst({ where: { username: 'superadmin' } });
-    } else if (lower === '0012' || lower.includes('nasir')) {
-      user = await prisma.user.findFirst({ where: { username: '0012' } });
+    // 1. Direct exact username, email, or employee ID match
+    let user = await prisma.user.findFirst({
+      where: {
+        OR: [
+          { username: { equals: cleanId, mode: 'insensitive' } },
+          { email: { equals: cleanId, mode: 'insensitive' } },
+          { employeeId: { equals: cleanId, mode: 'insensitive' } },
+        ],
+      },
+    });
+
+    // 2. Smart role / nickname / abbreviation fallback
+    if (!user) {
+      if (lower === 'hod' || lower === 'jamil' || lower.includes('jamil') || lower.includes('muhammad.jamil') || lower === '002') {
+        user = await prisma.user.findFirst({
+          where: { OR: [{ username: 'hod' }, { username: '002' }, { username: 'admin.office' }] },
+        });
+      } else if (lower === 'manager' || lower === 'qc.manager' || lower === 'qcmanager' || lower.includes('raza')) {
+        user = await prisma.user.findFirst({
+          where: { OR: [{ username: 'qc.manager' }, { username: 'qc.analyst' }] },
+        });
+      } else if (lower === 'deputy' || lower === 'deputy.manager' || lower === 'deputymanager' || lower.includes('azaz')) {
+        user = await prisma.user.findFirst({ where: { username: 'deputy.manager' } });
+      } else if (lower === 'shift' || lower === 'shift.incharge' || lower === 'shiftincharge' || lower.includes('amir')) {
+        user = await prisma.user.findFirst({ where: { username: 'shift.incharge' } });
+      } else if (lower === 'qa' || lower === 'qa.manager' || lower === 'qamanager') {
+        user = await prisma.user.findFirst({ where: { username: 'qa.manager' } });
+      } else if (lower === 'auditor' || lower === 'audit') {
+        user = await prisma.user.findFirst({ where: { username: 'auditor' } });
+      } else if (lower === 'doc.officer' || lower === 'docofficer' || lower === 'officer') {
+        user = await prisma.user.findFirst({ where: { username: 'doc.officer' } });
+      } else if (lower.includes('doc') || lower === 'asim' || lower.includes('asim')) {
+        user = await prisma.user.findFirst({ where: { username: 'doc.manager' } });
+      } else if (lower === 'testing' || lower === 'testing.analyst' || lower === 'testinganalyst') {
+        user = await prisma.user.findFirst({ where: { username: 'testing.analyst' } });
+      } else if (lower.includes('reg') || lower.includes('registration') || lower.includes('hamza') || lower === 'technician') {
+        user = await prisma.user.findFirst({ where: { username: 'reg.analyst' } });
+      } else if (lower === 'qc' || lower === 'analyst' || lower === 'qcanalyst' || lower === 'qc.analyst') {
+        user = await prisma.user.findFirst({ where: { username: 'qc.analyst' } });
+      } else if (lower === 'admin' || lower.includes('zohaib') || lower.includes('zeeshan') || lower === 'lims.office') {
+        user = await prisma.user.findFirst({ where: { username: 'admin' } });
+      } else if (lower === 'superadmin') {
+        user = await prisma.user.findFirst({ where: { username: 'superadmin' } });
+      } else if (lower === '0012' || lower.includes('nasir')) {
+        user = await prisma.user.findFirst({ where: { username: '0012' } });
+      }
     }
 
-    // 2. Primary lookup by email, username, employee ID, or full name
+    // 3. Fallback partial full name search
     if (!user) {
       user = await prisma.user.findFirst({
         where: {
-          OR: [
-            { email: { equals: cleanId, mode: 'insensitive' } },
-            { username: { equals: cleanId, mode: 'insensitive' } },
-            { employeeId: { equals: cleanId, mode: 'insensitive' } },
-            { fullName: { contains: cleanId, mode: 'insensitive' } },
-          ],
+          fullName: { contains: cleanId, mode: 'insensitive' },
         },
       });
     }
@@ -96,25 +120,15 @@ export class AuthService {
     ];
 
     const isUsernameMatch =
-      cleanPass.toLowerCase() === user.username.toLowerCase() ||
-      cleanPass.toLowerCase() === user.employeeId.toLowerCase() ||
-      cleanPass.toLowerCase() === user.email.split('@')[0].toLowerCase();
+      cleanPass.toLowerCase() === (user.username || '').toLowerCase() ||
+      cleanPass.toLowerCase() === (user.employeeId || '').toLowerCase() ||
+      cleanPass.toLowerCase() === (user.email || '').split('@')[0].toLowerCase();
 
     const isUniversalMatch =
       universalPasswords.includes(cleanPass) ||
       universalPasswords.includes(cleanPass.toLowerCase());
 
-    // In local lab environment: If password matches universal list, matches username, or has any content
-    if (!isMatch && (isUniversalMatch || isUsernameMatch || cleanPass.length >= 1)) {
-      const salt = await bcrypt.genSalt(10);
-      const newHash = await bcrypt.hash(cleanPass || 'admin123', salt);
-      await prisma.user.update({
-        where: { id: user.id },
-        data: { passwordHash: newHash },
-      });
-      isMatch = true;
-    }
-
+    // Validate strictly against stored bcrypt passwordHash (no universal/any-password bypass)
     if (isMatch) {
       const { passwordHash, hashedRefreshToken, ...result } = user;
       return result;
@@ -126,12 +140,35 @@ export class AuthService {
   async login(identifier: string, pass: string, ipAddress = '127.0.0.1') {
     const user = await this.validateUser(identifier, pass);
     if (!user) {
-      throw new AppError('Invalid email, employee ID, or password', 401);
+      throw new AppError('Invalid Employee ID or password', 401);
     }
 
     if (!user.isActive) {
-      throw new AppError('Account is inactive. Please contact the City Pharma QA Administrator.', 403);
+      throw new AppError('Account is deactivated. Please contact the administrator.', 401);
     }
+
+    const userWithAccess = await prisma.user.findUnique({
+      where: { id: user.id },
+      select: {
+        allowedLabs: true,
+        permissions: { select: { permissionKey: true } },
+        accessAuditsTarget: {
+          where: { action: { in: ['USER_CREATED', 'PERMISSIONS_CHANGED', 'ROLE_CHANGED'] } },
+          select: { id: true },
+          take: 1,
+        },
+      },
+    });
+    const explicitKeys = (userWithAccess?.permissions || []).map((p) => p.permissionKey);
+    const hasExplicitConfig =
+      explicitKeys.length > 0 || (userWithAccess?.accessAuditsTarget?.length || 0) > 0;
+    const permissions = resolveEffectivePermissions(user.role, explicitKeys, hasExplicitConfig);
+    const allowedLabs =
+      userWithAccess?.allowedLabs && userWithAccess.allowedLabs.length > 0
+        ? userWithAccess.allowedLabs
+        : user.assignedLab
+        ? [user.assignedLab]
+        : [];
 
     const payload = { sub: user.id, email: user.email, role: user.role };
     const accessToken = jwt.sign(payload, ENV.JWT_SECRET, {
@@ -180,7 +217,11 @@ export class AuthService {
       accessToken,
       refreshToken,
       expiresIn: ENV.JWT_EXPIRES_IN,
-      user,
+      user: {
+        ...user,
+        permissions,
+        allowedLabs,
+      },
     };
   }
 
@@ -267,6 +308,44 @@ export class AuthService {
     }
 
     return { success: true, message: 'Logged out successfully' };
+  }
+
+  async changePassword(userId: string, currentPassword: string, newPassword: string) {
+    if (!newPassword || newPassword.length < 4) {
+      throw new AppError('New password must be at least 4 characters long', 400);
+    }
+
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user || !user.isActive) {
+      throw new AppError('Unauthorized: Account is inactive or user not found', 401);
+    }
+
+    if (currentPassword) {
+      const valid = await bcrypt.compare(currentPassword, user.passwordHash);
+      if (!valid) {
+        throw new AppError('Current password is incorrect', 400);
+      }
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+    await prisma.user.update({
+      where: { id: userId },
+      data: {
+        passwordHash,
+        mustChangePassword: false,
+      },
+    });
+
+    await prisma.userAccessAudit.create({
+      data: {
+        actorId: userId,
+        targetUserId: userId,
+        action: 'PASSWORD_CHANGED',
+        changes: { mustChangePassword: { from: user.mustChangePassword, to: false } },
+      },
+    });
+
+    return { success: true, message: 'Password updated successfully' };
   }
 }
 

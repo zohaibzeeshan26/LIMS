@@ -2,15 +2,23 @@ import bcrypt from 'bcrypt';
 import { Role } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { AppError } from '../middlewares/error.middleware';
+import {
+  PERMISSION_GROUPS,
+  ROLE_DEFAULT_PERMISSIONS,
+  resolveEffectivePermissions,
+  sanitizePermissionsForRole,
+} from '../config/rbac';
 
 export interface CreateUserInput {
   fullName: string;
   email?: string;
   username?: string;
   employeeId: string;
-  department: string;
+  department?: string;
   role: Role;
   assignedLab?: string | null;
+  allowedLabs?: string[];
+  permissions?: string[];
   password: string;
   isActive?: boolean;
   mustChangePassword?: boolean;
@@ -24,14 +32,67 @@ export interface UpdateUserInput {
   department?: string;
   role?: Role;
   assignedLab?: string | null;
+  allowedLabs?: string[];
+  permissions?: string[];
   isActive?: boolean;
   mustChangePassword?: boolean;
   password?: string;
 }
 
+export interface ActorContext {
+  id: string;
+  role: Role;
+  fullName?: string;
+  employeeId?: string;
+}
+
 export class UsersService {
+  getPermissionsCatalog() {
+    return {
+      groups: PERMISSION_GROUPS,
+      roleDefaults: ROLE_DEFAULT_PERMISSIONS,
+    };
+  }
+
+  async getAccessAudits(targetUserId?: string) {
+    const where: any = {};
+    if (targetUserId) where.targetUserId = targetUserId;
+
+    return prisma.userAccessAudit.findMany({
+      where,
+      include: {
+        actor: {
+          select: { id: true, fullName: true, employeeId: true, role: true },
+        },
+        targetUser: {
+          select: { id: true, fullName: true, employeeId: true, role: true },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+  }
+
+  private mapUserWithPermissions(u: any) {
+    const explicitKeys = (u.permissions || []).map((p: any) => p.permissionKey);
+    const hasExplicitConfig =
+      explicitKeys.length > 0 || (u.accessAuditsTarget?.length || 0) > 0;
+    const permissions = resolveEffectivePermissions(u.role, explicitKeys, hasExplicitConfig);
+    const allowedLabs =
+      u.allowedLabs && u.allowedLabs.length > 0
+        ? u.allowedLabs
+        : u.assignedLab
+        ? [u.assignedLab]
+        : [];
+    const { permissions: _p, accessAuditsTarget: _a, ...rest } = u;
+    return {
+      ...rest,
+      permissions,
+      allowedLabs,
+    };
+  }
+
   async findAll(requestingUserRole?: string) {
-    // Super Admin and HOD (Head of Department) can view all users and their assigned roles for facility surveillance
     const canViewAll =
       requestingUserRole === 'SUPER_ADMIN' ||
       requestingUserRole === 'HOD' ||
@@ -54,9 +115,18 @@ export class UsersService {
         isActive: true,
         mustChangePassword: true,
         assignedLab: true,
+        allowedLabs: true,
         lastLogin: true,
         createdAt: true,
         updatedAt: true,
+        permissions: {
+          select: { permissionKey: true },
+        },
+        accessAuditsTarget: {
+          where: { action: { in: ['USER_CREATED', 'PERMISSIONS_CHANGED', 'ROLE_CHANGED'] } },
+          select: { id: true },
+          take: 1,
+        },
         _count: {
           select: {
             accessionedSamples: true,
@@ -70,37 +140,31 @@ export class UsersService {
 
     const getRoleRank = (u: any) => {
       const r = (u.role || '').toUpperCase();
-      const un = (u.username || '').toLowerCase();
-      const fn = (u.fullName || '').toLowerCase();
-      // 1. HOD
-      if (r === 'HOD' || un === 'admin.office' || fn.includes('head of department') || (r === 'ADMIN' && un.includes('office'))) return 1;
-      // 2. Manager
-      if (r === 'MANAGER' || un === 'qc.manager' || fn.includes('qc manager')) return 2;
-      // 3. Deputy Manager
-      if (r === 'DEPUTY_MANAGER' || un === 'deputy.manager' || fn.includes('deputy manager')) return 3;
-      // 4. Assistant Manager
-      if (r === 'SHIFT_INCHARGE' || r === 'ASSISTANT_MANAGER' || un === 'shift.incharge' || fn.includes('assistant manager')) return 4;
-      // 5. Documentation Manager
-      if (r === 'DOCUMENTATION_MANAGER' || un === 'doc.manager' || fn.includes('documentation manager') || fn.includes('documentation officer')) return 5;
-      // 6. Sr Analyst
-      if (r === 'TESTING_ANALYST' || un === 'qc.analyst' || fn.includes('senior') || fn.includes('sr.') || fn.includes('testing analyst')) return 6;
-      // 7. Analyst
-      if (r === 'ANALYST' || r === 'QC_ANALYST' || r.includes('ANALYST') || fn.includes('analyst')) return 7;
-      // 8. Remaining roles
-      if (r === 'QA_MANAGER') return 8;
-      if (r === 'LAB_TECHNICIAN') return 9;
-      if (r === 'AUDITOR') return 10;
-      if (r === 'ADMIN') return 11;
-      if (r === 'SUPER_ADMIN') return 12;
+      if (r === 'SUPER_ADMIN') return 1;
+      if (r === 'ADMIN') return 2;
+      if (r === 'HOD') return 3;
+      if (r === 'MANAGER') return 4;
+      if (r === 'DEPUTY_MANAGER') return 5;
+      if (r === 'SHIFT_INCHARGE') return 6;
+      if (r === 'DOCUMENTATION_MANAGER') return 7;
+      if (r === 'DATA_ENTRY_OPERATOR') return 8;
+      if (r === 'TESTING_ANALYST') return 9;
+      if (r === 'ANALYST' || r === 'QC_ANALYST') return 10;
+      if (r === 'QA_MANAGER') return 11;
+      if (r === 'LAB_TECHNICIAN') return 12;
+      if (r === 'AUDITOR') return 13;
+      if (r === 'USER') return 14;
       return 99;
     };
 
-    return users.sort((a, b) => {
-      const rankA = getRoleRank(a);
-      const rankB = getRoleRank(b);
-      if (rankA !== rankB) return rankA - rankB;
-      return a.fullName.localeCompare(b.fullName);
-    });
+    return users
+      .map((u) => this.mapUserWithPermissions(u))
+      .sort((a, b) => {
+        const rankA = getRoleRank(a);
+        const rankB = getRoleRank(b);
+        if (rankA !== rankB) return rankA - rankB;
+        return a.fullName.localeCompare(b.fullName);
+      });
   }
 
   async findOne(id: string, requestingUserRole?: string) {
@@ -118,9 +182,18 @@ export class UsersService {
         isActive: true,
         mustChangePassword: true,
         assignedLab: true,
+        allowedLabs: true,
         lastLogin: true,
         createdAt: true,
         updatedAt: true,
+        permissions: {
+          select: { permissionKey: true },
+        },
+        accessAuditsTarget: {
+          where: { action: { in: ['USER_CREATED', 'PERMISSIONS_CHANGED', 'ROLE_CHANGED'] } },
+          select: { id: true },
+          take: 1,
+        },
         _count: {
           select: {
             accessionedSamples: true,
@@ -139,21 +212,32 @@ export class UsersService {
       throw new AppError('Access Denied: Super Admin data is restricted', 403);
     }
 
-    return user;
+    return this.mapUserWithPermissions(user);
   }
 
-  async create(data: CreateUserInput) {
-    if (!data.fullName || !data.employeeId || !data.department || !data.role || !data.password) {
-      throw new AppError('Full Name, Employee ID, Department, Role, and Password are required', 400);
+  async create(data: CreateUserInput, actor?: ActorContext) {
+    if (!data.fullName || !data.employeeId || !data.role || !data.password) {
+      throw new AppError('Full Name, Employee ID, Role, and Password are required', 400);
     }
 
-    if (data.password.length < 6) {
-      throw new AppError('Password must be at least 6 characters long', 400);
+    const cleanEmployeeId = data.employeeId.trim();
+    if (!/^\d+$/.test(cleanEmployeeId)) {
+      throw new AppError('Employee ID must contain digits 0-9 only', 400);
     }
 
-    const cleanEmployeeId = data.employeeId.trim().toUpperCase();
+    if (data.password.length < 4) {
+      throw new AppError('Password must be at least 4 characters long', 400);
+    }
+
+    const actorRole = actor?.role;
+    if (
+      (data.role === Role.SUPER_ADMIN || data.role === Role.ADMIN) &&
+      actorRole !== Role.SUPER_ADMIN
+    ) {
+      throw new AppError('Access Denied: Only Super Admin can create Admin or Super Admin accounts', 403);
+    }
+
     const cleanUsername = data.username ? data.username.trim().toLowerCase() : null;
-
     let cleanEmail = data.email?.trim().toLowerCase();
     if (!cleanEmail) {
       const basePrefix = (cleanUsername || cleanEmployeeId || 'user')
@@ -166,16 +250,12 @@ export class UsersService {
         counter++;
       }
     } else {
-      // Email uniqueness check
-      const existingEmail = await prisma.user.findUnique({
-        where: { email: cleanEmail },
-      });
+      const existingEmail = await prisma.user.findUnique({ where: { email: cleanEmail } });
       if (existingEmail) {
         throw new AppError(`User with email "${cleanEmail}" already exists`, 409);
       }
     }
 
-    // Employee ID uniqueness check
     const existingEmployee = await prisma.user.findUnique({
       where: { employeeId: cleanEmployeeId },
     });
@@ -183,7 +263,6 @@ export class UsersService {
       throw new AppError(`User with Employee ID "${cleanEmployeeId}" already exists`, 409);
     }
 
-    // Username uniqueness check if provided
     if (cleanUsername) {
       const existingUsername = await prisma.user.findUnique({
         where: { username: cleanUsername },
@@ -196,18 +275,38 @@ export class UsersService {
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(data.password, salt);
 
+    const requestedPermissions =
+      data.permissions !== undefined
+        ? data.permissions
+        : data.role === Role.USER
+        ? []
+        : ROLE_DEFAULT_PERMISSIONS[data.role] || [];
+    const safePermissions = sanitizePermissionsForRole(data.role, requestedPermissions);
+    const allowedLabs = Array.isArray(data.allowedLabs)
+      ? data.allowedLabs.filter(Boolean)
+      : data.assignedLab
+      ? [data.assignedLab.trim()]
+      : [];
+
     const newUser = await prisma.user.create({
       data: {
         fullName: data.fullName.trim(),
         email: cleanEmail,
         username: cleanUsername,
         employeeId: cleanEmployeeId,
-        department: data.department.trim(),
+        department: (data.department || 'Quality Control').trim(),
         role: data.role,
-        assignedLab: data.assignedLab ? data.assignedLab.trim() : null,
+        assignedLab: allowedLabs[0] || (data.assignedLab ? data.assignedLab.trim() : null),
+        allowedLabs,
         isActive: data.isActive !== undefined ? data.isActive : true,
-        mustChangePassword: data.mustChangePassword !== undefined ? data.mustChangePassword : false,
+        mustChangePassword: data.mustChangePassword !== undefined ? data.mustChangePassword : true,
         passwordHash,
+        permissions: {
+          create: safePermissions.map((permissionKey) => ({
+            permissionKey,
+            assignedById: actor?.id || null,
+          })),
+        },
       },
       select: {
         id: true,
@@ -220,246 +319,302 @@ export class UsersService {
         isActive: true,
         mustChangePassword: true,
         assignedLab: true,
+        allowedLabs: true,
         lastLogin: true,
         createdAt: true,
         updatedAt: true,
+        permissions: { select: { permissionKey: true } },
       },
     });
 
-    // 21 CFR Part 11 Audit Trail for User Creation
+    await prisma.userAccessAudit.create({
+      data: {
+        actorId: actor?.id || null,
+        targetUserId: newUser.id,
+        action: 'USER_CREATED',
+        oldRole: null,
+        newRole: newUser.role,
+        changes: {
+          fullName: newUser.fullName,
+          employeeId: newUser.employeeId,
+          isActive: newUser.isActive,
+          permissions: safePermissions,
+          allowedLabs,
+        },
+      },
+    });
+
     const userIdentifier = newUser.username ? `@${newUser.username}` : newUser.employeeId;
     await prisma.auditTrail.create({
       data: {
         entityName: 'User',
         entityId: newUser.id,
         action: 'USER_CREATED',
-        performedByName: 'Super Admin',
-        role: 'SUPER_ADMIN',
+        performedById: actor?.id || null,
+        performedByName: actor?.fullName || 'Administrator',
+        role: actor?.role || 'ADMIN',
         ipAddress: '127.0.0.1',
         reasonForChange: `Personnel ${newUser.fullName} (${userIdentifier}) provisioned with role ${newUser.role}`,
         diffPayload: JSON.stringify({
-          eventType: 'USER_CREATED',
-          details: `Provisioned staff user ${newUser.fullName} (${userIdentifier}) as ${newUser.role} in ${newUser.department}`,
-          username: newUser.username,
           employeeId: newUser.employeeId,
           role: newUser.role,
-          department: newUser.department,
+          permissions: safePermissions,
+          allowedLabs,
         }),
       },
-    }).catch(() => {});
-
-    return newUser;
-  }
-
-  async update(id: string, data: UpdateUserInput, requestingUserRole?: string) {
-    const existingUser = await prisma.user.findUnique({
-      where: { id },
     });
 
-    if (!existingUser) {
+    return {
+      ...newUser,
+      permissions: safePermissions,
+    };
+  }
+
+  async update(id: string, data: UpdateUserInput, actor?: ActorContext) {
+    const existing = await prisma.user.findUnique({
+      where: { id },
+      include: { permissions: { select: { permissionKey: true } } },
+    });
+
+    if (!existing) {
       throw new AppError('User not found', 404);
     }
 
-    const isSuperAdmin = requestingUserRole === 'SUPER_ADMIN';
-    if (existingUser.role === 'SUPER_ADMIN' && !isSuperAdmin) {
-      throw new AppError('Access Denied: Super Admin account cannot be modified by non-superadmin users', 403);
-    }
-    if (data.role === 'SUPER_ADMIN' && !isSuperAdmin) {
-      throw new AppError('Access Denied: Only Super Admin can assign the Super Admin role', 403);
+    const actorRole = actor?.role;
+    const isSelf = actor?.id === id;
+
+    // Admin restrictions
+    if (actorRole !== Role.SUPER_ADMIN) {
+      if (existing.role === Role.SUPER_ADMIN || existing.role === Role.ADMIN) {
+        throw new AppError('Access Denied: Only Super Admin can modify Admin or Super Admin accounts', 403);
+      }
+      if (data.role && (data.role === Role.SUPER_ADMIN || data.role === Role.ADMIN)) {
+        throw new AppError('Access Denied: Only Super Admin can assign Admin or Super Admin roles', 403);
+      }
+      if (
+        isSelf &&
+        (data.role !== undefined ||
+          data.permissions !== undefined ||
+          data.allowedLabs !== undefined ||
+          data.isActive !== undefined)
+      ) {
+        throw new AppError('Access Denied: Admin cannot modify his own access or status', 403);
+      }
     }
 
+    if (data.employeeId !== undefined && data.employeeId !== existing.employeeId) {
+      const cleanEmpId = data.employeeId.trim();
+      if (!/^\d+$/.test(cleanEmpId)) {
+        throw new AppError('Employee ID must contain digits 0-9 only', 400);
+      }
+      const dupEmp = await prisma.user.findUnique({ where: { employeeId: cleanEmpId } });
+      if (dupEmp && dupEmp.id !== id) {
+        throw new AppError(`Employee ID "${cleanEmpId}" is already assigned`, 409);
+      }
+    }
+
+    if (data.email && data.email.trim().toLowerCase() !== existing.email) {
+      const dupEmail = await prisma.user.findUnique({
+        where: { email: data.email.trim().toLowerCase() },
+      });
+      if (dupEmail && dupEmail.id !== id) {
+        throw new AppError(`Email "${data.email}" is already registered`, 409);
+      }
+    }
+
+    const targetRole = data.role || existing.role;
     const updateData: any = {};
+    if (data.fullName !== undefined) updateData.fullName = data.fullName.trim();
+    if (data.email !== undefined) updateData.email = data.email.trim().toLowerCase();
+    if (data.username !== undefined) updateData.username = data.username ? data.username.trim().toLowerCase() : null;
+    if (data.employeeId !== undefined) updateData.employeeId = data.employeeId.trim();
+    if (data.department !== undefined) updateData.department = data.department.trim();
+    if (data.role !== undefined) updateData.role = data.role;
+    if (data.isActive !== undefined) updateData.isActive = data.isActive;
+    if (data.mustChangePassword !== undefined) updateData.mustChangePassword = data.mustChangePassword;
 
-    if (data.fullName !== undefined) {
-      updateData.fullName = data.fullName.trim();
-    }
-
-    if (data.email !== undefined) {
-      const cleanEmail = data.email.trim().toLowerCase();
-      if (cleanEmail !== existingUser.email) {
-        const conflict = await prisma.user.findUnique({ where: { email: cleanEmail } });
-        if (conflict) {
-          throw new AppError(`Email "${cleanEmail}" is already assigned to another user`, 409);
-        }
-        updateData.email = cleanEmail;
-      }
-    }
-
-    if (data.employeeId !== undefined) {
-      const cleanEmployeeId = data.employeeId.trim().toUpperCase();
-      if (cleanEmployeeId !== existingUser.employeeId) {
-        const conflict = await prisma.user.findUnique({ where: { employeeId: cleanEmployeeId } });
-        if (conflict) {
-          throw new AppError(`Employee ID "${cleanEmployeeId}" is already assigned to another user`, 409);
-        }
-        updateData.employeeId = cleanEmployeeId;
-      }
-    }
-
-    if (data.username !== undefined) {
-      const cleanUsername = data.username ? data.username.trim().toLowerCase() : null;
-      if (cleanUsername !== existingUser.username) {
-        if (cleanUsername) {
-          const conflict = await prisma.user.findUnique({ where: { username: cleanUsername } });
-          if (conflict) {
-            throw new AppError(`Username "${cleanUsername}" is already taken`, 409);
-          }
-        }
-        updateData.username = cleanUsername;
-      }
-    }
-
-    if (data.department !== undefined) {
-      updateData.department = data.department.trim();
-    }
-
-    if (data.role !== undefined) {
-      updateData.role = data.role;
-    }
-
-    if (data.assignedLab !== undefined) {
+    if (data.allowedLabs !== undefined) {
+      const cleanLabs = data.allowedLabs.filter(Boolean);
+      updateData.allowedLabs = cleanLabs;
+      updateData.assignedLab = cleanLabs[0] || null;
+    } else if (data.assignedLab !== undefined) {
       updateData.assignedLab = data.assignedLab ? data.assignedLab.trim() : null;
-    }
-
-    if (data.isActive !== undefined) {
-      updateData.isActive = data.isActive;
-    }
-
-    if (data.mustChangePassword !== undefined) {
-      updateData.mustChangePassword = data.mustChangePassword;
+      updateData.allowedLabs = updateData.assignedLab ? [updateData.assignedLab] : [];
     }
 
     if (data.password && data.password.trim().length > 0) {
-      if (data.password.trim().length < 6) {
-        throw new AppError('Password must be at least 6 characters long', 400);
+      if (data.password.trim().length < 4) {
+        throw new AppError('Password must be at least 4 characters long', 400);
       }
       const salt = await bcrypt.genSalt(10);
       updateData.passwordHash = await bcrypt.hash(data.password.trim(), salt);
+      updateData.mustChangePassword = true;
     }
 
-    return prisma.user.update({
-      where: { id },
-      data: updateData,
-      select: {
-        id: true,
-        email: true,
-        username: true,
-        fullName: true,
-        employeeId: true,
-        department: true,
-        role: true,
-        isActive: true,
-        mustChangePassword: true,
-        assignedLab: true,
-        lastLogin: true,
-        createdAt: true,
-        updatedAt: true,
-        _count: {
-          select: {
-            accessionedSamples: true,
-            performedTests: true,
-            calibrations: true,
+    const oldPermissions = existing.permissions.map((p) => p.permissionKey);
+    let nextPermissions: string[] | null = null;
+    if (data.permissions !== undefined) {
+      nextPermissions = sanitizePermissionsForRole(targetRole, data.permissions);
+    } else if (data.role && data.role !== existing.role) {
+      nextPermissions = sanitizePermissionsForRole(
+        targetRole,
+        ROLE_DEFAULT_PERMISSIONS[targetRole] || []
+      );
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      if (nextPermissions !== null) {
+        await tx.userPermission.deleteMany({ where: { userId: id } });
+        if (nextPermissions.length > 0) {
+          await tx.userPermission.createMany({
+            data: nextPermissions.map((permissionKey) => ({
+              userId: id,
+              permissionKey,
+              assignedById: actor?.id || null,
+            })),
+          });
+        }
+      }
+
+      return tx.user.update({
+        where: { id },
+        data: updateData,
+        select: {
+          id: true,
+          email: true,
+          username: true,
+          fullName: true,
+          employeeId: true,
+          department: true,
+          role: true,
+          isActive: true,
+          mustChangePassword: true,
+          assignedLab: true,
+          allowedLabs: true,
+          lastLogin: true,
+          createdAt: true,
+          updatedAt: true,
+          permissions: { select: { permissionKey: true } },
+          accessAuditsTarget: {
+            where: { action: { in: ['USER_CREATED', 'PERMISSIONS_CHANGED', 'ROLE_CHANGED'] } },
+            select: { id: true },
+            take: 1,
           },
         },
-      },
+      });
     });
+
+    // Record granular access audit logs
+    if (data.role && data.role !== existing.role) {
+      await prisma.userAccessAudit.create({
+        data: {
+          actorId: actor?.id || null,
+          targetUserId: id,
+          action: 'ROLE_CHANGED',
+          oldRole: existing.role,
+          newRole: data.role,
+          changes: {
+            oldRole: existing.role,
+            newRole: data.role,
+            oldPermissions,
+            newPermissions: nextPermissions ?? oldPermissions,
+          },
+        },
+      });
+    }
+
+    if (nextPermissions !== null && JSON.stringify(oldPermissions.sort()) !== JSON.stringify([...nextPermissions].sort())) {
+      await prisma.userAccessAudit.create({
+        data: {
+          actorId: actor?.id || null,
+          targetUserId: id,
+          action: 'PERMISSIONS_CHANGED',
+          oldRole: existing.role,
+          newRole: updated.role,
+          changes: {
+            added: nextPermissions.filter((p) => !oldPermissions.includes(p)),
+            removed: oldPermissions.filter((p) => !nextPermissions!.includes(p)),
+            permissions: nextPermissions,
+          },
+        },
+      });
+    }
+
+    if (data.isActive !== undefined && data.isActive !== existing.isActive) {
+      await prisma.userAccessAudit.create({
+        data: {
+          actorId: actor?.id || null,
+          targetUserId: id,
+          action: 'STATUS_CHANGED',
+          oldRole: existing.role,
+          newRole: updated.role,
+          changes: { isActive: { from: existing.isActive, to: data.isActive } },
+        },
+      });
+    }
+
+    if (data.password && data.password.trim().length > 0) {
+      await prisma.userAccessAudit.create({
+        data: {
+          actorId: actor?.id || null,
+          targetUserId: id,
+          action: 'PASSWORD_RESET',
+          oldRole: existing.role,
+          newRole: updated.role,
+          changes: { mustChangePassword: true },
+        },
+      });
+    }
+
+    return this.mapUserWithPermissions(updated);
   }
 
-  async updateRole(id: string, role: Role, requestingUserRole?: string) {
+  async updateRole(id: string, newRole: Role, actor?: ActorContext, permissions?: string[]) {
+    return this.update(id, { role: newRole, permissions }, actor);
+  }
+
+  async delete(id: string, actor?: ActorContext) {
+    if (actor?.id === id) {
+      throw new AppError('Security Violation: You cannot delete or deactivate your own account', 403);
+    }
+
     const existing = await prisma.user.findUnique({ where: { id } });
     if (!existing) {
       throw new AppError('User not found', 404);
     }
 
-    const isSuperAdmin = requestingUserRole === 'SUPER_ADMIN';
-    if (existing.role === 'SUPER_ADMIN' && !isSuperAdmin) {
-      throw new AppError('Access Denied: Super Admin role cannot be modified by non-superadmin users', 403);
-    }
-    if (role === 'SUPER_ADMIN' && !isSuperAdmin) {
-      throw new AppError('Access Denied: Only Super Admin can assign the Super Admin role', 403);
+    if (actor?.role !== Role.SUPER_ADMIN && (existing.role === Role.SUPER_ADMIN || existing.role === Role.ADMIN)) {
+      throw new AppError('Access Denied: Only Super Admin can deactivate or delete Admin/Super Admin accounts', 403);
     }
 
-    const updated = await prisma.user.update({
+    const deactivated = await prisma.user.update({
       where: { id },
-      data: { role },
+      data: { isActive: false },
       select: {
         id: true,
         email: true,
-        username: true,
         fullName: true,
         employeeId: true,
-        department: true,
         role: true,
         isActive: true,
-        assignedLab: true,
-        updatedAt: true,
       },
     });
 
-    const userIdentifier = updated.username ? `@${updated.username}` : updated.employeeId;
-    await prisma.auditTrail.create({
+    await prisma.userAccessAudit.create({
       data: {
-        entityName: 'User',
-        entityId: updated.id,
-        action: 'USER_ROLE_UPDATED',
-        performedByName: 'Super Admin',
-        role: 'SUPER_ADMIN',
-        ipAddress: '127.0.0.1',
-        reasonForChange: `Role for ${updated.fullName} (${userIdentifier}) updated from ${existing.role} to ${role}`,
-        diffPayload: JSON.stringify({
-          eventType: 'USER_ROLE_UPDATED',
-          details: `Role updated for ${updated.fullName} (${userIdentifier}): ${existing.role} → ${role}`,
-          previousRole: existing.role,
-          newRole: role,
-        }),
+        actorId: actor?.id || null,
+        targetUserId: id,
+        action: 'STATUS_CHANGED',
+        oldRole: existing.role,
+        newRole: existing.role,
+        changes: { isActive: { from: existing.isActive, to: false } },
       },
-    }).catch(() => {});
+    });
 
-    return updated;
-  }
-
-  async delete(id: string, requesterUserId?: string, requestingUserRole?: string) {
-    const existing = await prisma.user.findUnique({ where: { id } });
-    if (!existing) {
-      throw new AppError('User not found', 404);
-    }
-
-    if (existing.role === 'SUPER_ADMIN') {
-      throw new AppError('Access Denied: Super Admin account cannot be deleted or deactivated', 403);
-    }
-
-    if (requesterUserId && id === requesterUserId) {
-      throw new AppError('You cannot delete or deactivate your own account', 400);
-    }
-
-    try {
-      await prisma.user.delete({
-        where: { id },
-      });
-
-      return {
-        success: true,
-        deleted: true,
-        deactivated: false,
-        message: `User "${existing.fullName}" has been permanently deleted.`,
-      };
-    } catch (err: any) {
-      // Prisma P2003: Foreign key constraint failure (e.g. historical tests, logs, or samples)
-      if (err.code === 'P2003') {
-        await prisma.user.update({
-          where: { id },
-          data: { isActive: false },
-        });
-
-        return {
-          success: true,
-          deleted: false,
-          deactivated: true,
-          message: `User "${existing.fullName}" possesses historical laboratory and audit trail records under 21 CFR Part 11 integrity rules. The account has been deactivated instead.`,
-        };
-      }
-      throw err;
-    }
+    return {
+      message: 'User account deactivated successfully (audit trail preserved)',
+      user: deactivated,
+    };
   }
 }
 

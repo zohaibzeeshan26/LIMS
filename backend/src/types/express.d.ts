@@ -8,6 +8,11 @@ export interface AuthUser {
   fullName?: string;
   employeeId?: string;
   department?: string;
+  isActive?: boolean;
+  mustChangePassword?: boolean;
+  assignedLab?: string | null;
+  allowedLabs: string[];
+  permissions: string[];
 }
 
 declare global {

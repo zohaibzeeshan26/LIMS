@@ -9,6 +9,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import { getUserLabAccess } from '@/types/lims';
 import { samplingService } from '@/services/sampling.service';
+import { productService } from '@/services/product.service';
 import { cn } from '@/lib/utils';
 import { getAllowedLabs, hasAnyPermission, hasPermission } from '@/lib/rbac';
 import {
@@ -166,6 +167,31 @@ function SidebarInner({ isOpen, onClose }: SidebarProps) {
   const userRole = (user?.role || 'QC_ANALYST').toUpperCase();
   const isSuperAdmin = userRole === 'SUPER_ADMIN';
 
+  const canSeeDocTabs =
+    isSuperAdmin ||
+    hasAnyPermission(user, [
+      'documents.view',
+      'documents.create_product',
+      'documents.upload',
+      'documents.delete',
+      'documents.approve_deletion',
+    ]);
+
+  const { data: docDeletionUpdates = [] } = useQuery({
+    queryKey: ['doc-deletion-requests'],
+    queryFn: () => productService.getDeletionUpdates(),
+    enabled: canSeeDocTabs,
+    refetchInterval: 10000,
+  });
+
+  const pendingDocDeletionCount = React.useMemo(
+    () =>
+      (Array.isArray(docDeletionUpdates) ? docDeletionUpdates : []).filter(
+        (d: any) => d.deleteRequested === true || d.deleteStatus === 'PENDING'
+      ).length,
+    [docDeletionUpdates]
+  );
+
   const dashboardLabel =
     userRole === 'SUPER_ADMIN'
       ? 'Super Admin Hub'
@@ -236,13 +262,6 @@ function SidebarInner({ isOpen, onClose }: SidebarProps) {
         badge: 'Tasks',
       },
       {
-        name: 'Documentation Manager',
-        href: '/documentation-manager',
-        icon: FileText,
-        requiredAny: ['documents.view', 'documents.create_product', 'documents.upload', 'documents.delete', 'documents.approve_deletion'],
-        badge: 'STP Docs',
-      },
-      {
         name: 'Analyst Execution',
         href: '/testing',
         icon: Microscope,
@@ -260,11 +279,12 @@ function SidebarInner({ isOpen, onClose }: SidebarProps) {
   // Strictly filter menu items to only permitted modules for the active user
   const visibleItems = React.useMemo(() => {
     return menuItems.filter((item) => {
+      if (item.href === '/' && userRole === 'DOCUMENTATION_MANAGER') return false;
       if (isSuperAdmin) return true;
       if (!item.requiredAny || item.requiredAny.length === 0) return true;
       return hasAnyPermission(user, item.requiredAny);
     });
-  }, [menuItems, user, isSuperAdmin]);
+  }, [menuItems, user, isSuperAdmin, userRole]);
 
   return (
     <>
@@ -400,6 +420,81 @@ function SidebarInner({ isOpen, onClose }: SidebarProps) {
             );
           })}
 
+          {/* Documentation Manager 3-Tab Navigation Section */}
+          {(isSuperAdmin ||
+            hasAnyPermission(user, [
+              'documents.view',
+              'documents.create_product',
+              'documents.upload',
+              'documents.delete',
+              'documents.approve_deletion',
+            ])) && (
+            <div className="pt-3 pb-1">
+              <div className="px-3 pb-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 flex items-center justify-between">
+                <span>Documentation Manager</span>
+                <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 font-bold">
+                  2 Tabs
+                </span>
+              </div>
+              <div className="space-y-1">
+                {[
+                  {
+                    key: 'master-files',
+                    name: 'Product Master Files',
+                    href: '/documentation-manager?tab=master-files',
+                    icon: FileText,
+                  },
+                  {
+                    key: 'approvals',
+                    name: 'Approval & Deletion Requests',
+                    href: '/documentation-manager?tab=approvals',
+                    icon: FileCheck2,
+                    count: pendingDocDeletionCount,
+                  },
+                ].map((docTab: { key: string; name: string; href: string; icon: any; count?: number }) => {
+                  const DocIcon = docTab.icon;
+                  const currentDocTab =
+                    searchParams?.get('tab') === 'approvals' ? 'approvals' : 'master-files';
+                  const isDocTabActive =
+                    pathname === '/documentation-manager' && currentDocTab === docTab.key;
+
+                  return (
+                    <Link
+                      key={docTab.key}
+                      href={docTab.href}
+                      onClick={() => {
+                        if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+                          onClose && onClose();
+                        }
+                      }}
+                      className={cn(
+                        'group flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs transition-all duration-150',
+                        isDocTabActive
+                          ? 'bg-[#0066FF] text-white shadow-md shadow-blue-500/25 font-bold'
+                          : 'text-slate-300 hover:text-white hover:bg-white/10 font-semibold'
+                      )}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <DocIcon
+                          className={cn(
+                            'h-4 w-4 shrink-0 transition-colors',
+                            isDocTabActive ? 'text-white' : 'text-slate-300 group-hover:text-white'
+                          )}
+                        />
+                        <span className="leading-tight truncate">{docTab.name}</span>
+                      </div>
+                      {typeof docTab.count === 'number' && docTab.count > 0 && (
+                        <span className="shrink-0 px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-mono font-bold">
+                          {docTab.count}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Dedicated Analytical Laboratories Section (Hidden for Documentation Manager, Testing Analysts, and Deputy Manager) */}
           {userRole !== 'DOCUMENTATION_MANAGER' &&
             userRole !== 'QC_ANALYST' &&
@@ -492,19 +587,19 @@ function SidebarInner({ isOpen, onClose }: SidebarProps) {
         </div>
 
         {/* User Account & Sign Out footer */}
-        <div className="p-3 border-t border-white/10 bg-[#091527] shrink-0">
+        <div className="px-3.5 py-3.5 pb-4 border-t border-white/10 bg-[#091527] shrink-0">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
               <div className="h-8 w-8 rounded-full bg-blue-600 flex items-center justify-center text-white text-xs font-bold shrink-0">
                 {user?.fullName?.charAt(0) || 'U'}
               </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-bold text-white truncate leading-tight">
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <p className="text-xs font-bold text-white truncate leading-normal">
                   {(user?.fullName || 'Lab Staff')
                     .replace(/\s*\([^)]*\)/g, '')
                     .trim()}
                 </p>
-                <p className="text-[10px] text-sky-300 font-medium truncate leading-tight">
+                <p className="text-[10px] text-sky-300 font-medium truncate leading-normal pb-0.5">
                   {(userRole === 'DOCUMENTATION_MANAGER'
                     ? 'Documentation Officer'
                     : userRole === 'LAB_TECHNICIAN'

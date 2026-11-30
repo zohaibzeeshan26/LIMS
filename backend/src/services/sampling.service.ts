@@ -1,5 +1,6 @@
 import { prisma } from '../config/prisma';
 import { AppError } from '../middlewares/error.middleware';
+import { isAssignedOnlyRole } from '../config/rbac';
 import { SubmissionStatus } from '@prisma/client';
 
 export class SamplingService {
@@ -344,6 +345,11 @@ export class SamplingService {
   async findAll(query: any, user?: any) {
     const where: any = {};
     const userAssignedLab = this.getUserAssignedLab(user);
+
+    // Enforce assigned-record scoping for Analyst / Sr. Analyst / QC Analyst
+    if (user && isAssignedOnlyRole(user.role)) {
+      where.assignedToId = user.id;
+    }
 
     // 1. Status Filter
     if (query.status) {

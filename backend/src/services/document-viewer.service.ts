@@ -192,16 +192,21 @@ export async function renderDocumentToHtml(options: {
       box-shadow: 0 4px 16px rgba(0,0,0,0.06);
       overflow: hidden;
       display: flex;
-      flex-col: column;
+      flex-direction: column;
+      width: 100%;
     }
     .excel-tabs-bar {
       display: flex;
+      flex-direction: row;
+      flex-wrap: nowrap;
       align-items: center;
       gap: 4px;
       padding: 8px 12px;
       background: #f8fafc;
       border-bottom: 1px solid #e2e8f0;
       overflow-x: auto;
+      width: 100%;
+      flex-shrink: 0;
     }
     .sheet-tab-btn {
       padding: 6px 14px;
@@ -230,6 +235,8 @@ export async function renderDocumentToHtml(options: {
     .excel-sheet-panel {
       display: none;
       overflow: auto;
+      width: 100%;
+      min-width: 0;
       max-height: 72vh;
       padding: 12px;
     }

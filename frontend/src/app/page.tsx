@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
@@ -156,18 +156,6 @@ export default function WelcomePortalPage() {
       iconBg: 'bg-[#dcfce7] text-[#16a34a]',
       arrowColor: 'text-slate-400 group-hover:text-[#16a34a]',
     },
-    {
-      id: 'analytics',
-      title: 'Reports & Analytics',
-      description: 'View statistics, daily reports, deviation investigations and performance analytics.',
-      href: '/oos',
-      icon: BarChart3,
-      badgeText: 'Compliance',
-      // Pastel rose/pink theme matching mockup Card 5
-      cardBg: 'bg-[#fff1f2] border-[#fecdcb] hover:border-[#fda5b1] hover:shadow-md',
-      iconBg: 'bg-[#ffe4e6] text-[#e11d48]',
-      arrowColor: 'text-slate-400 group-hover:text-[#e11d48]',
-    },
   ];
 
   const userRole = (user?.role || '').toUpperCase();
@@ -219,9 +207,32 @@ export default function WelcomePortalPage() {
     });
   }, [portalCards, userRole, user]);
 
+  const singleModuleTarget =
+    userRole === 'DOCUMENTATION_MANAGER'
+      ? '/documentation-manager'
+      : userRole !== 'SUPER_ADMIN' &&
+        userRole !== 'ADMIN' &&
+        visiblePortalCards.length === 1
+      ? visiblePortalCards[0].href
+      : null;
+
+  useEffect(() => {
+    if (user && singleModuleTarget) {
+      router.replace(singleModuleTarget);
+    }
+  }, [user, singleModuleTarget, router]);
+
+  if (user && singleModuleTarget) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center">
+        <div className="h-6 w-6 rounded-full border-2 border-blue-600 border-t-transparent animate-spin" />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-300">
-      
+
       {/* Top Portal Navigation Header */}
       <div className="flex items-center justify-between pb-4 border-b border-slate-200/90 gap-2">
         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
@@ -266,7 +277,7 @@ export default function WelcomePortalPage() {
 
       {/* ================= 1. TOP WELCOME BANNER (Exact Match to Mockup) ================= */}
       <div className="relative rounded-2xl bg-gradient-to-r from-[#e8f3fc] via-[#f2f8fe] to-[#f8fbff] border border-blue-100/90 shadow-xs overflow-hidden flex flex-col sm:flex-row items-center justify-between min-h-[140px] sm:min-h-[155px]">
-        
+
         {/* Banner Left: Welcome Text */}
         <div className="p-5 sm:p-8 lg:p-10 z-10 max-w-xl">
           <div className="flex items-center gap-2 mb-1.5">
@@ -289,7 +300,7 @@ export default function WelcomePortalPage() {
         <div className="relative shrink-0 w-full sm:w-auto h-28 sm:h-36 md:h-40 flex items-center justify-end pointer-events-none self-end sm:self-auto pr-3 sm:pr-6 pb-1 sm:pb-0">
           {/* Subtle Ambient Radial Highlight */}
           <div className="absolute inset-0 bg-gradient-to-l from-transparent via-[#f2f8fe]/40 to-[#e8f3fc] hidden sm:block z-1" />
-          
+
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/images/portal-hero-microscope.png"
@@ -415,16 +426,16 @@ export default function WelcomePortalPage() {
               lab.id === 'general'
                 ? metrics?.byLab?.general ?? 0
                 : lab.id === 'penicillin'
-                ? metrics?.byLab?.penicillin ?? 0
-                : metrics?.byLab?.cephalosporin ?? 0;
+                  ? metrics?.byLab?.penicillin ?? 0
+                  : metrics?.byLab?.cephalosporin ?? 0;
 
             const countBadgeText =
               labModalTarget === 'tasks'
                 ? lab.id === 'general'
                   ? '3 Tasks'
                   : lab.id === 'penicillin'
-                  ? '2 Tasks'
-                  : '2 Tasks'
+                    ? '2 Tasks'
+                    : '2 Tasks'
                 : `${labCount} Samples`;
 
             const actionLabel =
@@ -433,6 +444,7 @@ export default function WelcomePortalPage() {
                 : `View ${labCount} Samples`;
 
             return (
+
               <button
                 key={lab.id}
                 type="button"

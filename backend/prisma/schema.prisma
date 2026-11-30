@@ -22,6 +22,8 @@ enum Role {
   AUDITOR
   DOCUMENTATION_MANAGER
   PRODUCT_DOCUMENTATION_OFFICER
+  DATA_ENTRY_OPERATOR
+  USER
 }
 
 enum BatchStatus {
@@ -124,10 +126,15 @@ model User {
   isActive           Boolean   @default(true)
   mustChangePassword Boolean   @default(true) @map("must_change_password")
   assignedLab        String?   @map("assigned_lab")
+  allowedLabs        String[]  @default([]) @map("allowed_labs")
   lastLogin          DateTime?
   hashedRefreshToken String?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
+
+  permissions        UserPermission[]
+  accessAuditsTarget UserAccessAudit[] @relation("AccessAuditTarget")
+  accessAuditsActor  UserAccessAudit[] @relation("AccessAuditActor")
 
   submittedSamples   Sample[]                @relation("SubmittedSamples")
   receivedSamples    Sample[]                @relation("ReceivedSamples")
@@ -580,6 +587,8 @@ model ProductDocument {
   productCode    String
   category       String
   title          String
+  documentNumber String?  @map("document_number")
+  versionNumber  String?  @map("version_number")
   fileName       String
   fileSize       Int
   mimeType       String
@@ -609,5 +618,38 @@ model ProductDocument {
   @@index([isCurrent])
   @@index([deleteRequested])
   @@map("product_documents")
+}
+
+model UserPermission {
+  id            String   @id @default(uuid())
+  userId        String   @map("user_id")
+  permissionKey String   @map("permission_key")
+  assignedById  String?  @map("assigned_by_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, permissionKey])
+  @@index([userId])
+  @@map("user_permissions")
+}
+
+model UserAccessAudit {
+  id           String   @id @default(uuid())
+  actorId      String?  @map("actor_id")
+  targetUserId String   @map("target_user_id")
+  action       String
+  oldRole      String?  @map("old_role")
+  newRole      String?  @map("new_role")
+  changes      Json?
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  actor      User? @relation("AccessAuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  targetUser User  @relation("AccessAuditTarget", fields: [targetUserId], references: [id], onDelete: Cascade)
+
+  @@index([targetUserId])
+  @@index([actorId])
+  @@index([createdAt])
+  @@map("user_access_audits")
 }
 

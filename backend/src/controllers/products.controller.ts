@@ -82,7 +82,7 @@ export class ProductsController {
     try {
       const rawProductId = req.body.productId || req.params.id;
       const productId = rawProductId ? String(rawProductId) : '';
-      const { title, versionNotes, laboratory, labName, category, docType } = req.body;
+      const { title, versionNotes, laboratory, labName, category, docType, documentNumber, versionNumber } = req.body;
       const file = req.file;
 
       if (!productId) {
@@ -99,6 +99,8 @@ export class ProductsController {
         laboratory,
         labName,
         docType: docType || category,
+        documentNumber,
+        versionNumber,
         file,
         user: req.user,
       });

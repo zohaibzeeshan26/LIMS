@@ -8,7 +8,7 @@ import { AppShell } from '@/components/layout/AppShell';
 const inter = Inter({ subsets: ['latin'], variable: '--font-sans' });
 
 export const metadata: Metadata = {
-  title: 'City Pharma LIMS — Laboratory Information Management System',
+  title: 'Citi Pharma LIMS — Laboratory Information Management System',
   description:
     'cGMP and 21 CFR Part 11 compliant Laboratory Information Management System for pharmaceutical manufacturing and quality control.',
 };

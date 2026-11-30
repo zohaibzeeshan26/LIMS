@@ -1,7 +1,32 @@
 import { Request, Response, NextFunction } from 'express';
-import { usersService } from '../services/users.service';
+import { usersService, ActorContext } from '../services/users.service';
 
 export class UsersController {
+  private getActor(req: Request): ActorContext | undefined {
+    const u = req.user as any;
+    if (!u) return undefined;
+    return {
+      id: u.id,
+      role: u.role,
+      fullName: u.fullName,
+      employeeId: u.employeeId,
+    };
+  }
+
+  getPermissionsCatalog(_req: Request, res: Response) {
+    res.json(usersService.getPermissionsCatalog());
+  }
+
+  async getAccessAudits(req: Request, res: Response, next: NextFunction) {
+    try {
+      const targetUserId = req.query.userId as string | undefined;
+      const result = await usersService.getAccessAudits(targetUserId);
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+
   async findAll(req: Request, res: Response, next: NextFunction) {
     try {
       const userRole = (req.user as any)?.role;
@@ -24,12 +49,7 @@ export class UsersController {
 
   async create(req: Request, res: Response, next: NextFunction) {
     try {
-      const userRole = (req.user as any)?.role;
-      if (req.body.role === 'SUPER_ADMIN' && userRole !== 'SUPER_ADMIN') {
-        res.status(403).json({ message: 'Access Denied: Only Super Admin can provision Super Admin users' });
-        return;
-      }
-      const result = await usersService.create(req.body);
+      const result = await usersService.create(req.body, this.getActor(req));
       res.status(201).json(result);
     } catch (err) {
       next(err);
@@ -38,8 +58,7 @@ export class UsersController {
 
   async update(req: Request, res: Response, next: NextFunction) {
     try {
-      const userRole = (req.user as any)?.role;
-      const result = await usersService.update(req.params.id as string, req.body, userRole);
+      const result = await usersService.update(req.params.id as string, req.body, this.getActor(req));
       res.json(result);
     } catch (err) {
       next(err);
@@ -48,13 +67,17 @@ export class UsersController {
 
   async updateRole(req: Request, res: Response, next: NextFunction) {
     try {
-      const { role } = req.body;
+      const { role, permissions } = req.body;
       if (!role) {
         res.status(400).json({ message: 'Role is required' });
         return;
       }
-      const userRole = (req.user as any)?.role;
-      const result = await usersService.updateRole(req.params.id as string, role, userRole);
+      const result = await usersService.updateRole(
+        req.params.id as string,
+        role,
+        this.getActor(req),
+        permissions
+      );
       res.json(result);
     } catch (err) {
       next(err);
@@ -63,9 +86,7 @@ export class UsersController {
 
   async delete(req: Request, res: Response, next: NextFunction) {
     try {
-      const requesterUserId = (req.user as any)?.id;
-      const userRole = (req.user as any)?.role;
-      const result = await usersService.delete(req.params.id as string, requesterUserId, userRole);
+      const result = await usersService.delete(req.params.id as string, this.getActor(req));
       res.json(result);
     } catch (err) {
       next(err);

@@ -130,6 +130,19 @@ export class BatchesService {
 
     if (!batch) throw new AppError('Batch not found', 404);
 
+    const isOwnWork =
+      user?.id &&
+      (batch.releasedBy === user.id ||
+        batch.samples.some(
+          (s) =>
+            s.submittedByUserId === user.id ||
+            s.assignedToId === user.id ||
+            s.tests.some((t) => t.analystId === user.id)
+        ));
+    if (isOwnWork) {
+      throw new AppError('Forbidden: You cannot review or approve your own work', 403);
+    }
+
     return prisma.$transaction(async (tx) => {
       const updated = await tx.batch.update({
         where: { id },
@@ -166,6 +179,19 @@ export class BatchesService {
     });
 
     if (!batch) throw new AppError('Batch not found', 404);
+
+    const isOwnWork =
+      user?.id &&
+      (batch.releasedBy === user.id ||
+        batch.samples.some(
+          (s) =>
+            s.submittedByUserId === user.id ||
+            s.assignedToId === user.id ||
+            s.tests.some((t) => t.analystId === user.id)
+        ));
+    if (isOwnWork) {
+      throw new AppError('Forbidden: You cannot review or approve your own work', 403);
+    }
 
     const year = new Date().getFullYear();
     const count = await prisma.certificateOfAnalysis.count();
