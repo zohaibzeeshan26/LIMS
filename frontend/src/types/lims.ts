@@ -581,6 +581,7 @@ export interface Product {
   parameters: string[];
   documents?: ProductDocument[];
   currentDocument?: ProductDocument | null;
+  totalDocuments?: number;
   createdAt?: string;
   updatedAt?: string;
 }

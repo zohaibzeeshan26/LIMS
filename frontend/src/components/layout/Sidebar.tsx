@@ -481,7 +481,7 @@ function SidebarInner({ isOpen, onClose }: SidebarProps) {
                             isDocTabActive ? 'text-white' : 'text-slate-300 group-hover:text-white'
                           )}
                         />
-                        <span className="leading-tight truncate">{docTab.name}</span>
+                        <span className="leading-tight">{docTab.name}</span>
                       </div>
                       {typeof docTab.count === 'number' && docTab.count > 0 && (
                         <span className="shrink-0 px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-mono font-bold">
@@ -594,14 +594,14 @@ function SidebarInner({ isOpen, onClose }: SidebarProps) {
                 {user?.fullName?.charAt(0) || 'U'}
               </div>
               <div className="min-w-0 flex-1 space-y-0.5">
-                <p className="text-xs font-bold text-white truncate leading-normal">
+                <p className="text-xs font-bold text-white leading-normal break-words">
                   {(user?.fullName || 'Lab Staff')
                     .replace(/\s*\([^)]*\)/g, '')
                     .trim()}
                 </p>
-                <p className="text-[10px] text-sky-300 font-medium truncate leading-normal pb-0.5">
+                <p className="text-[10px] text-sky-300 font-medium leading-normal pb-0.5 break-words">
                   {(userRole === 'DOCUMENTATION_MANAGER'
-                    ? 'Documentation Officer'
+                    ? 'Documentation Manager'
                     : userRole === 'LAB_TECHNICIAN'
                     ? 'Lab Analyst'
                     : userRole.replace(/_/g, ' '))} &bull; @{user?.username || 'user'}

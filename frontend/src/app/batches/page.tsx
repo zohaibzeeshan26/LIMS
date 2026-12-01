@@ -431,7 +431,7 @@ export default function BatchesPage() {
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800 mb-2">
                   Finished Product Analytical Test Results
                 </h4>
-                <div className="border border-slate-200 rounded-lg overflow-hidden text-xs">
+                <div className="border border-slate-200 rounded-lg overflow-x-auto w-full text-xs">
                   <table className="w-full text-left">
                     <thead className="bg-slate-100 text-slate-700 font-semibold border-b border-slate-200">
                       <tr>

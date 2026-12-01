@@ -231,7 +231,7 @@ export default function PriorityNoticePage() {
       allowedRoles={['SUPER_ADMIN', 'ADMIN', 'DEPUTY_MANAGER']}
       moduleName="Priority Sample Notice Board"
     >
-      <div className="space-y-6 font-sans pb-12 max-w-7xl mx-auto">
+      <div className="space-y-6 font-sans pb-12 w-full max-w-full min-w-0">
       
       {/* Header & Breadcrumb */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200/80">

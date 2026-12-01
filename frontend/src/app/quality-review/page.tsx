@@ -601,7 +601,7 @@ export default function QualityReviewAndCoaPage() {
                 </span>
               </h4>
 
-              <div className="border border-slate-200 rounded-xl overflow-hidden">
+              <div className="border border-slate-200 rounded-xl overflow-x-auto w-full">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-100/80 border-b border-slate-200 text-[10px] uppercase font-bold text-slate-600">
                     <tr>
@@ -853,7 +853,8 @@ export default function QualityReviewAndCoaPage() {
                   Analytical Evaluation &amp; Release Specifications
                 </h4>
 
-                <table className="w-full text-left text-xs border border-slate-300">
+                <div className="w-full overflow-x-auto">
+                  <table className="w-full text-left text-xs border border-slate-300">
                   <thead className="bg-slate-100 text-[10px] uppercase font-bold text-slate-700 border-b border-slate-300">
                     <tr>
                       <th className="py-2 px-3 border-r border-slate-300">Analytical Test Parameter</th>
@@ -892,7 +893,8 @@ export default function QualityReviewAndCoaPage() {
                       ))
                     )}
                   </tbody>
-                </table>
+                  </table>
+                </div>
               </div>
 
               {/* Quality Disposition Verdict */}

@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Inter } from 'next/font/google';
 import './globals.css';
 import { QueryProvider } from '@/providers/QueryProvider';
@@ -11,6 +11,11 @@ export const metadata: Metadata = {
   title: 'Citi Pharma LIMS — Laboratory Information Management System',
   description:
     'cGMP and 21 CFR Part 11 compliant Laboratory Information Management System for pharmaceutical manufacturing and quality control.',
+};
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
 };
 
 export default function RootLayout({
@@ -35,7 +40,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className="font-sans antialiased bg-slate-50 text-slate-900 min-h-screen selection:bg-primary-500 selection:text-white" suppressHydrationWarning>
+      <body className="font-sans antialiased bg-slate-50 text-slate-900 w-full min-h-screen overflow-x-hidden selection:bg-primary-500 selection:text-white" suppressHydrationWarning>
         <QueryProvider>
           <AuthProvider>
             <AppShell>{children}</AppShell>

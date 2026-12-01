@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useRef, Suspense } from 'react';
+import React, { useState, useMemo, useRef, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -40,6 +40,7 @@ import {
   Folder,
   Eye,
   FileSpreadsheet,
+  X,
 } from 'lucide-react';
 
 function DocumentationManagerContent() {
@@ -64,28 +65,64 @@ function DocumentationManagerContent() {
   const [selectedProductId, setSelectedProductId] = useState<string>('');
   const [productInput, setProductInput] = useState<string>('');
   const [selectedLab, setSelectedLab] = useState<string>('GENERAL');
-  const [selectedCategory, setSelectedCategory] = useState<string>('STP_METHOD');
+  const [selectedCategory, setSelectedCategory] = useState<string>('');
   const [customCategory, setCustomCategory] = useState<string>('');
   const [documentNumber, setDocumentNumber] = useState<string>('');
-  const [versionNumber, setVersionNumber] = useState<string>('v1.0');
+  const [versionNumber, setVersionNumber] = useState<string>('');
   const [docTitle, setDocTitle] = useState<string>('');
   const [versionNotes, setVersionNotes] = useState<string>('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const productInputRef = useRef<HTMLInputElement>(null);
+  const categorySelectRef = useRef<HTMLSelectElement>(null);
+  const customCategoryRef = useRef<HTMLInputElement>(null);
+  const documentNumberRef = useRef<HTMLInputElement>(null);
+  const versionNumberRef = useRef<HTMLInputElement>(null);
+  const docTitleRef = useRef<HTMLInputElement>(null);
+  const fileDropzoneRef = useRef<HTMLDivElement>(null);
 
   // Folder & Upload Modal states
   const [folderModalOpen, setFolderModalOpen] = useState(false);
   const [selectedFolderProduct, setSelectedFolderProduct] = useState<Product | null>(null);
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
+  const [withdrawingDocId, setWithdrawingDocId] = useState<string | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const resetUploadForm = () => {
+    setProductInput('');
+    setSelectedProductId('');
+    setSelectedLab('GENERAL');
+    setSelectedCategory('');
+    setCustomCategory('');
+    setDocumentNumber('');
+    setVersionNumber('');
+    setDocTitle('');
+    setVersionNotes('');
+    setSelectedFile(null);
+    setFileError(null);
+    setFormErrors({});
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
 
   // Filter & Pagination states
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [searchBy, setSearchBy] = useState<'ALL' | 'NAME' | 'DOC_NUMBER' | 'VERSION'>('ALL');
   const [labFilter, setLabFilter] = useState('ALL');
-  const [docTypeFilter, setDocTypeFilter] = useState<'ALL' | 'STP' | 'CALC' | 'COA'>('ALL');
+  const [docTypeFilter, setDocTypeFilter] = useState<string>('ALL');
+  const [recentlyUpdatedOnly, setRecentlyUpdatedOnly] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
-  const ITEMS_PER_PAGE = 15;
+  const ITEMS_PER_PAGE = 25;
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
   // Format Date & Time helper
   const formatDateTime = (dateStr?: string) => {
@@ -111,14 +148,36 @@ function DocumentationManagerContent() {
     }
   };
 
-  // Queries
+  // Server-Side Paginated Products Query
   const {
-    data: products = [],
+    data: paginatedResponse,
     isLoading,
   } = useQuery({
-    queryKey: ['products'],
-    queryFn: productService.getAll,
+    queryKey: [
+      'products-paginated',
+      currentPage,
+      ITEMS_PER_PAGE,
+      debouncedSearch,
+      searchBy,
+      labFilter,
+      docTypeFilter,
+      recentlyUpdatedOnly,
+    ],
+    queryFn: () =>
+      productService.getPaginated({
+        page: currentPage,
+        limit: ITEMS_PER_PAGE,
+        search: debouncedSearch,
+        searchBy,
+        laboratory: labFilter,
+        category: docTypeFilter,
+        recentlyUpdated: recentlyUpdatedOnly,
+      }),
+    placeholderData: (prev) => prev,
   });
+
+  const products = useMemo(() => paginatedResponse?.data || [], [paginatedResponse]);
+  const totalFilteredProducts = paginatedResponse?.total ?? products.length;
 
   // Selected product object
   const activeProduct = useMemo(() => {
@@ -225,11 +284,36 @@ function DocumentationManagerContent() {
     }
 
     setSelectedFile(file);
-    if (!docTitle && file.name) {
-      const nameWithoutExt = file.name.replace(/\.[^/.]+$/, '');
-      setDocTitle(nameWithoutExt);
-    }
+    setFormErrors((prev) => ({ ...prev, selectedFile: '' }));
   };
+
+  // Duplicate Document Number + Version Number check for selected product & lab
+  const isDuplicateDocVersion = useMemo(() => {
+    const cleanName = productInput.trim().toLowerCase();
+    const docNum = documentNumber.trim().toLowerCase();
+    const verNum = versionNumber.trim().toLowerCase();
+    if (!cleanName || !docNum || !verNum) return false;
+
+    const matchedInLab = products.find(
+      (p) =>
+        (p.id === selectedProductId || p.brandName.toLowerCase() === cleanName) &&
+        (p.laboratory || 'GENERAL').toUpperCase() === selectedLab.toUpperCase()
+    );
+    if (!matchedInLab) return false;
+
+    const docs =
+      matchedInLab.documents && matchedInLab.documents.length > 0
+        ? matchedInLab.documents
+        : matchedInLab.currentDocument
+        ? [matchedInLab.currentDocument]
+        : [];
+
+    return docs.some(
+      (d) =>
+        (d.documentNumber || '').trim().toLowerCase() === docNum &&
+        (d.versionNumber || `v${d.version || 1}.0`).trim().toLowerCase() === verNum
+    );
+  }, [products, productInput, selectedProductId, selectedLab, documentNumber, versionNumber]);
 
   // Upload mutation
   const uploadMutation = useMutation({
@@ -248,6 +332,12 @@ function DocumentationManagerContent() {
       }
       if (!versionNumber.trim()) {
         throw new Error('Please enter a Version Number (e.g., v1.0).');
+      }
+      if (isDuplicateDocVersion) {
+        throw new Error('This Document Number and Version already exists for this product.');
+      }
+      if (!docTitle.trim()) {
+        throw new Error('Please enter a Document Title / Description.');
       }
       if (!selectedFile) {
         throw new Error('Please choose a document file to upload.');
@@ -300,18 +390,9 @@ function DocumentationManagerContent() {
       });
       // Switch active view to the lab where it was uploaded so it appears right there
       setLabFilter(selectedLab);
-      setProductInput('');
-      setSelectedProductId('');
-      setSelectedCategory('STP_METHOD');
-      setCustomCategory('');
-      setDocumentNumber('');
-      setVersionNumber('v1.0');
-      setDocTitle('');
-      setVersionNotes('');
-      setSelectedFile(null);
-      setFileError(null);
-      if (fileInputRef.current) fileInputRef.current.value = '';
+      resetUploadForm();
       queryClient.invalidateQueries({ queryKey: ['products'] });
+      queryClient.invalidateQueries({ queryKey: ['products-paginated'] });
     },
     onError: (err: any) => {
       setStatusMessage({
@@ -332,6 +413,7 @@ function DocumentationManagerContent() {
         text: 'Product and associated files deleted successfully.',
       });
       queryClient.invalidateQueries({ queryKey: ['products'] });
+      queryClient.invalidateQueries({ queryKey: ['products-paginated'] });
     },
     onError: (err: any) => {
       setStatusMessage({
@@ -347,79 +429,33 @@ function DocumentationManagerContent() {
     }
   };
 
-  // Lab Counts for 3 Labs + All
+  // Lab Counts for 3 Labs + All (from server-side SQL COUNT/GROUP BY)
   const labCounts = useMemo(() => {
-    return {
-      ALL: products.length,
-      GENERAL: products.filter((p) => (p.laboratory || 'GENERAL').toUpperCase() === 'GENERAL').length,
-      PENICILLIN: products.filter((p) => (p.laboratory || '').toUpperCase() === 'PENICILLIN').length,
-      CEPHALOSPORIN: products.filter((p) => (p.laboratory || '').toUpperCase() === 'CEPHALOSPORIN').length,
-    };
-  }, [products]);
-
-  // Filtered products
-  const filteredProducts = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return products.filter((p) => {
-      const docs = p.documents && p.documents.length > 0 ? p.documents : p.currentDocument ? [p.currentDocument] : [];
-
-      let matchesSearch = true;
-      if (q) {
-        const matchesName =
-          (p.brandName || '').toLowerCase().includes(q) ||
-          (p.genericName || '').toLowerCase().includes(q) ||
-          (p.atmCode || '').toLowerCase().includes(q);
-        const matchesDocNumber = docs.some(
-          (d) => (d.documentNumber || '').toLowerCase().includes(q)
-        );
-        const matchesVersion = docs.some((d) => {
-          const verStr = (d.versionNumber || `v${d.version || 1}.0`).toLowerCase();
-          const shortVer = `v${d.version || 1}`.toLowerCase();
-          return verStr.includes(q) || shortVer.includes(q);
-        });
-        const matchesFileName = docs.some(
-          (d) => (d.fileName || '').toLowerCase().includes(q)
-        );
-
-        if (searchBy === 'NAME') {
-          matchesSearch = matchesName;
-        } else if (searchBy === 'DOC_NUMBER') {
-          matchesSearch = matchesDocNumber;
-        } else if (searchBy === 'VERSION') {
-          matchesSearch = matchesVersion;
-        } else {
-          matchesSearch = matchesName || matchesDocNumber || matchesVersion || matchesFileName;
-        }
+    return (
+      paginatedResponse?.counts?.labs || {
+        ALL: products.length,
+        GENERAL: products.filter((p) => (p.laboratory || 'GENERAL').toUpperCase() === 'GENERAL').length,
+        PENICILLIN: products.filter((p) => (p.laboratory || '').toUpperCase() === 'PENICILLIN').length,
+        CEPHALOSPORIN: products.filter((p) => (p.laboratory || '').toUpperCase() === 'CEPHALOSPORIN').length,
       }
+    );
+  }, [paginatedResponse, products]);
 
-      const matchesLab = labFilter === 'ALL' || (p.laboratory || 'GENERAL').toUpperCase() === labFilter;
-
-      const matchesDocType =
-        docTypeFilter === 'ALL' ||
-        docs.some((d) => {
-          const cat = (d.category || '').toUpperCase();
-          const fname = (d.fileName || '').toLowerCase();
-          if (docTypeFilter === 'STP') return cat === 'STP_METHOD' || cat.includes('STP') || fname.includes('stp');
-          if (docTypeFilter === 'CALC') {
-            return cat === 'CALCULATION_GUIDELINE' || cat.includes('CALCULATION') || fname.endsWith('.xlsx') || fname.endsWith('.xls');
-          }
-          if (docTypeFilter === 'COA') return cat === 'COA' || cat.includes('COA') || fname.includes('coa');
-          return true;
-        });
-
-      return matchesSearch && matchesLab && matchesDocType;
-    });
-  }, [products, searchQuery, searchBy, labFilter, docTypeFilter]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / ITEMS_PER_PAGE));
+  const filteredProducts = products;
+  const totalPages = paginatedResponse?.totalPages ?? 1;
   const safeCurrentPage = Math.min(currentPage, totalPages);
-  const paginatedProducts = useMemo(() => {
-    const start = (safeCurrentPage - 1) * ITEMS_PER_PAGE;
-    return filteredProducts.slice(start, start + ITEMS_PER_PAGE);
-  }, [filteredProducts, safeCurrentPage]);
+  const paginatedProducts = products;
 
-  // Statistics (4 summary cards)
+  // Statistics (4 summary cards from server-side SQL COUNTs)
   const stats = useMemo(() => {
+    if (paginatedResponse?.counts) {
+      return {
+        totalProducts: paginatedResponse.counts.totalProducts,
+        totalAttachedFiles: paginatedResponse.counts.totalAttachedFiles,
+        pendingDeletions: paginatedResponse.counts.pendingDeletions,
+        recentlyUpdated: paginatedResponse.counts.recentlyUpdated,
+      };
+    }
     const totalProducts = products.length;
     const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
     let totalAttachedFiles = 0;
@@ -448,6 +484,51 @@ function DocumentationManagerContent() {
     user?.role === 'ADMIN' ||
     (user?.role as string) === 'SUPER_ADMIN';
 
+  const handleRefresh = async () => {
+    try {
+      setIsRefreshing(true);
+      const [freshDeletions, freshProducts] = await Promise.all([
+        productService.getDeletionUpdates(true),
+        productService.getPaginated({
+          page: currentPage,
+          limit: ITEMS_PER_PAGE,
+          search: debouncedSearch,
+          searchBy,
+          laboratory: labFilter,
+          category: docTypeFilter,
+          recentlyUpdated: recentlyUpdatedOnly,
+          noCache: true,
+        }),
+      ]);
+      queryClient.setQueryData(['doc-deletion-requests'], freshDeletions);
+      queryClient.setQueryData(
+        [
+          'products-paginated',
+          currentPage,
+          ITEMS_PER_PAGE,
+          debouncedSearch,
+          searchBy,
+          labFilter,
+          docTypeFilter,
+          recentlyUpdatedOnly,
+        ],
+        freshProducts
+      );
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['doc-deletion-requests'] }),
+        queryClient.invalidateQueries({ queryKey: ['products'] }),
+        queryClient.invalidateQueries({ queryKey: ['products-paginated'] }),
+      ]);
+    } catch (err: any) {
+      setStatusMessage({
+        type: 'error',
+        text: err?.message || 'Failed to refresh approval and deletion requests.',
+      });
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
+
   return (
     <RoleRouteGuard
       allowedRoles={['SUPER_ADMIN', 'ADMIN', 'DOCUMENTATION_MANAGER']}
@@ -472,13 +553,18 @@ function DocumentationManagerContent() {
           <div className="flex items-center gap-3">
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-teal-50 text-teal-800 border border-teal-200 text-xs font-semibold">
               <ShieldCheck className="w-4 h-4 text-teal-600" />
-              <span>Role: {user?.role || 'DOCUMENTATION_MANAGER'}</span>
+              <span>
+                Role:{' '}
+                {(user?.role || '').toUpperCase() === 'DOCUMENTATION_MANAGER'
+                  ? 'Documentation Manager'
+                  : (user?.role || 'DOCUMENTATION_MANAGER').replace(/_/g, ' ')}
+              </span>
             </div>
           </div>
         </div>
 
         {/* 4-Column Summary Metrics Row */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
             <div>
               <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Total Products</p>
@@ -518,16 +604,34 @@ function DocumentationManagerContent() {
             </div>
           </button>
 
-          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+          <button
+            type="button"
+            onClick={() => {
+              const nextVal = !recentlyUpdatedOnly;
+              setRecentlyUpdatedOnly(nextVal);
+              setCurrentPage(1);
+              if (activeTab !== 'master-files') {
+                router.replace('/documentation-manager?tab=master-files', { scroll: false });
+              }
+            }}
+            className={cn(
+              'bg-white p-4 rounded-xl border shadow-sm flex items-center justify-between text-left transition-all cursor-pointer',
+              recentlyUpdatedOnly
+                ? 'border-indigo-400 ring-2 ring-indigo-500/25 bg-indigo-50/30'
+                : 'border-slate-200 hover:border-indigo-300'
+            )}
+          >
             <div>
               <p className="text-[11px] font-semibold text-indigo-700 uppercase tracking-wider">Recently Updated</p>
               <p className="text-2xl font-bold text-indigo-900 mt-1">{stats.recentlyUpdated}</p>
-              <p className="text-xs text-indigo-600 mt-0.5">Updated in last 7 days</p>
+              <p className="text-xs text-indigo-600 mt-0.5">
+                {recentlyUpdatedOnly ? 'Filtered: Last 7 days (Click to clear)' : 'Click to filter last 7 days'}
+              </p>
             </div>
             <div className="w-11 h-11 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-600 shrink-0">
               <Clock className="w-5 h-5" />
             </div>
-          </div>
+          </button>
         </div>
 
         {/* TAB 1: Product Master Files (Existing Full-Width Table + Upload Modal) */}
@@ -556,7 +660,7 @@ function DocumentationManagerContent() {
                       <option value="ALL">Search by: All</option>
                       <option value="NAME">Product Name</option>
                       <option value="DOC_NUMBER">Document Number</option>
-                      <option value="VERSION">Version</option>
+                      <option value="VERSION">Version Number</option>
                     </select>
                     <div className="relative">
                       <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -577,6 +681,7 @@ function DocumentationManagerContent() {
                     type="button"
                     onClick={() => {
                       setStatusMessage(null);
+                      resetUploadForm();
                       setUploadModalOpen(true);
                     }}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
@@ -659,16 +764,18 @@ function DocumentationManagerContent() {
                   <select
                     value={docTypeFilter}
                     onChange={(e) => {
-                      setDocTypeFilter(e.target.value as 'ALL' | 'STP' | 'CALC' | 'COA');
+                      setDocTypeFilter(e.target.value);
                       setCurrentPage(1);
                     }}
-                    aria-label="Document Type Filter"
+                    aria-label="Document Category Filter"
                     className="text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-teal-500 cursor-pointer"
                   >
-                    <option value="ALL">All Files</option>
-                    <option value="STP">STP / Methods</option>
-                    <option value="CALC">Calculation Sheets (.xlsx)</option>
-                    <option value="COA">COA Templates</option>
+                    <option value="ALL">All Document Types</option>
+                    {DOCUMENT_SLOTS.map((slot) => (
+                      <option key={slot.key} value={slot.key}>
+                        {slot.name}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -699,7 +806,7 @@ function DocumentationManagerContent() {
                     <tbody className="divide-y divide-slate-100">
                       {paginatedProducts.map((p) => {
                         const activeDocs = p.documents || [];
-                        const count = activeDocs.length;
+                        const count = p.totalDocuments ?? activeDocs.length;
                         const primaryDoc = activeDocs[0] || p.currentDocument;
                         const uploadDate = primaryDoc?.createdAt || p.createdAt;
                         const formatted = formatDateTime(uploadDate);
@@ -788,7 +895,7 @@ function DocumentationManagerContent() {
                                   </div>
 
                                   {/* Multi-document indicator */}
-                                  {activeDocs.length > 1 && (
+                                  {count > 1 && (
                                     <div className="pt-0.5">
                                       <button
                                         type="button"
@@ -799,7 +906,7 @@ function DocumentationManagerContent() {
                                         className="inline-flex items-center gap-1 text-[10px] font-bold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 px-2 py-0.5 rounded-md cursor-pointer transition-colors"
                                       >
                                         <Folder className="w-2.5 h-2.5 text-teal-600" />
-                                        <span>+{activeDocs.length - 1} more file{activeDocs.length > 2 ? 's' : ''} in folder</span>
+                                        <span>+{count - 1} more file{count > 2 ? 's' : ''} in folder</span>
                                       </button>
                                     </div>
                                   )}
@@ -857,7 +964,7 @@ function DocumentationManagerContent() {
                   </table>
 
                   {/* Pagination Controls */}
-                  {filteredProducts.length > 0 && (
+                  {totalFilteredProducts > 0 && (
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 mt-3 border-t border-slate-100 text-xs">
                       <div className="text-slate-500 font-medium">
                         Showing{' '}
@@ -866,9 +973,9 @@ function DocumentationManagerContent() {
                         </span>
                         –
                         <span className="font-bold text-slate-800">
-                          {Math.min(safeCurrentPage * ITEMS_PER_PAGE, filteredProducts.length)}
+                          {Math.min(safeCurrentPage * ITEMS_PER_PAGE, totalFilteredProducts)}
                         </span>{' '}
-                        of <span className="font-bold text-slate-800">{filteredProducts.length}</span> products
+                        of <span className="font-bold text-slate-800">{totalFilteredProducts.toLocaleString()}</span> products
                       </div>
 
                       <div className="flex items-center gap-1.5 flex-wrap">
@@ -940,13 +1047,42 @@ function DocumentationManagerContent() {
               </div>
               <button
                 type="button"
-                onClick={() => queryClient.invalidateQueries({ queryKey: ['doc-deletion-requests'] })}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer w-fit"
+                disabled={isRefreshing}
+                onClick={handleRefresh}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer w-fit disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                <RefreshCw className="w-3.5 h-3.5" />
-                <span>Refresh</span>
+                <RefreshCw className={cn('w-3.5 h-3.5', isRefreshing && 'animate-spin')} />
+                <span>{isRefreshing ? 'Refreshing...' : 'Refresh'}</span>
               </button>
             </div>
+
+            {statusMessage && (
+              <div
+                className={cn(
+                  'p-3.5 rounded-xl border text-xs flex items-center justify-between gap-2.5',
+                  statusMessage.type === 'success'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                    : 'bg-rose-50 border-rose-200 text-rose-800'
+                )}
+              >
+                <div className="flex items-center gap-2">
+                  {statusMessage.type === 'success' ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  ) : (
+                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                  )}
+                  <span className="font-medium">{statusMessage.text}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setStatusMessage(null)}
+                  className="text-slate-500 hover:text-slate-700 cursor-pointer"
+                  aria-label="Dismiss message"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
 
             {isLoadingDeletions ? (
               <div className="py-12 text-center text-xs text-slate-500">
@@ -962,68 +1098,191 @@ function DocumentationManagerContent() {
               </div>
             ) : (
               <div className="overflow-x-auto rounded-xl border border-slate-200">
-                <table className="w-full text-left border-collapse text-xs">
+                <table className="table-fixed w-full min-w-[1150px] text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-600">
-                      <th className="py-3 px-4">Document</th>
-                      <th className="py-3 px-4">Product</th>
-                      <th className="py-3 px-4">Requested By</th>
-                      <th className="py-3 px-4">Reason</th>
-                      <th className="py-3 px-4">Status</th>
-                      {canApproveDeletion && <th className="py-3 px-4 text-right">Actions</th>}
+                      <th className="py-3 px-4 w-[17%]">Document</th>
+                      <th className="py-3 px-4 w-[11%]">Product</th>
+                      <th className="py-3 px-4 w-[10%]">Laboratory</th>
+                      <th className="py-3 px-4 w-[12%]">Doc # &amp; Version</th>
+                      <th className="py-3 px-4 w-[9%]">Requested By</th>
+                      <th className="py-3 px-4 w-[10%]">Requested Date &amp; Time</th>
+                      <th className="py-3 px-4 w-[9%]">Reason</th>
+                      <th className="py-3 px-4 w-[7%]">Status</th>
+                      <th className="py-3 pl-4 pr-5 w-[15%] min-w-[185px] text-center whitespace-nowrap">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {deletionRequests.map((doc: any) => (
-                      <tr key={doc.id} className="hover:bg-slate-50/60">
-                        <td className="py-3 px-4 font-semibold text-slate-900">{doc.fileName || doc.title}</td>
-                        <td className="py-3 px-4 text-slate-700">{doc.productName || doc.productId}</td>
-                        <td className="py-3 px-4 text-slate-600">{doc.deleteRequestedByName || '—'}</td>
-                        <td className="py-3 px-4 text-slate-600 max-w-xs truncate">{doc.deleteReason || '—'}</td>
-                        <td className="py-3 px-4">
-                          <span
-                            className={cn(
-                              'inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold',
-                              doc.deleteStatus === 'APPROVED'
-                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                : doc.deleteStatus === 'REJECTED'
-                                  ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                                  : 'bg-amber-50 text-amber-700 border border-amber-200'
-                            )}
-                          >
-                            {doc.deleteStatus || (doc.deleteRequested ? 'PENDING' : 'UPDATED')}
-                          </span>
-                        </td>
-                        {canApproveDeletion && (
-                          <td className="py-3 px-4 text-right">
-                            {doc.deleteRequested && (
-                              <div className="inline-flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={async () => {
-                                    await productService.approveDeletion(doc.id);
-                                    queryClient.invalidateQueries({ queryKey: ['doc-deletion-requests'] });
-                                  }}
-                                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold cursor-pointer"
-                                >
-                                  Approve
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={async () => {
-                                    await productService.rejectDeletion(doc.id, 'Rejected during review');
-                                    queryClient.invalidateQueries({ queryKey: ['doc-deletion-requests'] });
-                                  }}
-                                  className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold cursor-pointer"
-                                >
-                                  Reject
-                                </button>
-                              </div>
-                            )}
+                    {deletionRequests.map((doc: any) => {
+                      const reqLab = (doc.product?.laboratory || doc.laboratory || 'GENERAL').toUpperCase();
+                      const reqLabLabel =
+                        reqLab === 'PENICILLIN'
+                          ? 'Penicillin Lab'
+                          : reqLab === 'CEPHALOSPORIN'
+                          ? 'Cephalosporin Lab'
+                          : 'General Lab';
+                      const reqDt = formatDateTime(doc.deleteRequestedAt || doc.updatedAt);
+                      const isPending = doc.deleteRequested || doc.deleteStatus === 'PENDING';
+
+                      return (
+                        <tr key={doc.id} className="hover:bg-slate-50/60">
+                          <td className="py-3 px-4 font-semibold text-slate-900">
+                            <span
+                              className="block w-full truncate"
+                              title={doc.fileName || doc.title || ''}
+                            >
+                              {doc.fileName || doc.title}
+                            </span>
                           </td>
-                        )}
-                      </tr>
-                    ))}
+                          <td className="py-3 px-4 text-slate-700 font-medium">
+                            <span
+                              className="block w-full truncate"
+                              title={doc.productName || doc.product?.brandName || doc.productId || ''}
+                            >
+                              {doc.productName || doc.product?.brandName || doc.productId}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 whitespace-nowrap">
+                            <span
+                              className={cn(
+                                'inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border whitespace-nowrap',
+                                reqLab === 'PENICILLIN'
+                                  ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                  : reqLab === 'CEPHALOSPORIN'
+                                  ? 'bg-purple-50 text-purple-700 border-purple-200'
+                                  : 'bg-blue-50 text-blue-700 border-blue-200'
+                              )}
+                            >
+                              {reqLabLabel}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4">
+                            <div className="flex flex-col items-start gap-1.5 w-full">
+                              <span
+                                className="inline-block max-w-full truncate px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-semibold"
+                                title={`Doc #: ${doc.documentNumber || 'N/A'}`}
+                              >
+                                Doc #: {doc.documentNumber || 'N/A'}
+                              </span>
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200 text-[10px] font-semibold whitespace-nowrap">
+                                {doc.versionNumber || `v${doc.version || 1}.0`}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="py-3 px-4 text-slate-600">
+                            <span
+                              className="block w-full truncate"
+                              title={doc.deleteRequestedByName || '—'}
+                            >
+                              {doc.deleteRequestedByName || '—'}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 text-slate-600 whitespace-nowrap">
+                            <div>{reqDt.date}</div>
+                            {reqDt.time && <div className="text-[10px] text-slate-400">{reqDt.time}</div>}
+                          </td>
+                          <td className="py-3 px-4 text-slate-600">
+                            <span
+                              className="block w-full truncate"
+                              title={doc.deleteReason || '—'}
+                            >
+                              {doc.deleteReason || '—'}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 whitespace-nowrap">
+                            <span
+                              className={cn(
+                                'inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap',
+                                doc.deleteStatus === 'APPROVED'
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                  : doc.deleteStatus === 'REJECTED'
+                                    ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                    : 'bg-amber-50 text-amber-700 border border-amber-200'
+                              )}
+                            >
+                              {doc.deleteStatus || (doc.deleteRequested ? 'PENDING' : 'UPDATED')}
+                            </span>
+                          </td>
+                          <td className="py-3 pl-4 pr-5 w-[15%] min-w-[185px] text-center whitespace-nowrap">
+                            <div className="flex items-center justify-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => window.open(productService.getDocumentViewUrl(doc.id), '_blank', 'noopener,noreferrer')}
+                                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer"
+                                title="Preview Document"
+                              >
+                                <Eye className="w-3.5 h-3.5 text-slate-500" />
+                                <span>Preview</span>
+                              </button>
+                              {canApproveDeletion && isPending && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      await productService.approveDeletion(doc.id);
+                                      queryClient.invalidateQueries({ queryKey: ['doc-deletion-requests'] });
+                                    }}
+                                    className="rounded-lg px-2.5 py-1 text-xs font-medium bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                                  >
+                                    Approve
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      await productService.rejectDeletion(doc.id, 'Rejected during review');
+                                      queryClient.invalidateQueries({ queryKey: ['doc-deletion-requests'] });
+                                    }}
+                                    className="rounded-lg px-2.5 py-1 text-xs font-medium bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
+                                  >
+                                    Reject
+                                  </button>
+                                </>
+                              )}
+                              {!canApproveDeletion && isPending && (
+                                <button
+                                  type="button"
+                                  disabled={withdrawingDocId === doc.id}
+                                  onClick={async () => {
+                                    if (!window.confirm('Are you sure you want to withdraw this deletion request?')) return;
+                                    try {
+                                      setWithdrawingDocId(doc.id);
+                                      setStatusMessage(null);
+                                      const res = await productService.withdrawDeletion(doc.id);
+                                      setStatusMessage({
+                                        type: 'success',
+                                        text: res?.message || `Deletion request for "${doc.fileName || doc.title}" withdrawn successfully.`,
+                                      });
+                                      await Promise.all([
+                                        queryClient.invalidateQueries({ queryKey: ['doc-deletion-requests'] }),
+                                        queryClient.invalidateQueries({ queryKey: ['products'] }),
+                                        queryClient.invalidateQueries({ queryKey: ['product-folder-modal-docs'] }),
+                                      ]);
+                                    } catch (err: any) {
+                                      setStatusMessage({
+                                        type: 'error',
+                                        text: err?.message || 'Failed to withdraw deletion request.',
+                                      });
+                                    } finally {
+                                      setWithdrawingDocId(null);
+                                    }
+                                  }}
+                                  className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                  {withdrawingDocId === doc.id ? (
+                                    <>
+                                      <RefreshCw className="w-3 h-3 animate-spin" />
+                                      <span>Withdrawing...</span>
+                                    </>
+                                  ) : (
+                                    <span>Withdraw</span>
+                                  )}
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -1034,12 +1293,15 @@ function DocumentationManagerContent() {
         {/* Upload Product & Quality Documents Modal */}
         <Modal
           isOpen={uploadModalOpen}
-          onClose={() => setUploadModalOpen(false)}
+          onClose={() => {
+            setUploadModalOpen(false);
+            resetUploadForm();
+          }}
           title="Upload Product & Quality Documents"
           subtitle="All Formats supported (Word, PDF, Excel, Text, Images)"
           maxWidth="lg"
         >
-          <div className="space-y-4">
+          <div className="space-y-4 mt-5">
             {/* Status Message */}
             {statusMessage && (
               <div
@@ -1063,24 +1325,97 @@ function DocumentationManagerContent() {
 
             {/* Form */}
             <form
+              noValidate
+              autoComplete="new-password"
               onSubmit={(e) => {
                 e.preventDefault();
+                const nextErrors: Record<string, string> = {};
+                let firstInvalidEl: HTMLElement | null = null;
+
+                if (!productInput.trim()) {
+                  nextErrors.productInput = 'Please fill out this field';
+                  if (!firstInvalidEl) firstInvalidEl = productInputRef.current;
+                }
+                if (!selectedLab.trim()) {
+                  nextErrors.selectedLab = 'Please fill out this field';
+                }
+                if (!selectedCategory.trim()) {
+                  nextErrors.selectedCategory = 'Please select a document category';
+                  if (!firstInvalidEl) firstInvalidEl = categorySelectRef.current;
+                }
+                if (selectedCategory === 'OTHER_CUSTOM' && !customCategory.trim()) {
+                  nextErrors.customCategory = 'Please fill out this field';
+                  if (!firstInvalidEl) firstInvalidEl = customCategoryRef.current;
+                }
+                if (!documentNumber.trim()) {
+                  nextErrors.documentNumber = 'Please fill out this field';
+                  if (!firstInvalidEl) firstInvalidEl = documentNumberRef.current;
+                }
+                if (!versionNumber.trim()) {
+                  nextErrors.versionNumber = 'Please fill out this field';
+                  if (!firstInvalidEl) firstInvalidEl = versionNumberRef.current;
+                }
+                if (!docTitle.trim()) {
+                  nextErrors.docTitle = 'Please fill out this field';
+                  if (!firstInvalidEl) firstInvalidEl = docTitleRef.current;
+                }
+                if (!selectedFile) {
+                  nextErrors.selectedFile = 'Please fill out this field';
+                  if (!firstInvalidEl) firstInvalidEl = fileDropzoneRef.current;
+                }
+
+                setFormErrors(nextErrors);
+
+                if (Object.keys(nextErrors).length > 0) {
+                  if (firstInvalidEl) {
+                    firstInvalidEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    firstInvalidEl.focus();
+                  }
+                  return;
+                }
+
+                if (isDuplicateDocVersion) {
+                  documentNumberRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  documentNumberRef.current?.focus();
+                  return;
+                }
+
                 uploadMutation.mutate();
               }}
               className="space-y-4"
             >
-              {/* Step 1: Manual Product Entry */}
+              {/* Step 1: Manual Product Entry (no autocomplete or browser history) */}
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  1. Product / Drug Substance / Category <span className="text-rose-500">*</span>
+                  1. Product / Material Name <span className="text-rose-500">*</span>
                 </label>
                 <input
+                  ref={productInputRef}
                   type="text"
+                  name="lims_manual_entry_1"
+                  autoComplete="new-password"
+                  aria-autocomplete="none"
+                  readOnly
+                  onFocus={(e) => e.currentTarget.removeAttribute('readOnly')}
                   value={productInput}
-                  onChange={(e) => handleProductInputChange(e.target.value)}
-                  className="w-full text-xs rounded-lg border border-slate-300 py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 bg-white text-slate-900 font-medium"
+                  onChange={(e) => {
+                    handleProductInputChange(e.target.value);
+                    if (e.target.value.trim()) {
+                      setFormErrors((prev) => ({ ...prev, productInput: '' }));
+                    }
+                  }}
+                  placeholder="Enter product name..."
+                  className={cn(
+                    'w-full text-xs rounded-lg border py-2 px-3 focus:outline-none focus:ring-2 bg-white text-slate-900 font-medium',
+                    formErrors.productInput
+                      ? 'border-red-500 focus:ring-red-500 focus:border-red-500'
+                      : 'border-slate-300 focus:ring-teal-500 focus:border-teal-500'
+                  )}
                   required
                 />
+                {formErrors.productInput && (
+                  <p className="text-[11px] text-red-600 font-medium mt-1">{formErrors.productInput}</p>
+                )}
               </div>
 
               {/* Step 2: Target Laboratory Selection */}
@@ -1138,85 +1473,169 @@ function DocumentationManagerContent() {
                   3. Document Category / Type <span className="text-rose-500">*</span>
                 </label>
                 <select
+                  ref={categorySelectRef}
                   value={selectedCategory}
                   onChange={(e) => {
                     const val = e.target.value;
                     setSelectedCategory(val);
+                    setFormErrors((prev) => ({ ...prev, selectedCategory: '' }));
                     if (val !== 'OTHER_CUSTOM') {
                       setCustomCategory('');
-                    }
-                    const cat = DOCUMENT_SLOTS.find((s) => s.key === val);
-                    if (productInput.trim()) {
-                      setDocTitle(`${productInput.trim()} — ${cat?.shortLabel || 'Document'}`);
+                      setFormErrors((prev) => ({ ...prev, customCategory: '' }));
                     }
                   }}
-                  className="w-full text-xs rounded-lg border border-slate-300 py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 bg-white text-slate-900 font-medium cursor-pointer"
+                  className={cn(
+                    'w-full text-xs rounded-lg border py-2 px-3 focus:outline-none focus:ring-2 bg-white font-medium cursor-pointer',
+                    selectedCategory ? 'text-slate-900' : 'text-slate-400',
+                    formErrors.selectedCategory
+                      ? 'border-red-500 focus:ring-red-500 focus:border-red-500'
+                      : 'border-slate-300 focus:ring-teal-500 focus:border-teal-500'
+                  )}
                 >
+                  <option value="" disabled>
+                    Select document category...
+                  </option>
                   {DOCUMENT_SLOTS.map((slot) => (
-                    <option key={slot.key} value={slot.key}>
+                    <option key={slot.key} value={slot.key} className="text-slate-900">
                       {slot.name}
                     </option>
                   ))}
-                  <option value="OTHER_CUSTOM">Other / Custom (Type Manually)</option>
+                  <option value="OTHER_CUSTOM" className="text-slate-900">
+                    Other / Custom (Type Manually)
+                  </option>
                 </select>
+                {formErrors.selectedCategory && (
+                  <p className="text-[11px] text-red-600 font-medium mt-1">{formErrors.selectedCategory}</p>
+                )}
                 {selectedCategory === 'OTHER_CUSTOM' && (
-                  <input
-                    type="text"
-                    required
-                    value={customCategory}
-                    onChange={(e) => {
-                      setCustomCategory(e.target.value);
-                      if (productInput.trim()) {
-                        setDocTitle(`${productInput.trim()} — ${e.target.value || 'Document'}`);
-                      }
-                    }}
-                    placeholder="Enter custom document category..."
-                    className="mt-2 w-full text-xs rounded-lg border border-slate-300 py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 bg-white text-slate-900 font-medium"
-                  />
+                  <div>
+                    <input
+                      ref={customCategoryRef}
+                      type="text"
+                      name="lims_custom_cat_field"
+                      autoComplete="off"
+                      required
+                      value={customCategory}
+                      onChange={(e) => {
+                        setCustomCategory(e.target.value);
+                        if (e.target.value.trim()) {
+                          setFormErrors((prev) => ({ ...prev, customCategory: '' }));
+                        }
+                      }}
+                      placeholder="Enter custom document category..."
+                      className={cn(
+                        'mt-2 w-full text-xs rounded-lg border py-2 px-3 focus:outline-none focus:ring-2 bg-white text-slate-900 font-medium',
+                        formErrors.customCategory
+                          ? 'border-red-500 focus:ring-red-500 focus:border-red-500'
+                          : 'border-slate-300 focus:ring-teal-500 focus:border-teal-500'
+                      )}
+                    />
+                    {formErrors.customCategory && (
+                      <p className="text-[11px] text-red-600 font-medium mt-1">{formErrors.customCategory}</p>
+                    )}
+                  </div>
                 )}
               </div>
 
               {/* Document Number & Version Number */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    Document Number <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={documentNumber}
-                    onChange={(e) => setDocumentNumber(e.target.value)}
-                    placeholder="e.g., QC-STP-0042"
-                    className="w-full text-xs rounded-lg border border-slate-300 py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 bg-white text-slate-900"
-                  />
+              <div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Document Number <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      ref={documentNumberRef}
+                      type="text"
+                      name="lims_doc_num_field"
+                      autoComplete="off"
+                      required
+                      value={documentNumber}
+                      onChange={(e) => {
+                        setDocumentNumber(e.target.value);
+                        if (e.target.value.trim()) {
+                          setFormErrors((prev) => ({ ...prev, documentNumber: '' }));
+                        }
+                      }}
+                      placeholder="e.g., QC-STP-0042"
+                      className={cn(
+                        'w-full text-xs rounded-lg border py-2 px-3 focus:outline-none focus:ring-2 bg-white text-slate-900',
+                        isDuplicateDocVersion || formErrors.documentNumber
+                          ? 'border-red-500 focus:ring-red-500 focus:border-red-500'
+                          : 'border-slate-300 focus:ring-teal-500 focus:border-teal-500'
+                      )}
+                    />
+                    {formErrors.documentNumber && (
+                      <p className="text-[11px] text-red-600 font-medium mt-1">{formErrors.documentNumber}</p>
+                    )}
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Version Number <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      ref={versionNumberRef}
+                      type="text"
+                      name="lims_ver_num_field"
+                      autoComplete="off"
+                      required
+                      value={versionNumber}
+                      onChange={(e) => {
+                        setVersionNumber(e.target.value);
+                        if (e.target.value.trim()) {
+                          setFormErrors((prev) => ({ ...prev, versionNumber: '' }));
+                        }
+                      }}
+                      placeholder="e.g., v1.0"
+                      className={cn(
+                        'w-full text-xs rounded-lg border py-2 px-3 focus:outline-none focus:ring-2 bg-white text-slate-900',
+                        isDuplicateDocVersion || formErrors.versionNumber
+                          ? 'border-red-500 focus:ring-red-500 focus:border-red-500'
+                          : 'border-slate-300 focus:ring-teal-500 focus:border-teal-500'
+                      )}
+                    />
+                    {formErrors.versionNumber && (
+                      <p className="text-[11px] text-red-600 font-medium mt-1">{formErrors.versionNumber}</p>
+                    )}
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    Version Number <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={versionNumber}
-                    onChange={(e) => setVersionNumber(e.target.value)}
-                    placeholder="e.g., v1.0"
-                    className="w-full text-xs rounded-lg border border-slate-300 py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 bg-white text-slate-900"
-                  />
-                </div>
+                {isDuplicateDocVersion && (
+                  <p className="text-[11px] text-rose-600 font-semibold mt-1.5 flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>This Document Number and Version already exists for this product.</span>
+                  </p>
+                )}
               </div>
 
               {/* Document Title */}
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  4. Document Title / Description Specification
+                  4. Document Title / Description <span className="text-rose-500">*</span>
                 </label>
                 <input
+                  ref={docTitleRef}
                   type="text"
+                  name="lims_doc_title_field"
+                  autoComplete="off"
+                  required
                   value={docTitle}
-                  onChange={(e) => setDocTitle(e.target.value)}
-                  className="w-full text-xs rounded-lg border border-slate-300 py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 bg-white text-slate-900"
+                  onChange={(e) => {
+                    setDocTitle(e.target.value);
+                    if (e.target.value.trim()) {
+                      setFormErrors((prev) => ({ ...prev, docTitle: '' }));
+                    }
+                  }}
+                  placeholder="e.g., Assay & Dissolution Testing by HPLC"
+                  className={cn(
+                    'w-full text-xs rounded-lg border py-2 px-3 focus:outline-none focus:ring-2 bg-white text-slate-900',
+                    formErrors.docTitle
+                      ? 'border-red-500 focus:ring-red-500 focus:border-red-500'
+                      : 'border-slate-300 focus:ring-teal-500 focus:border-teal-500'
+                  )}
                 />
+                {formErrors.docTitle && (
+                  <p className="text-[11px] text-red-600 font-medium mt-1">{formErrors.docTitle}</p>
+                )}
               </div>
 
               {/* Drag & Drop Document File Input */}
@@ -1225,33 +1644,66 @@ function DocumentationManagerContent() {
                   5. Select Document File <span className="text-rose-500">*</span>
                 </label>
 
-                <div
-                  onClick={() => fileInputRef.current?.click()}
-                  className="border-2 border-dashed rounded-xl p-4 text-center cursor-pointer transition-colors border-slate-300 hover:border-teal-400 bg-slate-50/50 hover:bg-teal-50/20"
-                >
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="*/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,image/*"
-                    onChange={handleFileChange}
-                    className="hidden"
-                  />
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="*/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,image/*"
+                  onChange={handleFileChange}
+                  className="hidden"
+                />
 
-                  <div className="flex flex-col items-center justify-center space-y-1.5">
-                    <div className="w-10 h-10 rounded-full bg-teal-50 text-teal-600 flex items-center justify-center">
-                      <FileText className="w-5 h-5" />
-                    </div>
-
-                    {selectedFile ? (
-                      <div>
-                        <p className="text-xs font-semibold text-slate-800 break-all">
+                {selectedFile ? (
+                  <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-teal-300 bg-teal-50/50">
+                    <div
+                      onClick={() => fileInputRef.current?.click()}
+                      className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer"
+                      title="Click to replace selected file"
+                    >
+                      <div className="w-9 h-9 rounded-lg bg-teal-600 text-white flex items-center justify-center shrink-0">
+                        <FileText className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-semibold text-slate-900 truncate" title={selectedFile.name}>
                           {selectedFile.name}
                         </p>
                         <p className="text-[11px] text-slate-500 mt-0.5">
-                          {(selectedFile.size / 1024).toFixed(1)} KB • Click to choose a different file
+                          {selectedFile.size >= 1024 * 1024
+                            ? `${(selectedFile.size / (1024 * 1024)).toFixed(2)} MB`
+                            : `${(selectedFile.size / 1024).toFixed(1)} KB`}{' '}
+                          • Click to change file
                         </p>
                       </div>
-                    ) : (
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedFile(null);
+                        setFileError(null);
+                        if (fileInputRef.current) fileInputRef.current.value = '';
+                      }}
+                      className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition-colors cursor-pointer shrink-0"
+                      title="Remove / Change File"
+                      aria-label="Remove selected file"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                ) : (
+                  <div
+                    ref={fileDropzoneRef}
+                    tabIndex={-1}
+                    onClick={() => fileInputRef.current?.click()}
+                    className={cn(
+                      'border-2 border-dashed rounded-xl p-4 text-center cursor-pointer transition-colors focus:outline-none',
+                      formErrors.selectedFile
+                        ? 'border-red-500 bg-red-50/30 hover:border-red-600'
+                        : 'border-slate-300 hover:border-teal-400 bg-slate-50/50 hover:bg-teal-50/20'
+                    )}
+                  >
+                    <div className="flex flex-col items-center justify-center space-y-1.5">
+                      <div className="w-10 h-10 rounded-full bg-teal-50 text-teal-600 flex items-center justify-center">
+                        <FileText className="w-5 h-5" />
+                      </div>
                       <div>
                         <p className="text-xs font-medium text-slate-700">
                           Click to browse or drop any document file here
@@ -1260,9 +1712,13 @@ function DocumentationManagerContent() {
                           All formats supported (Word, PDF, Excel, Text, Images) • Up to 100MB
                         </p>
                       </div>
-                    )}
+                    </div>
                   </div>
-                </div>
+                )}
+
+                {formErrors.selectedFile && !fileError && (
+                  <p className="text-[11px] text-red-600 font-medium mt-1">{formErrors.selectedFile}</p>
+                )}
 
                 {fileError && (
                   <p className="text-[11px] text-rose-600 font-medium mt-1 flex items-center gap-1">
@@ -1275,15 +1731,7 @@ function DocumentationManagerContent() {
               {/* Submit Button */}
               <button
                 type="submit"
-                disabled={
-                  !canUpload ||
-                  (!productInput.trim() && !selectedProductId) ||
-                  (selectedCategory === 'OTHER_CUSTOM' && !customCategory.trim()) ||
-                  !documentNumber.trim() ||
-                  !versionNumber.trim() ||
-                  !selectedFile ||
-                  uploadMutation.isPending
-                }
+                disabled={!canUpload || uploadMutation.isPending}
                 className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-medium text-xs shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 {uploadMutation.isPending ? (
@@ -1297,7 +1745,7 @@ function DocumentationManagerContent() {
                     <span>
                       {activeProduct?.currentDocument
                         ? `Upload Revision (v${activeProduct.currentDocument.version + 1}.0)`
-                        : 'Upload & Link Document'}
+                        : 'Upload Document'}
                     </span>
                   </>
                 )}
@@ -1318,9 +1766,28 @@ function DocumentationManagerContent() {
               ? products.find((p) => p.id === selectedFolderProduct.id) || selectedFolderProduct
               : null
           }
+          searchQuery={debouncedSearch}
+          searchBy={searchBy}
+          categoryFilter={docTypeFilter}
           onSelectSlotForUpload={handleSelectSlotForUpload}
-          onDocumentDeleted={() => queryClient.invalidateQueries({ queryKey: ['products'] })}
-          onDocumentUploaded={() => queryClient.invalidateQueries({ queryKey: ['products'] })}
+          onOpenMainUploadForProduct={(prod) => {
+            setFolderModalOpen(false);
+            setSelectedFolderProduct(null);
+            resetUploadForm();
+            setProductInput(prod.brandName);
+            setSelectedProductId(prod.id);
+            setSelectedLab((prod.laboratory || 'GENERAL').toUpperCase());
+            setStatusMessage(null);
+            setUploadModalOpen(true);
+          }}
+          onDocumentDeleted={() => {
+            queryClient.invalidateQueries({ queryKey: ['products'] });
+            queryClient.invalidateQueries({ queryKey: ['products-paginated'] });
+          }}
+          onDocumentUploaded={() => {
+            queryClient.invalidateQueries({ queryKey: ['products'] });
+            queryClient.invalidateQueries({ queryKey: ['products-paginated'] });
+          }}
         />
       </div>
     </RoleRouteGuard>

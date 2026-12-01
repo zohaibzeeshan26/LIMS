@@ -30,6 +30,10 @@ import {
   XCircle,
   ShieldAlert,
   MoreVertical,
+  ChevronLeft,
+  ChevronRight,
+  Printer,
+  Search,
 } from 'lucide-react';
 
 export interface DocumentCategoryConfig {
@@ -129,7 +133,11 @@ interface ProductFolderViewerModalProps {
   product: Product | null;
   readOnly?: boolean;
   activeMonthFilter?: string;
+  searchQuery?: string;
+  searchBy?: 'ALL' | 'NAME' | 'DOC_NUMBER' | 'VERSION';
+  categoryFilter?: string;
   onSelectSlotForUpload?: (product: Product, slotKey: string) => void;
+  onOpenMainUploadForProduct?: (product: Product) => void;
   onDocumentDeleted?: () => void;
   onDocumentUploaded?: () => void;
 }
@@ -140,7 +148,11 @@ export function ProductFolderViewerModal({
   product,
   readOnly = false,
   activeMonthFilter,
+  searchQuery = '',
+  searchBy = 'ALL',
+  categoryFilter = 'ALL',
   onSelectSlotForUpload,
+  onOpenMainUploadForProduct,
   onDocumentDeleted,
   onDocumentUploaded,
 }: ProductFolderViewerModalProps) {
@@ -171,50 +183,158 @@ export function ProductFolderViewerModal({
   // In-modal direct upload state
   const [isUploadingInModal, setIsUploadingInModal] = useState<boolean>(false);
   const [uploadFile, setUploadFile] = useState<File | null>(null);
-  const [uploadCategory, setUploadCategory] = useState<string>('STP_METHOD');
+  const [uploadCategory, setUploadCategory] = useState<string>('');
   const [uploadCustomCategory, setUploadCustomCategory] = useState<string>('');
   const [uploadDocumentNumber, setUploadDocumentNumber] = useState<string>('');
-  const [uploadVersionNumber, setUploadVersionNumber] = useState<string>('v1.0');
+  const [uploadVersionNumber, setUploadVersionNumber] = useState<string>('');
   const [uploadTitle, setUploadTitle] = useState<string>('');
   const [uploadNotes, setUploadNotes] = useState<string>('');
   const [isSubmittingUpload, setIsSubmittingUpload] = useState<boolean>(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
-  const [expandedHistoryDocId, setExpandedHistoryDocId] = useState<string | null>(null);
+  const [uploadFormErrors, setUploadFormErrors] = useState<Record<string, string>>({});
+  const uploadCategoryRef = useRef<HTMLSelectElement>(null);
+  const uploadCustomCategoryRef = useRef<HTMLInputElement>(null);
+  const uploadDocNumRef = useRef<HTMLInputElement>(null);
+  const uploadVerNumRef = useRef<HTMLInputElement>(null);
+  const uploadTitleRef = useRef<HTMLInputElement>(null);
+  const uploadDropzoneRef = useRef<HTMLDivElement>(null);
   const [openActionMenuId, setOpenActionMenuId] = useState<string | null>(null);
+  const [folderSearch, setFolderSearch] = useState<string>('');
+  const [folderCategory, setFolderCategory] = useState<string>('ALL');
+  const [docPage, setDocPage] = useState<number>(1);
+  const DOCS_PER_PAGE = 25;
   const modalFileInputRef = useRef<HTMLInputElement>(null);
 
-  // Dynamic real-time query for product and its documents
-  const { data: dynamicProduct, refetch } = useQuery({
-    queryKey: ['product-folder-modal-docs', product?.id],
-    queryFn: () => (product?.id ? productService.getById(product.id) : null),
+  React.useEffect(() => {
+    if (isOpen) {
+      setFolderSearch('');
+      setFolderCategory('ALL');
+      setDocPage(1);
+      setIsUploadingInModal(false);
+      setUploadCategory('');
+      setUploadCustomCategory('');
+      setUploadDocumentNumber('');
+      setUploadVersionNumber('');
+      setUploadTitle('');
+      setUploadFile(null);
+      setUploadFormErrors({});
+    }
+  }, [isOpen, product?.id]);
+
+  // Server-side paginated documents query for scalable folders (hundreds/thousands of files)
+  const { data: paginatedDocsRes, refetch } = useQuery({
+    queryKey: ['product-folder-modal-docs', product?.id, docPage, DOCS_PER_PAGE],
+    queryFn: () =>
+      product?.id
+        ? productService.getDocumentsPaginated(product.id, docPage, DOCS_PER_PAGE)
+        : null,
     enabled: isOpen && !!product?.id,
     refetchInterval: 3000,
   });
 
-  // All documents for this product sorted by newest first
+  const isDocSearchMatch = React.useCallback(
+    (doc: ProductDocument) => {
+      const catMatch =
+        categoryFilter && categoryFilter !== 'ALL'
+          ? (doc.category || '').trim().toLowerCase() === categoryFilter.trim().toLowerCase()
+          : false;
+
+      const q = (searchQuery || '').trim();
+      let queryMatch = false;
+      if (q && searchBy !== 'NAME') {
+        const docNum = (doc.documentNumber || '').trim().toLowerCase();
+        const verNum = (doc.versionNumber || `v${doc.version || 1}.0`).trim().toLowerCase();
+        const stripped = q.replace(/^v/i, '').toLowerCase();
+        const withV = `v${stripped}`;
+        const matchesDocNum = docNum === q.toLowerCase();
+        const matchesVer = verNum === withV || verNum === stripped;
+        if (searchBy === 'DOC_NUMBER') queryMatch = matchesDocNum;
+        else if (searchBy === 'VERSION') queryMatch = matchesVer;
+        else queryMatch = matchesDocNum || matchesVer;
+      }
+
+      return catMatch || queryMatch;
+    },
+    [searchQuery, searchBy, categoryFilter]
+  );
+
+  // All documents on the active page filtered by in-folder search/category, sorted with exact search matches first
   const productDocs: ProductDocument[] = React.useMemo(() => {
-    const raw = (dynamicProduct || product)?.documents || [];
-    return [...raw].sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-    );
-  }, [dynamicProduct, product]);
+    const raw = paginatedDocsRes?.data || product?.documents || [];
+    const q = folderSearch.trim().toLowerCase();
+    const selectedCatObj =
+      folderCategory !== 'ALL'
+        ? DOCUMENT_CATEGORIES.find((c) => c.key === folderCategory)
+        : undefined;
+
+    const filtered = raw.filter((doc) => {
+      const docCat = (doc.category || '').trim().toLowerCase();
+      const matchesCat =
+        folderCategory === 'ALL' ||
+        docCat === folderCategory.trim().toLowerCase() ||
+        (selectedCatObj
+          ? docCat === selectedCatObj.name.toLowerCase() ||
+            docCat === selectedCatObj.shortLabel.toLowerCase()
+          : false);
+      if (!matchesCat) return false;
+      if (!q) return true;
+
+      const normVer = (val: string) => val.trim().toLowerCase().replace(/^v/i, '');
+      const docVer = normVer(doc.versionNumber || `v${doc.version || 1}.0`);
+      const matchesVersionValue = (queryStr: string) => {
+        const qVer = normVer(queryStr);
+        if (!qVer) return false;
+        return (
+          docVer === qVer ||
+          (!qVer.includes('.') && docVer === `${qVer}.0`) ||
+          (!docVer.includes('.') && `${docVer}.0` === qVer)
+        );
+      };
+
+      // 1. If query starts with 'v' + digits (e.g. v1, v2, v1.0), match ONLY against versionNumber
+      if (/^v\d+(?:\.\d+)*$/i.test(q)) {
+        return matchesVersionValue(q);
+      }
+
+      // 2. Bold File Name (fileName / originalName)
+      const fname = (doc.fileName || (doc as any).originalName || '').trim().toLowerCase();
+      const matchesFileName = fname.includes(q);
+
+      // 3. Document Number (ignore empty/null unless user explicitly types 'n/a')
+      const docNum = (doc.documentNumber || '').trim().toLowerCase();
+      const matchesDocNum = docNum !== '' ? docNum.includes(q) : q === 'n/a';
+
+      // 4. Version Number (when user types numeric version like '1', '2', '1.0')
+      const matchesVer = /^\d+(?:\.\d+)*$/.test(q) ? matchesVersionValue(q) : false;
+
+      return matchesFileName || matchesDocNum || matchesVer;
+    });
+    return [...filtered].sort((a, b) => {
+      const matchDiff = Number(isDocSearchMatch(b)) - Number(isDocSearchMatch(a));
+      if (matchDiff !== 0) return matchDiff;
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+  }, [paginatedDocsRes, product, isDocSearchMatch, folderSearch, folderCategory]);
+  const totalDocs = paginatedDocsRes?.total ?? product?.totalDocuments ?? productDocs.length;
+  const totalDocPages = paginatedDocsRes?.totalPages ?? 1;
 
   if (!isOpen || !product) return null;
 
-  const effectiveProduct = dynamicProduct || product;
+  const effectiveProduct = product;
 
   const resetUploadForm = () => {
     setIsUploadingInModal(false);
     setUploadFile(null);
-    setUploadCategory('STP_METHOD');
+    setUploadCategory('');
     setUploadCustomCategory('');
     setUploadDocumentNumber('');
-    setUploadVersionNumber('v1.0');
+    setUploadVersionNumber('');
     setUploadTitle('');
     setUploadNotes('');
     setUploadError(null);
     setUploadSuccess(null);
+    setUploadFormErrors({});
     if (modalFileInputRef.current) {
       modalFileInputRef.current.value = '';
     }
@@ -232,6 +352,9 @@ export function ProductFolderViewerModal({
   const handleModalClose = () => {
     setActiveViewingDoc(null);
     setOpenActionMenuId(null);
+    setFolderSearch('');
+    setFolderCategory('ALL');
+    setDocPage(1);
     resetUploadForm();
     onClose();
   };
@@ -247,24 +370,51 @@ export function ProductFolderViewerModal({
 
     setUploadFile(file);
     setUploadError(null);
-    if (!uploadTitle.trim()) {
-      const nameWithoutExt = file.name.replace(/\.[^/.]+$/, '');
-      setUploadTitle(nameWithoutExt);
-    }
+    setUploadFormErrors((prev) => ({ ...prev, uploadFile: '' }));
   };
 
   const handleModalUploadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const effectiveCategory =
-      uploadCategory === 'OTHER_CUSTOM' ? uploadCustomCategory.trim() : uploadCategory;
-    if (!effectiveCategory) {
-      setUploadError('Please enter a custom document category.');
-      return;
+    const nextErrors: Record<string, string> = {};
+    let firstInvalidEl: HTMLElement | null = null;
+
+    if (!uploadCategory.trim()) {
+      nextErrors.uploadCategory = 'Please select a document category';
+      if (!firstInvalidEl) firstInvalidEl = uploadCategoryRef.current;
+    }
+    if (uploadCategory === 'OTHER_CUSTOM' && !uploadCustomCategory.trim()) {
+      nextErrors.uploadCustomCategory = 'Please fill out this field';
+      if (!firstInvalidEl) firstInvalidEl = uploadCustomCategoryRef.current;
     }
     if (!uploadDocumentNumber.trim()) {
-      setUploadError('Please enter a Document Number (e.g., QC-STP-0042).');
+      nextErrors.uploadDocumentNumber = 'Please fill out this field';
+      if (!firstInvalidEl) firstInvalidEl = uploadDocNumRef.current;
+    }
+    if (!uploadVersionNumber.trim()) {
+      nextErrors.uploadVersionNumber = 'Please fill out this field';
+      if (!firstInvalidEl) firstInvalidEl = uploadVerNumRef.current;
+    }
+    if (!uploadTitle.trim()) {
+      nextErrors.uploadTitle = 'Please fill out this field';
+      if (!firstInvalidEl) firstInvalidEl = uploadTitleRef.current;
+    }
+    if (!uploadFile) {
+      nextErrors.uploadFile = 'Please fill out this field';
+      if (!firstInvalidEl) firstInvalidEl = uploadDropzoneRef.current;
+    }
+
+    setUploadFormErrors(nextErrors);
+
+    if (Object.keys(nextErrors).length > 0) {
+      if (firstInvalidEl) {
+        firstInvalidEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        firstInvalidEl.focus();
+      }
       return;
     }
+
+    const effectiveCategory =
+      uploadCategory === 'OTHER_CUSTOM' ? uploadCustomCategory.trim() : uploadCategory;
     if (!uploadVersionNumber.trim()) {
       setUploadError('Please enter a Version Number (e.g., v1.0).');
       return;
@@ -477,7 +627,7 @@ export function ProductFolderViewerModal({
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
       <div
         className={cn(
-          'bg-white rounded-2xl shadow-2xl border border-slate-200 w-full flex flex-col transition-all duration-200 overflow-hidden',
+          'bg-white rounded-2xl shadow-2xl border border-slate-200 w-full flex flex-col transition-all duration-200 overflow-hidden mx-4',
           isFullscreen ? 'h-[96vh] max-w-[96vw]' : 'max-h-[90vh] max-w-4xl'
         )}
       >
@@ -503,7 +653,7 @@ export function ProductFolderViewerModal({
                   {product.laboratory} LAB
                 </span>
                 <span className="text-xs font-semibold px-2.5 py-0.5 rounded-lg bg-teal-50 text-teal-800 border border-teal-200">
-                  {productDocs.length} {productDocs.length === 1 ? 'File' : 'Files'} in Folder
+                  {totalDocs} {totalDocs === 1 ? 'File' : 'Files'} in Folder
                 </span>
               </div>
             </div>
@@ -514,6 +664,10 @@ export function ProductFolderViewerModal({
             {!isEffectiveReadOnly && (
               <button
                 onClick={() => {
+                  if (onOpenMainUploadForProduct) {
+                    onOpenMainUploadForProduct(product);
+                    return;
+                  }
                   setActiveViewingDoc(null);
                   setIsUploadingInModal((prev) => !prev);
                 }}
@@ -604,13 +758,6 @@ export function ProductFolderViewerModal({
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={resetUploadForm}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
               </div>
 
               {uploadError && (
@@ -627,12 +774,12 @@ export function ProductFolderViewerModal({
                 </div>
               )}
 
-              <form onSubmit={handleModalUploadSubmit} className="space-y-4">
-                {/* 1. Product / Drug Substance / Category (Locked to active folder) */}
+              <form noValidate autoComplete="new-password" onSubmit={handleModalUploadSubmit} className="space-y-4">
+                {/* 1. Product / Material Name (Locked to active folder) */}
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5 flex items-center justify-between">
                     <span>
-                      1. Product / Drug Substance / Category <span className="text-rose-500">*</span>
+                      1. Product / Material Name <span className="text-rose-500">*</span>
                     </span>
                     <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-200/80 text-slate-600">
                       Locked to this folder
@@ -689,31 +836,72 @@ export function ProductFolderViewerModal({
                     3. Document Category / Type <span className="text-rose-500">*</span>
                   </label>
                   <select
+                    ref={uploadCategoryRef}
                     value={uploadCategory}
                     onChange={(e) => {
                       setUploadCategory(e.target.value);
+                      setUploadFormErrors((prev) => ({ ...prev, uploadCategory: '' }));
                       if (e.target.value !== 'OTHER_CUSTOM') {
                         setUploadCustomCategory('');
+                        setUploadFormErrors((prev) => ({ ...prev, uploadCustomCategory: '' }));
                       }
                     }}
-                    className="w-full text-xs rounded-lg border border-slate-300 py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 bg-white text-slate-900 font-medium cursor-pointer"
+                    className={cn(
+                      'w-full text-xs rounded-lg border py-2 px-3 focus:outline-none focus:ring-2 bg-white font-medium cursor-pointer',
+                      uploadCategory ? 'text-slate-900' : 'text-slate-400',
+                      uploadFormErrors.uploadCategory
+                        ? 'border-red-500 focus:ring-red-500 focus:border-red-500'
+                        : 'border-slate-300 focus:ring-teal-500 focus:border-teal-500'
+                    )}
                   >
+                    <option value="" disabled>
+                      Select document category...
+                    </option>
                     {DOCUMENT_CATEGORIES.map((cat) => (
-                      <option key={cat.key} value={cat.key}>
+                      <option key={cat.key} value={cat.key} className="text-slate-900">
                         {cat.name}
                       </option>
                     ))}
-                    <option value="OTHER_CUSTOM">Other / Custom (Type Manually)</option>
+                    <option value="OTHER_CUSTOM" className="text-slate-900">
+                      Other / Custom (Type Manually)
+                    </option>
                   </select>
+                  {uploadFormErrors.uploadCategory && (
+                    <p className="text-[11px] text-red-600 font-medium mt-1">
+                      {uploadFormErrors.uploadCategory}
+                    </p>
+                  )}
                   {uploadCategory === 'OTHER_CUSTOM' && (
-                    <input
-                      type="text"
-                      required
-                      value={uploadCustomCategory}
-                      onChange={(e) => setUploadCustomCategory(e.target.value)}
-                      placeholder="Enter custom document category..."
-                      className="mt-2 w-full text-xs rounded-lg border border-slate-300 py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 bg-white text-slate-900 font-medium"
-                    />
+                    <div>
+                      <input
+                        ref={uploadCustomCategoryRef}
+                        type="text"
+                        name="lims_folder_custom_cat"
+                        autoComplete="new-password"
+                        readOnly
+                        onFocus={(e) => e.currentTarget.removeAttribute('readOnly')}
+                        required
+                        value={uploadCustomCategory}
+                        onChange={(e) => {
+                          setUploadCustomCategory(e.target.value);
+                          if (e.target.value.trim()) {
+                            setUploadFormErrors((prev) => ({ ...prev, uploadCustomCategory: '' }));
+                          }
+                        }}
+                        placeholder="Enter custom document category..."
+                        className={cn(
+                          'mt-2 w-full text-xs rounded-lg border py-2 px-3 focus:outline-none focus:ring-2 bg-white text-slate-900 font-medium',
+                          uploadFormErrors.uploadCustomCategory
+                            ? 'border-red-500 focus:ring-red-500 focus:border-red-500'
+                            : 'border-slate-300 focus:ring-teal-500 focus:border-teal-500'
+                        )}
+                      />
+                      {uploadFormErrors.uploadCustomCategory && (
+                        <p className="text-[11px] text-red-600 font-medium mt-1">
+                          {uploadFormErrors.uploadCustomCategory}
+                        </p>
+                      )}
+                    </div>
                   )}
                 </div>
 
@@ -724,41 +912,102 @@ export function ProductFolderViewerModal({
                       Document Number <span className="text-rose-500">*</span>
                     </label>
                     <input
+                      ref={uploadDocNumRef}
                       type="text"
+                      name="lims_folder_doc_num"
+                      autoComplete="new-password"
+                      readOnly
+                      onFocus={(e) => e.currentTarget.removeAttribute('readOnly')}
                       required
                       value={uploadDocumentNumber}
-                      onChange={(e) => setUploadDocumentNumber(e.target.value)}
+                      onChange={(e) => {
+                        setUploadDocumentNumber(e.target.value);
+                        if (e.target.value.trim()) {
+                          setUploadFormErrors((prev) => ({ ...prev, uploadDocumentNumber: '' }));
+                        }
+                      }}
                       placeholder="e.g., QC-STP-0042"
-                      className="w-full text-xs rounded-lg border border-slate-300 py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 bg-white text-slate-900"
+                      className={cn(
+                        'w-full text-xs rounded-lg border py-2 px-3 focus:outline-none focus:ring-2 bg-white text-slate-900',
+                        uploadFormErrors.uploadDocumentNumber
+                          ? 'border-red-500 focus:ring-red-500 focus:border-red-500'
+                          : 'border-slate-300 focus:ring-teal-500 focus:border-teal-500'
+                      )}
                     />
+                    {uploadFormErrors.uploadDocumentNumber && (
+                      <p className="text-[11px] text-red-600 font-medium mt-1">
+                        {uploadFormErrors.uploadDocumentNumber}
+                      </p>
+                    )}
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                       Version Number <span className="text-rose-500">*</span>
                     </label>
                     <input
+                      ref={uploadVerNumRef}
                       type="text"
+                      name="lims_folder_ver_num"
+                      autoComplete="new-password"
+                      readOnly
+                      onFocus={(e) => e.currentTarget.removeAttribute('readOnly')}
                       required
                       value={uploadVersionNumber}
-                      onChange={(e) => setUploadVersionNumber(e.target.value)}
+                      onChange={(e) => {
+                        setUploadVersionNumber(e.target.value);
+                        if (e.target.value.trim()) {
+                          setUploadFormErrors((prev) => ({ ...prev, uploadVersionNumber: '' }));
+                        }
+                      }}
                       placeholder="e.g., v1.0"
-                      className="w-full text-xs rounded-lg border border-slate-300 py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 bg-white text-slate-900"
+                      className={cn(
+                        'w-full text-xs rounded-lg border py-2 px-3 focus:outline-none focus:ring-2 bg-white text-slate-900',
+                        uploadFormErrors.uploadVersionNumber
+                          ? 'border-red-500 focus:ring-red-500 focus:border-red-500'
+                          : 'border-slate-300 focus:ring-teal-500 focus:border-teal-500'
+                      )}
                     />
+                    {uploadFormErrors.uploadVersionNumber && (
+                      <p className="text-[11px] text-red-600 font-medium mt-1">
+                        {uploadFormErrors.uploadVersionNumber}
+                      </p>
+                    )}
                   </div>
                 </div>
 
-                {/* 4. Document Title / Description Specification */}
+                {/* 4. Document Title / Description */}
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    4. Document Title / Description Specification
+                    4. Document Title / Description <span className="text-rose-500">*</span>
                   </label>
                   <input
+                    ref={uploadTitleRef}
                     type="text"
+                    name="lims_folder_doc_title"
+                    autoComplete="new-password"
+                    readOnly
+                    onFocus={(e) => e.currentTarget.removeAttribute('readOnly')}
+                    required
                     value={uploadTitle}
-                    onChange={(e) => setUploadTitle(e.target.value)}
-                    placeholder="e.g., Finished Product Testing Procedure"
-                    className="w-full text-xs rounded-lg border border-slate-300 py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 bg-white text-slate-900"
+                    onChange={(e) => {
+                      setUploadTitle(e.target.value);
+                      if (e.target.value.trim()) {
+                        setUploadFormErrors((prev) => ({ ...prev, uploadTitle: '' }));
+                      }
+                    }}
+                    placeholder="e.g., Assay & Dissolution Testing by HPLC"
+                    className={cn(
+                      'w-full text-xs rounded-lg border py-2 px-3 focus:outline-none focus:ring-2 bg-white text-slate-900',
+                      uploadFormErrors.uploadTitle
+                        ? 'border-red-500 focus:ring-red-500 focus:border-red-500'
+                        : 'border-slate-300 focus:ring-teal-500 focus:border-teal-500'
+                    )}
                   />
+                  {uploadFormErrors.uploadTitle && (
+                    <p className="text-[11px] text-red-600 font-medium mt-1">
+                      {uploadFormErrors.uploadTitle}
+                    </p>
+                  )}
                 </div>
 
                 {/* 5. Select Document File */}
@@ -775,10 +1024,14 @@ export function ProductFolderViewerModal({
                   />
 
                   <div
+                    ref={uploadDropzoneRef}
+                    tabIndex={-1}
                     onClick={() => modalFileInputRef.current?.click()}
                     className={cn(
-                      'border-2 border-dashed rounded-xl p-4 text-center cursor-pointer transition-all',
-                      uploadFile
+                      'border-2 border-dashed rounded-xl p-4 text-center cursor-pointer transition-all focus:outline-none',
+                      uploadFormErrors.uploadFile
+                        ? 'border-red-500 bg-red-50/30 hover:border-red-600'
+                        : uploadFile
                         ? 'border-teal-500 bg-teal-50/50 hover:bg-teal-50/70'
                         : 'border-slate-300 hover:border-teal-400 bg-white hover:bg-teal-50/20'
                     )}
@@ -809,6 +1062,11 @@ export function ProductFolderViewerModal({
                       </div>
                     )}
                   </div>
+                  {uploadFormErrors.uploadFile && (
+                    <p className="text-[11px] text-red-600 font-medium mt-1">
+                      {uploadFormErrors.uploadFile}
+                    </p>
+                  )}
                 </div>
 
                 <div className="flex items-center justify-end gap-2 pt-1">
@@ -823,24 +1081,18 @@ export function ProductFolderViewerModal({
 
                   <button
                     type="submit"
-                    disabled={
-                      (uploadCategory === 'OTHER_CUSTOM' && !uploadCustomCategory.trim()) ||
-                      !uploadDocumentNumber.trim() ||
-                      !uploadVersionNumber.trim() ||
-                      !uploadFile ||
-                      isSubmittingUpload
-                    }
+                    disabled={isSubmittingUpload}
                     className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-xs transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {isSubmittingUpload ? (
                       <>
                         <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                        <span>Uploading & Linking...</span>
+                        <span>Uploading...</span>
                       </>
                     ) : (
                       <>
                         <UploadCloud className="w-3.5 h-3.5" />
-                        <span>Upload & Link Document</span>
+                        <span>Upload Document</span>
                       </>
                     )}
                   </button>
@@ -851,33 +1103,92 @@ export function ProductFolderViewerModal({
 
           {/* Active Document Reader/Viewer (if viewing) */}
           {activeViewingDoc ? (
+            (() => {
+              const currentDocIndex = productDocs.findIndex((d) => d.id === activeViewingDoc.id);
+              const hasPrevDoc = currentDocIndex > 0;
+              const hasNextDoc = currentDocIndex >= 0 && currentDocIndex < productDocs.length - 1;
+              return (
             <div className="space-y-3">
-              <div className="flex items-center justify-between bg-teal-50/70 p-3 rounded-xl border border-teal-200">
-                <div className="flex items-center gap-2.5 overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between bg-teal-50/70 p-3 rounded-xl border border-teal-200 gap-3">
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
                   <div className="p-2 rounded-lg bg-teal-600 text-white shrink-0">
                     <FileText className="w-4 h-4" />
                   </div>
-                  <div className="overflow-hidden">
-                    <div className="flex items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <span
-                        className="text-xs font-bold text-slate-900 truncate"
+                        className="text-xs font-bold text-slate-900 truncate max-w-full"
                         title={activeViewingDoc.fileName}
                       >
                         {activeViewingDoc.fileName}
                       </span>
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-semibold shrink-0">
+                        Doc #: {activeViewingDoc.documentNumber || 'N/A'}
+                      </span>
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-teal-100/80 text-teal-800 border border-teal-200 text-[10px] font-semibold shrink-0">
+                        {activeViewingDoc.versionNumber || `v${activeViewingDoc.version || 1}.0`}
+                      </span>
                     </div>
-                    <p className="text-[11px] text-slate-500 mt-0.5">
+                    <p className="text-[11px] text-slate-500 mt-0.5 truncate" title={activeViewingDoc.title}>
                       {activeViewingDoc.title} • {(activeViewingDoc.fileSize / 1024).toFixed(1)} KB
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const win = window.open(
+                        productService.getDocumentViewUrl(activeViewingDoc.id),
+                        '_blank',
+                        'noopener,noreferrer'
+                      );
+                      if (win) {
+                        win.addEventListener('load', () => {
+                          try {
+                            win.print();
+                          } catch {}
+                        });
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 shadow-2xs transition-colors cursor-pointer"
+                    title="Print Document"
+                  >
+                    <Printer className="w-3.5 h-3.5 text-slate-600" />
+                    <span>Print</span>
+                  </button>
+
+                  {productDocs.length > 1 && (
+                    <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white shadow-2xs overflow-hidden">
+                      <button
+                        type="button"
+                        disabled={!hasPrevDoc}
+                        onClick={() => hasPrevDoc && setActiveViewingDoc(productDocs[currentDocIndex - 1])}
+                        className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer border-r border-slate-200"
+                        title="Previous File"
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">Prev</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!hasNextDoc}
+                        onClick={() => hasNextDoc && setActiveViewingDoc(productDocs[currentDocIndex + 1])}
+                        className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                        title="Next File"
+                      >
+                        <span className="hidden sm:inline">Next</span>
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+
                   <a
                     href={productService.getDocumentViewUrl(activeViewingDoc.id)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 shadow-2xs transition-colors"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 shadow-2xs transition-colors"
                     title="Open in Full Window / New Tab"
                   >
                     <ExternalLink className="w-3.5 h-3.5 text-teal-600" />
@@ -887,14 +1198,14 @@ export function ProductFolderViewerModal({
                     href={productService.getDocumentDownloadUrl(activeViewingDoc.id)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 shadow-2xs transition-colors"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 shadow-2xs transition-colors"
                   >
                     <Download className="w-3.5 h-3.5 text-teal-600" />
                     <span>Download</span>
                   </a>
                   <button
                     onClick={() => setActiveViewingDoc(null)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 transition-colors cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                     <span>Close Reader</span>
@@ -916,21 +1227,69 @@ export function ProductFolderViewerModal({
                 />
               </div>
             </div>
+              );
+            })()
           ) : (
             <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                    Uploaded Product Documents ({productDocs.length})
-                  </h4>
-                  <p className="text-[11px] text-slate-500">
-                    All document files for this product available for laboratory analysts
-                  </p>
+              <div className="flex flex-col gap-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                      Uploaded Product Documents ({totalDocs})
+                    </h4>
+                    <p className="text-[11px] text-slate-500">
+                      All document files for this product available for laboratory analysts
+                    </p>
+                  </div>
                 </div>
+
+                {/* In-Folder Search & Category Filter */}
+                {totalDocs > 0 && (
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                    <div className="relative flex-1">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={folderSearch}
+                        onChange={(e) => setFolderSearch(e.target.value)}
+                        placeholder="Search files by name, Doc #, or version..."
+                        className="w-full text-xs rounded-lg border border-slate-200 bg-white pl-8 pr-3 py-1.5 text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                      />
+                    </div>
+                    <select
+                      value={folderCategory}
+                      onChange={(e) => setFolderCategory(e.target.value)}
+                      aria-label="Filter folder documents by category"
+                      className="text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-teal-500 cursor-pointer sm:w-64"
+                    >
+                      <option value="ALL">All Categories</option>
+                      {DOCUMENT_CATEGORIES.map((cat) => (
+                        <option key={cat.key} value={cat.key}>
+                          {cat.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
 
               {/* Unlimited Documents List */}
               {productDocs.length === 0 ? (
+                totalDocs > 0 && (folderSearch.trim() || folderCategory !== 'ALL') ? (
+                  <div className="py-10 text-center border border-dashed border-slate-200 rounded-xl bg-slate-50/50 p-5">
+                    <p className="text-xs font-semibold text-slate-700">No files match your filter</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFolderSearch('');
+                        setFolderCategory('ALL');
+                      }}
+                      className="mt-2 px-3 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer"
+                    >
+                      Clear Filters
+                    </button>
+                  </div>
+                ) : (
                 <div className="py-16 text-center border-2 border-dashed border-slate-200 rounded-2xl bg-slate-50/50 p-6">
                   <div className="w-12 h-12 rounded-full bg-teal-50 text-teal-600 flex items-center justify-center mx-auto mb-3">
                     <Folder className="w-6 h-6" />
@@ -943,6 +1302,10 @@ export function ProductFolderViewerModal({
                   </p>
                   <button
                     onClick={() => {
+                      if (onOpenMainUploadForProduct) {
+                        onOpenMainUploadForProduct(product);
+                        return;
+                      }
                       setActiveViewingDoc(null);
                       setIsUploadingInModal(true);
                     }}
@@ -952,6 +1315,7 @@ export function ProductFolderViewerModal({
                     <span>Upload First Document</span>
                   </button>
                 </div>
+                )
               ) : (
                 <div className="space-y-1.5">
                   {productDocs.map((doc, idx) => {
@@ -975,20 +1339,26 @@ export function ProductFolderViewerModal({
                       (doc.deleteRequested && doc.deleteStatus !== 'APPROVED' && doc.deleteStatus !== 'REJECTED');
                     const isMenuOpen = openActionMenuId === doc.id;
 
+                    const isMatchedDoc = isDocSearchMatch(doc);
                     return (
                       <React.Fragment key={doc.id || idx}>
                       <div
-                        className="py-3 px-4 rounded-xl border border-slate-200 bg-white hover:border-teal-300 shadow-2xs transition-all flex items-center justify-between gap-3"
+                        className={cn(
+                          'py-3 px-4 rounded-xl border shadow-2xs transition-all flex items-center justify-between gap-3',
+                          isMatchedDoc
+                            ? 'bg-teal-50/60 border-teal-400 ring-2 ring-teal-500/30'
+                            : 'border-slate-200 bg-white hover:border-teal-300'
+                        )}
                       >
                         {/* Compact File Details */}
                         <div className="min-w-0 flex-1 space-y-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-[11px] font-bold text-slate-400">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-[11px] font-bold text-slate-400 w-6 shrink-0">
                               #{idx + 1}
                             </span>
                             <span
                               className={cn(
-                                'text-[10px] font-bold px-1.5 py-0.5 rounded border uppercase tracking-wider',
+                                'text-[10px] font-bold px-1.5 py-0.5 rounded border uppercase tracking-wider shrink-0',
                                 isWord
                                   ? 'bg-blue-50 text-blue-700 border-blue-200'
                                   : isExcel
@@ -1003,7 +1373,7 @@ export function ProductFolderViewerModal({
                             {matchedCat ? (
                               <span
                                 className={cn(
-                                  'text-[10px] font-bold px-1.5 py-0.5 rounded border uppercase tracking-wider',
+                                  'text-[10px] font-bold px-1.5 py-0.5 rounded border uppercase tracking-wider shrink-0',
                                   matchedCat.badgeBg,
                                   matchedCat.badgeColor,
                                   matchedCat.badgeBorder
@@ -1012,10 +1382,44 @@ export function ProductFolderViewerModal({
                                 {matchedCat.shortLabel}
                               </span>
                             ) : doc.category ? (
-                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded border uppercase tracking-wider bg-slate-100 text-slate-700 border-slate-200">
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded border uppercase tracking-wider bg-slate-100 text-slate-700 border-slate-200 shrink-0">
                                 {doc.category}
                               </span>
                             ) : null}
+                            <h5 className="text-xs font-bold text-slate-900 truncate flex-1 min-w-0" title={doc.fileName}>
+                              {doc.fileName}
+                            </h5>
+                          </div>
+
+                          {(() => {
+                            const cleanTitle = (doc.title || '').trim();
+                            if (!cleanTitle || cleanTitle === doc.fileName) return null;
+                            const tl = cleanTitle.toLowerCase();
+                            const brandLower = (product.brandName || '').trim().toLowerCase();
+                            const isRedundantFallback =
+                              tl === brandLower ||
+                              tl === `${brandLower} document` ||
+                              (brandLower && tl.startsWith(`${brandLower} — `)) ||
+                              (brandLower && tl.startsWith(`${brandLower} (`) && tl.includes(' — ')) ||
+                              (matchedCat &&
+                                (tl === matchedCat.name.toLowerCase() ||
+                                  tl === matchedCat.shortLabel.toLowerCase())) ||
+                              (doc.category && tl === doc.category.trim().toLowerCase());
+                            if (isRedundantFallback) return null;
+                            return (
+                              <p className="text-[11px] text-slate-600 truncate pl-8" title={cleanTitle}>
+                                {cleanTitle}
+                              </p>
+                            );
+                          })()}
+
+                          <div className="text-[10px] text-slate-400 flex items-center gap-2 flex-wrap pl-8">
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-semibold">
+                              Doc #: {doc.documentNumber || 'N/A'}
+                            </span>
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200 font-semibold">
+                              {doc.versionNumber || `v${doc.version || 1}`}
+                            </span>
                             {doc.deleteStatus === 'APPROVED' ? (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold">
                                 <CheckCircle2 className="w-3 h-3 text-emerald-600" />
@@ -1034,20 +1438,6 @@ export function ProductFolderViewerModal({
                                 </span>
                               </span>
                             ) : null}
-                            <h5 className="text-xs font-bold text-slate-900 truncate max-w-[260px] sm:max-w-[360px]" title={doc.fileName}>
-                              {doc.fileName}
-                            </h5>
-                          </div>
-
-                          <div className="text-[10px] text-slate-400 flex items-center gap-2 flex-wrap">
-                            {doc.documentNumber && (
-                              <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 font-semibold">
-                                Doc #: {doc.documentNumber}
-                              </span>
-                            )}
-                            <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200 font-semibold">
-                              {doc.versionNumber || `v${doc.version || 1}`}
-                            </span>
                             <span>•</span>
                             <span>{(doc.fileSize / 1024).toFixed(1)} KB</span>
                             <span>•</span>
@@ -1103,12 +1493,12 @@ export function ProductFolderViewerModal({
                                         setUploadCategory('OTHER_CUSTOM');
                                         setUploadCustomCategory(doc.category);
                                       } else {
-                                        setUploadCategory('STP_METHOD');
+                                        setUploadCategory('');
                                         setUploadCustomCategory('');
                                       }
                                       setUploadDocumentNumber(doc.documentNumber || '');
-                                      setUploadVersionNumber(getNextVersionString(doc));
-                                      setUploadTitle(doc.title || doc.fileName);
+                                      setUploadVersionNumber('');
+                                      setUploadTitle('');
                                       setUploadNotes(`Revision update for ${doc.fileName}`);
                                       setUploadError(null);
                                       setUploadSuccess(null);
@@ -1118,18 +1508,6 @@ export function ProductFolderViewerModal({
                                   >
                                     <UploadCloud className="w-3.5 h-3.5 text-blue-600" />
                                     <span>Upload New Version</span>
-                                  </button>
-
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setOpenActionMenuId(null);
-                                      setExpandedHistoryDocId((prev) => (prev === doc.id ? null : doc.id));
-                                    }}
-                                    className="w-full px-3 py-2 text-left flex items-center gap-2 text-slate-700 hover:bg-slate-50 font-medium cursor-pointer"
-                                  >
-                                    <Clock className="w-3.5 h-3.5 text-slate-500" />
-                                    <span>Version History (v{doc.version || 1})</span>
                                   </button>
 
                                   <a
@@ -1193,7 +1571,12 @@ export function ProductFolderViewerModal({
                                         setOpenActionMenuId(null);
                                         handleDeleteDocClick(doc);
                                       }}
-                                      className="w-full px-3 py-2 text-left flex items-center gap-2 text-rose-600 hover:bg-rose-50 font-medium cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                      className={cn(
+                                        'w-full px-3 py-2 text-left flex items-center gap-2 font-medium',
+                                        isDeletionPending
+                                          ? 'text-slate-400 bg-slate-50/70 cursor-not-allowed'
+                                          : 'text-rose-600 hover:bg-rose-50 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed'
+                                      )}
                                     >
                                       <Trash2 className="w-3.5 h-3.5" />
                                       <span>
@@ -1211,49 +1594,39 @@ export function ProductFolderViewerModal({
                           )}
                         </div>
                       </div>
-                      {expandedHistoryDocId === doc.id && (
-                        <div className="mt-2 ml-4 pl-3 border-l-2 border-slate-200 space-y-1.5 py-1">
-                          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                            Version History Log
-                          </div>
-                          {productDocs
-                            .filter((d) => d.category === doc.category || d.title === doc.title)
-                            .sort((a, b) => (b.version || 1) - (a.version || 1))
-                            .map((verDoc) => (
-                              <div
-                                key={verDoc.id}
-                                className="flex items-center justify-between gap-2 text-[11px] bg-slate-50 rounded-lg px-2.5 py-1.5 border border-slate-200/80"
-                              >
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <span className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-800 font-mono text-[10px] font-bold">
-                                    v{verDoc.version || 1}
-                                  </span>
-                                  <span className="truncate font-medium text-slate-800">
-                                    {verDoc.fileName}
-                                  </span>
-                                  <span className="text-slate-400">
-                                    • {verDoc.uploadedByName} •{' '}
-                                    {new Date(verDoc.createdAt).toLocaleDateString('en-GB', {
-                                      day: '2-digit',
-                                      month: 'short',
-                                      year: 'numeric',
-                                    })}
-                                  </span>
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={() => setActiveViewingDoc(verDoc)}
-                                  className="text-teal-700 hover:underline font-semibold shrink-0 cursor-pointer"
-                                >
-                                  Preview
-                                </button>
-                              </div>
-                            ))}
-                        </div>
-                      )}
                       </React.Fragment>
                     );
                   })}
+
+                  {totalDocPages > 1 && (
+                    <div className="flex items-center justify-between pt-3 mt-2 border-t border-slate-100 text-xs">
+                      <span className="text-slate-500">
+                        Showing {(docPage - 1) * DOCS_PER_PAGE + 1}–{Math.min(docPage * DOCS_PER_PAGE, totalDocs)} of{' '}
+                        <strong className="text-slate-800">{totalDocs}</strong> files
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={docPage <= 1}
+                          onClick={() => setDocPage((p) => Math.max(1, p - 1))}
+                          className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                        >
+                          Previous
+                        </button>
+                        <span className="px-2 text-slate-600 font-semibold">
+                          Page {docPage} of {totalDocPages}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={docPage >= totalDocPages}
+                          onClick={() => setDocPage((p) => Math.min(totalDocPages, p + 1))}
+                          className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                        >
+                          Next
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -1263,7 +1636,16 @@ export function ProductFolderViewerModal({
         {/* Footer */}
         <div className="px-5 py-3 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between text-xs text-slate-500">
           <span>
-            Product: <strong>{product.brandName}</strong> • Total Documents: <strong>{productDocs.length}</strong>
+            Product: <strong>{product.brandName}</strong> •{' '}
+            {folderSearch.trim() || folderCategory !== 'ALL' ? (
+              <>
+                Showing <strong>{productDocs.length}</strong> of <strong>{totalDocs}</strong> Documents
+              </>
+            ) : (
+              <>
+                Total Documents: <strong>{totalDocs}</strong>
+              </>
+            )}
           </span>
           <button
             onClick={handleModalClose}
@@ -1277,7 +1659,7 @@ export function ProductFolderViewerModal({
       {/* Deletion Request Confirmation Dialog Modal for Documentation Manager */}
       {requestDeleteDoc && (
         <div className="fixed inset-0 z-60 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-150">
+          <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto mx-4 p-5 space-y-4 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center gap-3">
               <div className="p-2.5 rounded-xl bg-amber-100 text-amber-800 shrink-0">
                 <ShieldAlert className="w-5 h-5" />

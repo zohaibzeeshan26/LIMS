@@ -233,7 +233,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </span>
                 <span className="text-[10px] font-sans px-2 py-0.5 rounded-lg bg-white text-slate-700 border border-slate-200 font-semibold shadow-2xs">
                   {user?.role === 'DOCUMENTATION_MANAGER'
-                    ? 'Doc Officer'
+                    ? 'Documentation Manager'
                     : user?.role === 'LAB_TECHNICIAN'
                     ? 'Lab Analyst'
                     : user?.role === 'SUPER_ADMIN'
@@ -261,8 +261,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
 
         {/* Main Full-Width Content View */}
-        <main className="flex-1 overflow-y-auto overflow-x-hidden">
-          <div className={`p-3 sm:p-5 lg:p-8 ${isPortalPage ? 'max-w-6xl' : 'max-w-7xl'} w-full mx-auto`}>
+        <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden">
+          <div className="w-full max-w-full min-w-0 p-4 lg:p-6">
             {children}
           </div>
         </main>
