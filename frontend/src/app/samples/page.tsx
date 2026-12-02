@@ -18,6 +18,7 @@ import { PrintSampleModal } from '@/components/samples/PrintSampleModal';
 import { SubmitSampleModal } from '@/components/samples/SubmitSampleModal';
 import { QrScannerModal, ScannedSampleData } from '@/components/samples/QrScannerModal';
 import { SampleRoutingChitModal, SampleRoutingChitData } from '@/components/samples/SampleRoutingChitModal';
+import { SampleQrLabelModal } from '@/components/samples/SampleQrLabelModal';
 import { RoleRouteGuard } from '@/components/auth/RoleRouteGuard';
 import { formatDateTime } from '@/lib/date';
 import { cn } from '@/lib/utils';
@@ -203,13 +204,39 @@ function SamplesPageInner() {
   const [sampleIdSearch, setSampleIdSearch] = useState('');
   const [nomenclatureSearch, setNomenclatureSearch] = useState('');
   const [batchSearch, setBatchSearch] = useState('');
-  const [categorySearch, setCategorySearch] = useState('');
   const [mfgDateFilter, setMfgDateFilter] = useState('');
   const [expDateFilter, setExpDateFilter] = useState('');
+  const [startDateInput, setStartDateInput] = useState('');
+  const [endDateInput, setEndDateInput] = useState('');
   const [startDateFilter, setStartDateFilter] = useState('');
   const [endDateFilter, setEndDateFilter] = useState('');
   const [stageFilter, setStageFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+
+  // Format numeric input as dd/mm/yyyy and convert valid dates to YYYY-MM-DD for API
+  const handleDateFilterInput = (
+    raw: string,
+    setDisplay: (v: string) => void,
+    setIso: (v: string) => void
+  ) => {
+    const digits = raw.replace(/\D/g, '').slice(0, 8);
+    let formatted = digits;
+    if (digits.length > 4) {
+      formatted = `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+    } else if (digits.length > 2) {
+      formatted = `${digits.slice(0, 2)}/${digits.slice(2)}`;
+    }
+    setDisplay(formatted);
+    if (digits.length === 8) {
+      const dd = digits.slice(0, 2);
+      const mm = digits.slice(2, 4);
+      const yyyy = digits.slice(4, 8);
+      setIso(`${yyyy}-${mm}-${dd}`);
+    } else {
+      setIso('');
+    }
+    setPage(1);
+  };
 
   // Pagination & Sorting state
   const [page, setPage] = useState(1);
@@ -222,7 +249,6 @@ function SamplesPageInner() {
   const debouncedSampleId = useDebounce(sampleIdSearch, 300);
   const debouncedNomenclature = useDebounce(nomenclatureSearch, 300);
   const debouncedBatch = useDebounce(batchSearch, 300);
-  const debouncedCategory = useDebounce(categorySearch, 300);
   const debouncedMfg = useDebounce(mfgDateFilter, 300);
   const debouncedExp = useDebounce(expDateFilter, 300);
 
@@ -234,6 +260,7 @@ function SamplesPageInner() {
   const [submittingSample, setSubmittingSample] = useState<Sample | null>(null);
   const [isQrScannerOpen, setIsQrScannerOpen] = useState(false);
   const [chitSample, setChitSample] = useState<Sample | null>(null);
+  const [qrLabelSample, setQrLabelSample] = useState<Sample | null>(null);
 
   const handleScanSample = (data: ScannedSampleData) => {
     const code = data.sampleCode || data.barcode;
@@ -287,9 +314,10 @@ function SamplesPageInner() {
     setSampleIdSearch('');
     setNomenclatureSearch('');
     setBatchSearch('');
-    setCategorySearch('');
     setMfgDateFilter('');
     setExpDateFilter('');
+    setStartDateInput('');
+    setEndDateInput('');
     setStartDateFilter('');
     setEndDateFilter('');
     setStageFilter('');
@@ -302,9 +330,10 @@ function SamplesPageInner() {
     sampleIdSearch ||
     nomenclatureSearch ||
     batchSearch ||
-    categorySearch ||
     mfgDateFilter ||
     expDateFilter ||
+    startDateInput ||
+    endDateInput ||
     startDateFilter ||
     endDateFilter ||
     stageFilter ||
@@ -360,7 +389,6 @@ function SamplesPageInner() {
       sampleId: debouncedSampleId || undefined,
       nomenclature: debouncedNomenclature || undefined,
       batchNumber: debouncedBatch || undefined,
-      category: debouncedCategory || undefined,
       mfgDate: debouncedMfg || undefined,
       expDate: debouncedExp || undefined,
       startDate: startDateFilter || undefined,
@@ -380,7 +408,6 @@ function SamplesPageInner() {
       debouncedSampleId,
       debouncedNomenclature,
       debouncedBatch,
-      debouncedCategory,
       debouncedMfg,
       debouncedExp,
       startDateFilter,
@@ -402,7 +429,14 @@ function SamplesPageInner() {
     refetch,
   } = useQuery({
     queryKey: ['samples-paginated', queryFilters],
-    queryFn: () => samplingService.getAll(queryFilters),
+    queryFn: async () => {
+      try {
+        return await samplingService.getAll(queryFilters);
+      } catch (err: any) {
+        throw err instanceof Error ? err : new Error(err?.message || 'Failed to load sampling records');
+      }
+    },
+    retry: 1,
   });
 
   // Live query for active Urgent & STAT Priority samples (1 Hr - 2 Days SLA)
@@ -481,13 +515,6 @@ function SamplesPageInner() {
         if (!nom.includes(q)) return false;
       }
 
-      // 6. Live Category Search
-      if (categorySearch) {
-        const q = categorySearch.trim().toLowerCase();
-        const cat = (s.stageType || s.sampleType || '').toLowerCase();
-        if (!cat.includes(q)) return false;
-      }
-
       // 7. Category Dropdown Filter
       if (stageFilter) {
         const q = stageFilter.trim().toLowerCase();
@@ -549,7 +576,6 @@ function SamplesPageInner() {
     batchSearch,
     sampleIdSearch,
     nomenclatureSearch,
-    categorySearch,
     stageFilter,
     mfgDateFilter,
     expDateFilter,
@@ -654,59 +680,59 @@ function SamplesPageInner() {
       ]}
       moduleName="Sample Registration & Accessioning"
     >
-      <div className="space-y-6 font-sans">
+      <div className="space-y-2.5 font-sans">
       {/* Active Laboratory Banner (Strict Laboratory Isolation — Only active lab is shown) */}
-      <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/90 shadow-2xs flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="h-10 w-10 sm:h-11 sm:w-11 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-sm shadow-blue-500/20">
-            <FlaskConical className="h-5 w-5 sm:h-6 sm:w-6" />
+      <div className="bg-white px-4 py-2 sm:py-2.5 rounded-xl border border-slate-200/90 shadow-2xs flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="h-8 w-8 sm:h-9 sm:w-9 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-sm shadow-blue-500/20">
+            <FlaskConical className="h-4 w-4 sm:h-5 sm:w-5" />
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 leading-none">
                 Analytical Laboratory
               </span>
             </div>
-            <h2 className="text-base sm:text-lg font-black text-slate-900 tracking-tight truncate">
+            <h2 className="text-sm sm:text-base font-black text-slate-900 tracking-tight truncate leading-tight">
               {activeLab.name}
             </h2>
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <span className="text-xs font-bold px-3 py-1.5 rounded-xl bg-slate-50 text-slate-700 border border-slate-200/80 shadow-2xs">
+          <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-50 text-slate-700 border border-slate-200/80 shadow-2xs">
             {allLabCount} Samples
           </span>
         </div>
       </div>
 
       {/* Sub-Section Options under Laboratory: All Samples, Semi Basics, and Formulation */}
-      <div className="bg-slate-50/90 p-3 rounded-2xl border border-slate-200/90">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="bg-slate-50/90 p-2 rounded-xl border border-slate-200/90">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           {/* Option 1: All Laboratory Samples */}
           <button
             type="button"
             onClick={() => selectSection('all')}
             className={cn(
-              'relative group flex items-center justify-between p-3.5 rounded-xl text-left transition-all duration-200 border cursor-pointer',
+              'relative group flex items-center justify-between px-3 py-2 rounded-lg text-left transition-all duration-200 border cursor-pointer',
               activeSection === 'all'
                 ? 'bg-white border-blue-400 shadow-sm ring-1 ring-blue-400/20'
                 : 'bg-white/70 hover:bg-white border-slate-200 hover:border-slate-300 shadow-2xs'
             )}
           >
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2.5">
               <div
                 className={cn(
-                  'h-10 w-10 rounded-xl flex items-center justify-center shrink-0 transition-colors shadow-2xs',
+                  'h-8 w-8 rounded-lg flex items-center justify-center shrink-0 transition-colors shadow-2xs',
                   activeSection === 'all'
                     ? 'bg-blue-600 text-white'
                     : 'bg-slate-100 text-slate-600 group-hover:bg-blue-50 group-hover:text-blue-600'
                 )}
               >
-                <FlaskConical className="h-5 w-5" />
+                <FlaskConical className="h-4 w-4" />
               </div>
               <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h4 className="text-sm font-bold tracking-tight text-slate-900">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <h4 className="text-[13px] font-bold tracking-tight text-slate-900">
                     All {activeLab.name}
                   </h4>
                   <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
@@ -723,7 +749,7 @@ function SamplesPageInner() {
             </div>
             <div className="shrink-0">
               {activeSection === 'all' ? (
-                <CheckCircle2 className="h-5 w-5 text-blue-600" />
+                <CheckCircle2 className="h-4 w-4 text-blue-600" />
               ) : (
                 <ArrowRight className="h-4 w-4 text-slate-300 group-hover:text-blue-600 transition-colors" />
               )}
@@ -735,26 +761,26 @@ function SamplesPageInner() {
             type="button"
             onClick={() => selectSection('semi-base')}
             className={cn(
-              'relative group flex items-center justify-between p-3.5 rounded-xl text-left transition-all duration-200 border cursor-pointer',
+              'relative group flex items-center justify-between px-3 py-2 rounded-lg text-left transition-all duration-200 border cursor-pointer',
               activeSection === 'semi-base'
                 ? 'bg-white border-blue-400 shadow-sm ring-1 ring-blue-400/20'
                 : 'bg-white/70 hover:bg-white border-slate-200 hover:border-slate-300 shadow-2xs'
             )}
           >
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2.5">
               <div
                 className={cn(
-                  'h-10 w-10 rounded-xl flex items-center justify-center shrink-0 transition-colors shadow-2xs',
+                  'h-8 w-8 rounded-lg flex items-center justify-center shrink-0 transition-colors shadow-2xs',
                   activeSection === 'semi-base'
                     ? 'bg-blue-600 text-white'
                     : 'bg-slate-100 text-slate-600 group-hover:bg-blue-50 group-hover:text-blue-600'
                 )}
               >
-                <Layers className="h-5 w-5" />
+                <Layers className="h-4 w-4" />
               </div>
               <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h4 className="text-sm font-bold tracking-tight text-slate-900">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <h4 className="text-[13px] font-bold tracking-tight text-slate-900">
                     Semi Basics
                   </h4>
                   <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
@@ -771,7 +797,7 @@ function SamplesPageInner() {
             </div>
             <div className="shrink-0">
               {activeSection === 'semi-base' ? (
-                <CheckCircle2 className="h-5 w-5 text-blue-600" />
+                <CheckCircle2 className="h-4 w-4 text-blue-600" />
               ) : (
                 <ArrowRight className="h-4 w-4 text-slate-300 group-hover:text-blue-600 transition-colors" />
               )}
@@ -783,26 +809,26 @@ function SamplesPageInner() {
             type="button"
             onClick={() => selectSection('formulation')}
             className={cn(
-              'relative group flex items-center justify-between p-3.5 rounded-xl text-left transition-all duration-200 border cursor-pointer',
+              'relative group flex items-center justify-between px-3 py-2 rounded-lg text-left transition-all duration-200 border cursor-pointer',
               activeSection === 'formulation'
                 ? 'bg-white border-blue-400 shadow-sm ring-1 ring-blue-400/20'
                 : 'bg-white/70 hover:bg-white border-slate-200 hover:border-slate-300 shadow-2xs'
             )}
           >
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2.5">
               <div
                 className={cn(
-                  'h-10 w-10 rounded-xl flex items-center justify-center shrink-0 transition-colors shadow-2xs',
+                  'h-8 w-8 rounded-lg flex items-center justify-center shrink-0 transition-colors shadow-2xs',
                   activeSection === 'formulation'
                     ? 'bg-blue-600 text-white'
                     : 'bg-slate-100 text-slate-600 group-hover:bg-blue-50 group-hover:text-blue-600'
                 )}
               >
-                <Sparkles className="h-5 w-5" />
+                <Sparkles className="h-4 w-4" />
               </div>
               <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h4 className="text-sm font-bold tracking-tight text-slate-900">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <h4 className="text-[13px] font-bold tracking-tight text-slate-900">
                     Formulation
                   </h4>
                   <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -819,7 +845,7 @@ function SamplesPageInner() {
             </div>
             <div className="shrink-0">
               {activeSection === 'formulation' ? (
-                <CheckCircle2 className="h-5 w-5 text-blue-600" />
+                <CheckCircle2 className="h-4 w-4 text-blue-600" />
               ) : (
                 <ArrowRight className="h-4 w-4 text-slate-300 group-hover:text-blue-600 transition-colors" />
               )}
@@ -829,14 +855,14 @@ function SamplesPageInner() {
       </div>
 
       {/* 2. Page Title Header: Selected Laboratory in Heading & Actions */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 px-6 py-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white rounded-xl border border-slate-200/90 px-4 py-2.5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+          <div className="flex items-center gap-2 mb-0.5">
+            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider leading-none">
               {activeLab.name}
             </span>
           </div>
-          <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
+          <h1 className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight leading-tight">
             {activeSection === 'all'
               ? `${activeLab.name} — All Samples`
               : activeSection === 'semi-base'
@@ -848,7 +874,7 @@ function SamplesPageInner() {
         {/* Action Buttons (Strictly View-Only for HOD) */}
         <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
           {isHOD ? (
-            <div className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold shadow-2xs">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold shadow-2xs">
               <Lock className="w-3.5 h-3.5 text-amber-600" />
               <span>HOD Read-Only Mode &bull; Accessioning Restricted</span>
             </div>
@@ -856,7 +882,7 @@ function SamplesPageInner() {
             <Button
               onClick={() => setIsAccessionModalOpen(true)}
               variant="primary"
-              className="bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow-xs flex items-center gap-2 transition-all cursor-pointer"
+              className="bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs sm:text-sm px-3.5 py-1.5 rounded-lg shadow-xs flex items-center gap-1.5 transition-all cursor-pointer"
             >
               <PlusCircle className="h-4 w-4 text-white" />
               <span>
@@ -874,11 +900,11 @@ function SamplesPageInner() {
       </div>
 
       {/* 3. Comprehensive Business Search & Filter Toolbar */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs space-y-3.5">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+      <div className="bg-white rounded-xl border border-slate-200/90 px-3.5 py-2.5 shadow-xs space-y-2">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
           <div className="flex items-center gap-2">
-            <Filter className="h-4 w-4 text-blue-600" />
-            <span className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+            <Filter className="h-3.5 w-3.5 text-blue-600" />
+            <span className="text-[11px] font-bold text-slate-900 uppercase tracking-wider">
               Search & Filter Sampling Records
             </span>
           </div>
@@ -887,7 +913,7 @@ function SamplesPageInner() {
             <button
               type="button"
               onClick={handleResetFilters}
-              className="text-xs text-rose-600 hover:text-rose-700 font-medium flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100/70 border border-rose-200 transition-colors cursor-pointer"
+              className="text-[11px] text-rose-600 hover:text-rose-700 font-medium flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 hover:bg-rose-100/70 border border-rose-200 transition-colors cursor-pointer"
             >
               <RotateCcw className="h-3 w-3" />
               <span>Reset All Filters</span>
@@ -897,7 +923,7 @@ function SamplesPageInner() {
 
         {/* Global Live Universal Search Bar */}
         <div className="relative">
-          <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1 flex items-center gap-1">
+          <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-0.5 flex items-center gap-1">
             <Search className="h-3 w-3 text-blue-600" />
             <span>Universal Instant Search (Batch #, MFG Date, Expiry Date, Category, Sample ID, Product Title)</span>
           </label>
@@ -909,14 +935,14 @@ function SamplesPageInner() {
                 setGlobalSearch(e.target.value);
                 setPage(1);
               }}
-              className="w-full pl-8 pr-7 py-2 text-xs rounded-xl border border-blue-200 bg-blue-50/20 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 outline-none font-medium transition-all"
+              className="w-full h-9 pl-8 pr-7 py-1.5 text-xs rounded-lg border border-blue-200 bg-blue-50/20 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 outline-none font-medium transition-all"
             />
-            <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-blue-500" />
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-blue-500" />
             {globalSearch && (
               <button
                 type="button"
                 onClick={() => setGlobalSearch('')}
-                className="absolute right-2 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -924,11 +950,11 @@ function SamplesPageInner() {
           </div>
         </div>
 
-        {/* Row 1: Dedicated Search Inputs (Sample ID, Nomenclature, Batch/Lot, Category) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1 border-t border-slate-100">
+        {/* Row 1: Dedicated Search Inputs (Sample ID, Nomenclature, Batch/Lot) */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1.5 border-t border-slate-100">
           {/* Search by Sample ID / A. No. */}
           <div className="relative">
-            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1 flex items-center gap-1">
+            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-0.5 flex items-center gap-1">
               <Hash className="h-3 w-3 text-slate-400" />
               <span>Search Sample ID / A. No.</span>
             </label>
@@ -940,14 +966,14 @@ function SamplesPageInner() {
                   setSampleIdSearch(e.target.value);
                   setPage(1);
                 }}
-                className="w-full pl-8 pr-7 py-1.5 text-xs rounded-lg border border-slate-200 font-mono text-slate-800 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 outline-none"
+                className="w-full h-9 pl-8 pr-7 py-1.5 text-xs rounded-lg border border-slate-200 font-mono text-slate-800 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 outline-none"
               />
-              <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
               {sampleIdSearch && (
                 <button
                   type="button"
                   onClick={() => setSampleIdSearch('')}
-                  className="absolute right-2 top-2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -957,7 +983,7 @@ function SamplesPageInner() {
 
           {/* Search by Product Title */}
           <div className="relative">
-            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1 flex items-center gap-1">
+            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-0.5 flex items-center gap-1">
               <FileText className="h-3 w-3 text-slate-400" />
               <span>Search Product Title</span>
             </label>
@@ -969,14 +995,14 @@ function SamplesPageInner() {
                   setNomenclatureSearch(e.target.value);
                   setPage(1);
                 }}
-                className="w-full pl-8 pr-7 py-1.5 text-xs rounded-lg border border-slate-200 text-slate-800 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 outline-none"
+                className="w-full h-9 pl-8 pr-7 py-1.5 text-xs rounded-lg border border-slate-200 text-slate-800 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 outline-none"
               />
-              <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
               {nomenclatureSearch && (
                 <button
                   type="button"
                   onClick={() => setNomenclatureSearch('')}
-                  className="absolute right-2 top-2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -986,7 +1012,7 @@ function SamplesPageInner() {
 
           {/* Search by Batch / Lot No. */}
           <div className="relative">
-            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1 flex items-center gap-1">
+            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-0.5 flex items-center gap-1">
               <Tag className="h-3 w-3 text-slate-400" />
               <span>Search Batch / Lot No.</span>
             </label>
@@ -998,43 +1024,14 @@ function SamplesPageInner() {
                   setBatchSearch(e.target.value);
                   setPage(1);
                 }}
-                className="w-full pl-8 pr-7 py-1.5 text-xs font-mono rounded-lg border border-slate-200 text-slate-800 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 outline-none"
+                className="w-full h-9 pl-8 pr-7 py-1.5 text-xs font-mono rounded-lg border border-slate-200 text-slate-800 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 outline-none"
               />
-              <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
               {batchSearch && (
                 <button
                   type="button"
                   onClick={() => setBatchSearch('')}
-                  className="absolute right-2 top-2 text-slate-400 hover:text-slate-600 cursor-pointer"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Search Category / Stage */}
-          <div className="relative">
-            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1 flex items-center gap-1">
-              <Layers className="h-3 w-3 text-slate-400" />
-              <span>Search Category / Stage</span>
-            </label>
-            <div className="relative">
-              <input
-                type="text"
-                value={categorySearch}
-                onChange={(e) => {
-                  setCategorySearch(e.target.value);
-                  setPage(1);
-                }}
-                className="w-full pl-8 pr-7 py-1.5 text-xs rounded-lg border border-slate-200 text-slate-800 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 outline-none"
-              />
-              <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
-              {categorySearch && (
-                <button
-                  type="button"
-                  onClick={() => setCategorySearch('')}
-                  className="absolute right-2 top-2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -1044,44 +1041,44 @@ function SamplesPageInner() {
         </div>
 
         {/* Row 2: Date Filters & Preset Dropdowns */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1 border-t border-slate-100">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1.5 border-t border-slate-100">
           {/* Sampling Start Date */}
           <div>
-            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1 flex items-center gap-1">
+            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-0.5 flex items-center gap-1">
               <Calendar className="h-3 w-3 text-slate-400" />
               <span>From Date</span>
             </label>
             <input
-              type="date"
-              value={startDateFilter}
-              onChange={(e) => {
-                setStartDateFilter(e.target.value);
-                setPage(1);
-              }}
-              className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 text-slate-700 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 outline-none bg-white"
+              type="text"
+              inputMode="numeric"
+              maxLength={10}
+              placeholder="dd/mm/yyyy"
+              value={startDateInput}
+              onChange={(e) => handleDateFilterInput(e.target.value, setStartDateInput, setStartDateFilter)}
+              className="w-full h-9 px-2.5 py-1.5 text-xs font-mono rounded-lg border border-slate-200 text-slate-700 placeholder:text-slate-400 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 outline-none bg-white"
             />
           </div>
 
           {/* Sampling End Date */}
           <div>
-            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1 flex items-center gap-1">
+            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-0.5 flex items-center gap-1">
               <Calendar className="h-3 w-3 text-slate-400" />
               <span>To Date</span>
             </label>
             <input
-              type="date"
-              value={endDateFilter}
-              onChange={(e) => {
-                setEndDateFilter(e.target.value);
-                setPage(1);
-              }}
-              className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 text-slate-700 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 outline-none bg-white"
+              type="text"
+              inputMode="numeric"
+              maxLength={10}
+              placeholder="dd/mm/yyyy"
+              value={endDateInput}
+              onChange={(e) => handleDateFilterInput(e.target.value, setEndDateInput, setEndDateFilter)}
+              className="w-full h-9 px-2.5 py-1.5 text-xs font-mono rounded-lg border border-slate-200 text-slate-700 placeholder:text-slate-400 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 outline-none bg-white"
             />
           </div>
 
           {/* Filter by Stage / Type Dropdown */}
           <div>
-            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-0.5">
               {activeSection === 'semi-base'
                 ? 'Category Preset'
                 : activeSection === 'formulation'
@@ -1094,7 +1091,7 @@ function SamplesPageInner() {
                 setStageFilter(e.target.value);
                 setPage(1);
               }}
-              className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 text-slate-700 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 outline-none bg-white font-medium"
+              className="w-full h-9 px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 text-slate-700 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 outline-none bg-white font-medium"
             >
               <option value="">
                 All Preset Categories
@@ -1115,9 +1112,9 @@ function SamplesPageInner() {
       </div>
 
       {/* 4. Professional Sampling Records Data Table */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
+      <div className="bg-white rounded-xl border border-slate-200/90 shadow-xs overflow-hidden">
         {/* Table Top Bar */}
-        <div className="p-4 border-b border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50/50">
+        <div className="px-3.5 py-2 border-b border-slate-200/80 flex items-center justify-between gap-2 bg-slate-50/50">
           <div className="flex items-center gap-2">
             <span className="font-bold text-xs text-navy-950 uppercase tracking-wider">
               {isAllLabs
@@ -1127,25 +1124,6 @@ function SamplesPageInner() {
             <span className="text-xs text-slate-400 font-medium">
               ({meta.total} {meta.total === 1 ? 'record' : 'records'} total)
             </span>
-          </div>
-
-          <div className="flex items-center gap-3 text-xs text-slate-500">
-            <div className="flex items-center gap-1.5">
-              <span>Show:</span>
-              <select
-                value={limit}
-                onChange={(e) => {
-                  setLimit(Number(e.target.value));
-                  setPage(1);
-                }}
-                className="px-2 py-1 text-xs rounded border border-slate-200 bg-white font-medium focus:ring-1 focus:ring-navy-900"
-              >
-                <option value={10}>10</option>
-                <option value={25}>25</option>
-                <option value={50}>50</option>
-              </select>
-              <span>per page</span>
-            </div>
           </div>
         </div>
 
@@ -1157,7 +1135,7 @@ function SamplesPageInner() {
                 {/* 1. A. No. */}
                 <th
                   onClick={() => handleSort('accessionNo')}
-                  className="py-3 px-3.5 w-[95px] min-w-[95px] cursor-pointer hover:bg-slate-100/80 transition-colors group"
+                  className="py-2 px-3 w-[95px] min-w-[95px] cursor-pointer hover:bg-slate-100/80 transition-colors group"
                 >
                   <div className="flex items-center gap-1">
                     <span>A. No.</span>
@@ -1168,7 +1146,7 @@ function SamplesPageInner() {
                 {/* 2. Date & Time */}
                 <th
                   onClick={() => handleSort('samplingDate')}
-                  className="py-3 px-3.5 w-[140px] min-w-[140px] cursor-pointer hover:bg-slate-100/80 transition-colors group"
+                  className="py-2 px-3 w-[140px] min-w-[140px] cursor-pointer hover:bg-slate-100/80 transition-colors group"
                 >
                   <div className="flex items-center gap-1">
                     <span>Date & Time</span>
@@ -1179,7 +1157,7 @@ function SamplesPageInner() {
                 {/* 3. Product Title */}
                 <th
                   onClick={() => handleSort('nomenclature')}
-                  className="py-3 px-3.5 min-w-[220px] max-w-xs cursor-pointer hover:bg-slate-100/80 transition-colors group"
+                  className="py-2 px-3 min-w-[220px] max-w-xs cursor-pointer hover:bg-slate-100/80 transition-colors group"
                 >
                   <div className="flex items-center gap-1">
                     <span>Product Title</span>
@@ -1190,7 +1168,7 @@ function SamplesPageInner() {
                 {/* 4. Sample ID */}
                 <th
                   onClick={() => handleSort('sampleCode')}
-                  className="py-3 px-3.5 w-[130px] min-w-[130px] cursor-pointer hover:bg-slate-100/80 transition-colors group"
+                  className="py-2 px-3 w-[130px] min-w-[130px] cursor-pointer hover:bg-slate-100/80 transition-colors group"
                 >
                   <div className="flex items-center gap-1">
                     <span>Sample ID</span>
@@ -1201,7 +1179,7 @@ function SamplesPageInner() {
                 {/* 5. Stage / Type */}
                 <th
                   onClick={() => handleSort('sampleType')}
-                  className="py-3 px-3.5 w-[135px] min-w-[135px] cursor-pointer hover:bg-slate-100/80 transition-colors group"
+                  className="py-2 px-3 w-[135px] min-w-[135px] cursor-pointer hover:bg-slate-100/80 transition-colors group"
                 >
                   <div className="flex items-center gap-1">
                     <span>Stage / Type</span>
@@ -1212,7 +1190,7 @@ function SamplesPageInner() {
                 {/* 6. Qty. of Sample */}
                 <th
                   onClick={() => handleSort('sampleQty')}
-                  className="py-3 px-3.5 w-[110px] min-w-[110px] cursor-pointer hover:bg-slate-100/80 transition-colors group"
+                  className="py-2 px-3 w-[110px] min-w-[110px] cursor-pointer hover:bg-slate-100/80 transition-colors group"
                 >
                   <div className="flex items-center gap-1">
                     <span>Qty. of Sample</span>
@@ -1223,7 +1201,7 @@ function SamplesPageInner() {
                 {/* 7. Batch No. / Lot No. */}
                 <th
                   onClick={() => handleSort('lotNumber')}
-                  className="py-3 px-3.5 w-[135px] min-w-[135px] cursor-pointer hover:bg-slate-100/80 transition-colors group"
+                  className="py-2 px-3 w-[135px] min-w-[135px] cursor-pointer hover:bg-slate-100/80 transition-colors group"
                 >
                   <div className="flex items-center gap-1">
                     <span>Batch No. / Lot No.</span>
@@ -1234,7 +1212,7 @@ function SamplesPageInner() {
                 {/* 8. MFG Date */}
                 <th
                   onClick={() => handleSort('mfgDate')}
-                  className="py-3 px-3.5 w-[105px] min-w-[105px] cursor-pointer hover:bg-slate-100/80 transition-colors group"
+                  className="py-2 px-3 w-[105px] min-w-[105px] cursor-pointer hover:bg-slate-100/80 transition-colors group"
                 >
                   <div className="flex items-center gap-1">
                     <span>MFG Date</span>
@@ -1245,7 +1223,7 @@ function SamplesPageInner() {
                 {/* 9. EXP Date */}
                 <th
                   onClick={() => handleSort('expDate')}
-                  className="py-3 px-3.5 w-[105px] min-w-[105px] cursor-pointer hover:bg-slate-100/80 transition-colors group"
+                  className="py-2 px-3 w-[105px] min-w-[105px] cursor-pointer hover:bg-slate-100/80 transition-colors group"
                 >
                   <div className="flex items-center gap-1">
                     <span>EXP Date</span>
@@ -1256,7 +1234,7 @@ function SamplesPageInner() {
                 {/* 10. Submitted By */}
                 <th
                   onClick={() => handleSort('submittedBy')}
-                  className="py-3 px-3.5 min-w-[150px] cursor-pointer hover:bg-slate-100/80 transition-colors group"
+                  className="py-2 px-3 min-w-[150px] cursor-pointer hover:bg-slate-100/80 transition-colors group"
                 >
                   <div className="flex items-center gap-1">
                     <span>Submitted By</span>
@@ -1265,7 +1243,7 @@ function SamplesPageInner() {
                 </th>
 
                 {/* 11. Received By */}
-                <th className="py-3 px-3.5 min-w-[140px]">
+                <th className="py-2 px-3 min-w-[140px]">
                   <span>Received By</span>
                 </th>
               </tr>
@@ -1370,7 +1348,14 @@ function SamplesPageInner() {
 
                   const batchLotText = sample.lotNumber || sample.batch?.batchNumber || '—';
                   const submittedText = sample.submittedBy || 'Plant Production';
-                  const receivedText = sample.accessionedBy?.fullName || sample.assignedTo?.fullName || 'QC Intake Officer';
+                  const rawReceived = sample.accessionedBy?.fullName || sample.assignedTo?.fullName || 'Sample Intake';
+                  const receivedName = rawReceived.replace(/\s*\([^)]*\)/g, '').trim() || 'Sample Intake';
+                  const receivedRoleLabel =
+                    ((sample.accessionedBy as { role?: string } | undefined)?.role || '').toUpperCase() === 'LAB_TECHNICIAN' ||
+                    rawReceived.toLowerCase().includes('sample intake') ||
+                    rawReceived.toLowerCase().includes('lab analyst')
+                      ? 'Sample Intake'
+                      : null;
 
                   return (
                     <tr
@@ -1379,22 +1364,22 @@ function SamplesPageInner() {
                       className="hover:bg-slate-50/90 transition-colors cursor-pointer group"
                     >
                       {/* 1. A. No. (Readable serial number, not primary key) */}
-                      <td className="py-3 px-3.5 font-mono font-bold text-navy-950 group-hover:text-teal-700 text-xs">
+                      <td className="py-1.5 px-3 font-mono font-bold text-navy-950 group-hover:text-teal-700 text-xs">
                         {sample.accessionNo || 'A-0001'}
                       </td>
 
                       {/* 2. Date & Time */}
-                      <td className="py-3 px-3.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                      <td className="py-1.5 px-3 font-mono text-[11px] text-slate-600 whitespace-nowrap">
                         {formatDateTime(sample.samplingDate, 'dd/MM/yyyy HH:mm')}
                       </td>
 
                       {/* 3. Nomenclature */}
-                      <td className="py-3 px-3.5 min-w-[220px] max-w-xs">
-                        <div className="font-semibold text-slate-900 line-clamp-1 group-hover:text-navy-950">
+                      <td className="py-1.5 px-3 min-w-[220px] max-w-xs">
+                        <div className="font-semibold text-slate-900 line-clamp-1 group-hover:text-navy-950 leading-tight">
                           {sample.nomenclature || sample.materialName}
                         </div>
                         {sample.submissions && sample.submissions.length > 0 && (
-                          <div className="flex flex-wrap gap-1 mt-1.5">
+                          <div className="flex flex-wrap gap-1 mt-0.5">
                             {sample.submissions.slice(0, 2).map((s) => (
                               <span
                                 key={s.id}
@@ -1421,54 +1406,59 @@ function SamplesPageInner() {
                       </td>
 
                       {/* 4. Sample ID */}
-                      <td className="py-3 px-3.5 font-mono font-bold text-teal-800 whitespace-nowrap">
-                        <div className="flex items-center gap-1.5 flex-wrap">
+                      <td className="py-1.5 px-3 font-mono font-bold text-teal-800 whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5 flex-nowrap">
                           <span>{sample.sampleCode}</span>
                           {(sample.priority === 'URGENT' || sample.priority === 'STAT') && (
-                            <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 border border-amber-300 animate-pulse">
-                              Urgent (1h-2d)
+                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 leading-none shrink-0">
+                              Urgent
                             </span>
                           )}
                         </div>
                       </td>
 
                       {/* 5. Stage / Type */}
-                      <td className="py-3 px-3.5">
+                      <td className="py-1.5 px-3">
                         <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 inline-block whitespace-nowrap">
                           {(sample.stageType || (sample.sampleType ? sample.sampleType.replace(/_/g, ' ') : '—')).replace(/^\[(Semi Basics?|Semi Base|Formulation)\]\s*/i, '')}
                         </span>
                       </td>
 
                       {/* 6. Qty. of Sample */}
-                      <td className="py-3 px-3.5 font-mono text-slate-700 whitespace-nowrap">
+                      <td className="py-1.5 px-3 font-mono text-slate-700 whitespace-nowrap">
                         {sample.sampleQty} {sample.unit}
                       </td>
 
                       {/* 7. Batch No. / Lot No. */}
-                      <td className="py-3 px-3.5">
+                      <td className="py-1.5 px-3">
                         <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-800 border border-slate-200/70 inline-block whitespace-nowrap">
                           {batchLotText}
                         </span>
                       </td>
 
                       {/* 8. MFG Date */}
-                      <td className="py-3 px-3.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                      <td className="py-1.5 px-3 font-mono text-[11px] text-slate-600 whitespace-nowrap">
                         {mfgFormatted}
                       </td>
 
                       {/* 9. EXP Date */}
-                      <td className="py-3 px-3.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                      <td className="py-1.5 px-3 font-mono text-[11px] text-slate-600 whitespace-nowrap">
                         {expFormatted}
                       </td>
 
                       {/* 10. Submitted By */}
-                      <td className="py-3 px-3.5 text-slate-700 text-xs max-w-[160px] truncate" title={submittedText}>
+                      <td className="py-1.5 px-3 text-slate-700 text-xs max-w-[160px] truncate" title={submittedText}>
                         {submittedText}
                       </td>
 
                       {/* 11. Received By */}
-                      <td className="py-3 px-3.5 text-slate-700 text-xs max-w-[150px] truncate" title={receivedText}>
-                        {receivedText}
+                      <td className="py-1.5 px-3 text-slate-700 text-xs whitespace-nowrap">
+                        <div className="font-medium text-slate-800 leading-tight">{receivedName}</div>
+                        {receivedRoleLabel && (
+                          <div className="text-[10px] text-slate-400 font-medium leading-tight mt-0.5">
+                            {receivedRoleLabel}
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );
@@ -1479,7 +1469,7 @@ function SamplesPageInner() {
         </div>
 
         {/* 5. Pagination Bar (Server-Side) */}
-        <div className="p-4 border-t border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white text-xs">
+        <div className="px-3.5 py-2 border-t border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white text-xs">
           <div className="text-slate-500">
             {meta.total > 0 ? (
               <span>
@@ -1501,7 +1491,7 @@ function SamplesPageInner() {
               disabled={meta.page <= 1 || isLoading}
               onClick={() => setPage(Math.max(1, page - 1))}
               className={cn(
-                'px-2.5 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1 transition-colors',
+                'px-2.5 py-1 rounded-lg border text-xs font-medium flex items-center gap-1 transition-colors',
                 meta.page <= 1 || isLoading
                   ? 'border-slate-200 text-slate-300 cursor-not-allowed'
                   : 'border-slate-300 text-slate-700 hover:bg-slate-50 cursor-pointer'
@@ -1542,7 +1532,7 @@ function SamplesPageInner() {
               disabled={meta.page >= meta.totalPages || isLoading}
               onClick={() => setPage(Math.min(meta.totalPages, page + 1))}
               className={cn(
-                'px-2.5 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1 transition-colors',
+                'px-2.5 py-1 rounded-lg border text-xs font-medium flex items-center gap-1 transition-colors',
                 meta.page >= meta.totalPages || isLoading
                   ? 'border-slate-200 text-slate-300 cursor-not-allowed'
                   : 'border-slate-300 text-slate-700 hover:bg-slate-50 cursor-pointer'
@@ -1556,12 +1546,19 @@ function SamplesPageInner() {
       </div>
 
       {/* 6. View Record Details Dossier Modal */}
-      {selectedSampleId && (
+      {selectedSampleId && (() => {
+        const dossierSection = activeDossier ? getSampleSection(activeDossier) : null;
+        const dossierProductName = activeDossier?.nomenclature || activeDossier?.materialName || '';
+        const dossierSubtitle = activeDossier
+          ? `${dossierSection === 'formulation' ? 'Product' : 'Material'}: ${dossierProductName}`
+          : 'Loading record...';
+
+        return (
         <Modal
           isOpen={!!selectedSampleId}
           onClose={handleCloseDetailModal}
           title={`Sample Record Dossier: ${activeDossier?.accessionNo || activeDossier?.sampleCode || (isDetailLoading ? 'Loading...' : 'Sample Record')}`}
-          subtitle={`Material: ${activeDossier?.nomenclature || activeDossier?.materialName || ''}`}
+          subtitle={dossierSubtitle}
           maxWidth="3xl"
         >
           {isDetailLoading && !activeDossier ? (
@@ -1574,40 +1571,67 @@ function SamplesPageInner() {
                 Retrieving record for identifier: {selectedSampleId}
               </div>
             </div>
-          ) : activeDossier ? (
-            <div className="space-y-6">
+          ) : activeDossier ? (() => {
+            const rawStage = activeDossier.stageType || (activeDossier.sampleType ? activeDossier.sampleType.replace(/_/g, ' ') : '—');
+            const cleanStage = rawStage.replace(/^\[(Semi Basics?|Semi Base|Formulation)\]\s*/i, '').trim() || '—';
+            const sectionDisplay = dossierSection === 'formulation' ? 'Formulation' : 'Semi Basics';
+            const formattedStageType = cleanStage !== '—' ? `${sectionDisplay} • ${cleanStage}` : sectionDisplay;
+
+            const rawDossierReceived = activeDossier.accessionedBy?.fullName || activeDossier.assignedTo?.fullName || 'Sample Intake';
+            const cleanDossierReceivedName = rawDossierReceived.replace(/\s*\([^)]*\)/g, '').trim() || 'Sample Intake';
+            const dossierReceivedRole =
+              ((activeDossier.accessionedBy as { role?: string } | undefined)?.role || '').toUpperCase() === 'LAB_TECHNICIAN' ||
+              rawDossierReceived.toLowerCase().includes('sample intake') ||
+              rawDossierReceived.toLowerCase().includes('lab analyst')
+                ? 'Sample Intake'
+                : null;
+
+            const remarksStr = activeDossier.remarks || '';
+            const deptFromRemarks = /\[Dept:\s*([^\]]+)\]/i.exec(remarksStr)?.[1]?.trim();
+            const sourceDepartmentText =
+              deptFromRemarks ||
+              (activeDossier.samplingLocation && activeDossier.samplingLocation !== 'Laboratory Receiving Bay'
+                ? activeDossier.samplingLocation
+                : activeDossier.samplingLocation || '—');
+            const materialCodeText = /\[Code:\s*([^\]]+)\]/i.exec(remarksStr)?.[1]?.trim() || '—';
+            const batchSizeText = /\[Batch Size:\s*([^\]]+)\]/i.exec(remarksStr)?.[1]?.trim() || '—';
+            const dossierPriority = (activeDossier.priority || 'ROUTINE').toUpperCase();
+            const isDossierUrgent = dossierPriority === 'URGENT' || dossierPriority === 'STAT';
+
+            return (
+            <div className="space-y-5">
               {/* Top Banner with Barcode, Laboratory Assignment & Actions */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-xl bg-slate-50 border border-slate-200/80 gap-4">
-                <div>
-                  <div className="flex items-center gap-2 mb-1 flex-wrap">
-                    <span className="text-sm font-bold font-mono px-2 py-0.5 rounded bg-navy-900 text-white">
-                      {activeDossier.accessionNo || 'A-0001'}
-                    </span>
-                    <span className="text-base font-bold font-mono text-navy-950">
-                      {activeDossier.sampleCode}
-                    </span>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wider bg-teal-50 text-teal-800 border border-teal-200">
-                      {typeof activeDossier.laboratory === 'string'
-                        ? `${activeDossier.laboratory} LAB`
-                        : (activeDossier.laboratory as any)?.name
-                        ? (activeDossier.laboratory as any).name
-                        : activeDossier.laboratoryType
-                        ? `${activeDossier.laboratoryType} LAB`
-                        : 'GENERAL LAB'}
-                    </span>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-xl bg-slate-50 border border-slate-200/80 gap-3">
+                <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap min-w-0">
+                  <span className="text-sm font-bold font-mono px-2 py-0.5 rounded bg-navy-900 text-white whitespace-nowrap shrink-0">
+                    {activeDossier.accessionNo || 'A-0001'}
+                  </span>
+                  <span className="text-base font-bold font-mono text-navy-950 whitespace-nowrap shrink-0">
+                    {activeDossier.sampleCode}
+                  </span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wider bg-teal-50 text-teal-800 border border-teal-200 whitespace-nowrap shrink-0">
+                    {typeof activeDossier.laboratory === 'string'
+                      ? `${activeDossier.laboratory} LAB`
+                      : (activeDossier.laboratory as any)?.name
+                      ? (activeDossier.laboratory as any).name
+                      : activeDossier.laboratoryType
+                      ? `${activeDossier.laboratoryType} LAB`
+                      : 'GENERAL LAB'}
+                  </span>
+                  <div className="shrink-0 whitespace-nowrap">
                     <StatusBadge status={activeDossier.status} />
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => setChitSample(activeDossier)}
-                    className="text-xs border-blue-300 bg-blue-50/60 text-blue-800 hover:bg-blue-100 font-semibold"
+                    onClick={() => setQrLabelSample(activeDossier)}
+                    className="text-xs border-blue-300 bg-blue-50/60 text-blue-800 hover:bg-blue-100 font-semibold cursor-pointer whitespace-nowrap"
                   >
                     <QrCode className="h-3.5 w-3.5 mr-1 text-blue-700" />
-                    <span>Print Container Slip</span>
+                    <span>Print Sample QR Label</span>
                   </Button>
 
                   <Button
@@ -1616,7 +1640,7 @@ function SamplesPageInner() {
                     onClick={() => {
                       setPrintingSample(activeDossier);
                     }}
-                    className="text-xs border-slate-300 text-slate-700"
+                    className="text-xs border-slate-300 text-slate-700 cursor-pointer whitespace-nowrap"
                   >
                     <Printer className="h-3.5 w-3.5 mr-1" />
                     <span>Print Dossier</span>
@@ -1624,7 +1648,7 @@ function SamplesPageInner() {
                 </div>
               </div>
 
-              {/* Exact 12 Business Fields Display */}
+              {/* Complete Analytical Intake Record Fields */}
               <div>
                 <h4 className="text-xs font-bold text-navy-950 uppercase tracking-wider mb-2 flex items-center gap-1.5">
                   <FileText className="h-3.5 w-3.5 text-teal-700" />
@@ -1642,8 +1666,10 @@ function SamplesPageInner() {
                   </div>
 
                   <div className="p-2.5 rounded-lg bg-white border border-slate-200 col-span-2">
-                    <span className="text-slate-400 block text-[10px] uppercase font-semibold">Product Title</span>
-                    <span className="font-bold text-navy-950 line-clamp-1">{activeDossier.nomenclature || activeDossier.materialName}</span>
+                    <span className="text-slate-400 block text-[10px] uppercase font-semibold">
+                      {dossierSection === 'formulation' ? 'Product / Formulation Name' : 'Material / Bulk Name'}
+                    </span>
+                    <span className="font-bold text-navy-950 break-words">{dossierProductName}</span>
                   </div>
 
                   <div className="p-2.5 rounded-lg bg-white border border-slate-200">
@@ -1653,9 +1679,7 @@ function SamplesPageInner() {
 
                   <div className="p-2.5 rounded-lg bg-white border border-slate-200">
                     <span className="text-slate-400 block text-[10px] uppercase font-semibold">Stage / Type</span>
-                    <span className="font-medium text-slate-800">
-                      {activeDossier.stageType || (activeDossier.sampleType ? activeDossier.sampleType.replace(/_/g, ' ') : '—')}
-                    </span>
+                    <span className="font-medium text-slate-800">{formattedStageType}</span>
                   </div>
 
                   <div className="p-2.5 rounded-lg bg-white border border-slate-200">
@@ -1684,22 +1708,65 @@ function SamplesPageInner() {
 
                   <div className="p-2.5 rounded-lg bg-white border border-slate-200">
                     <span className="text-slate-400 block text-[10px] uppercase font-semibold">Submitted By</span>
-                    <span className="text-slate-800 truncate block">{activeDossier.submittedBy || 'Plant Production'}</span>
+                    <span className="text-slate-800 font-medium break-words block">{activeDossier.submittedBy || 'Plant Production'}</span>
                   </div>
 
                   <div className="p-2.5 rounded-lg bg-white border border-slate-200">
                     <span className="text-slate-400 block text-[10px] uppercase font-semibold">Received By</span>
-                    <span className="text-slate-800 truncate block">{activeDossier.accessionedBy?.fullName || activeDossier.assignedTo?.fullName || 'QC Intake Officer'}</span>
+                    <div className="font-medium text-slate-800 leading-tight">{cleanDossierReceivedName}</div>
+                    {dossierReceivedRole && (
+                      <div className="text-[10px] text-slate-400 font-medium leading-tight mt-0.5">
+                        {dossierReceivedRole}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="p-2.5 rounded-lg bg-white border border-slate-200">
+                    <span className="text-slate-400 block text-[10px] uppercase font-semibold">Source Department / Area</span>
+                    <span className="text-slate-800 font-medium break-words block">{sourceDepartmentText}</span>
+                  </div>
+
+                  <div className="p-2.5 rounded-lg bg-white border border-slate-200">
+                    <span className="text-slate-400 block text-[10px] uppercase font-semibold">Material / Product Code</span>
+                    <span className="font-mono font-semibold text-slate-800">{materialCodeText}</span>
+                  </div>
+
+                  <div className="p-2.5 rounded-lg bg-white border border-slate-200">
+                    <span className="text-slate-400 block text-[10px] uppercase font-semibold">Batch Size & Unit</span>
+                    <span className="font-mono font-semibold text-slate-800">{batchSizeText}</span>
+                  </div>
+
+                  <div className="p-2.5 rounded-lg bg-white border border-slate-200">
+                    <span className="text-slate-400 block text-[10px] uppercase font-semibold mb-0.5">Priority SLA</span>
+                    <span
+                      className={cn(
+                        'inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold border',
+                        isDossierUrgent
+                          ? 'bg-amber-50 text-amber-800 border-amber-200'
+                          : 'bg-blue-50 text-blue-800 border-blue-200'
+                      )}
+                    >
+                      {dossierPriority} {isDossierUrgent ? '(1 Hr - 2 Days)' : '(5 - 15 Days)'}
+                    </span>
                   </div>
                 </div>
               </div>
 
-
-
-
-
+              {/* Modal Footer with Close Button */}
+              <div className="flex items-center justify-end pt-3 border-t border-slate-200">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleCloseDetailModal}
+                  className="text-xs border-slate-300 text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  Close
+                </Button>
+              </div>
             </div>
-          ) : (
+            );
+          })() : (
             <div className="py-16 flex flex-col items-center justify-center text-center space-y-3">
               <div className="h-12 w-12 rounded-full bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600">
                 <AlertTriangle className="h-6 w-6" />
@@ -1721,7 +1788,8 @@ function SamplesPageInner() {
             </div>
           )}
         </Modal>
-      )}
+        );
+      })()}
 
       {/* 7. Edit Sample Record Modal (Permissions Enforced) */}
       <EditSampleModal
@@ -1749,7 +1817,7 @@ function SamplesPageInner() {
         isOpen={isAccessionModalOpen}
         onClose={() => setIsAccessionModalOpen(false)}
         defaultLaboratory={isAllLabs ? 'GENERAL' : activeLab.key}
-        defaultSection={activeSection === 'all' ? 'semi-base' : activeSection}
+        defaultSection={activeSection === 'all' ? undefined : activeSection}
         onSampleCreated={(newSample) => {
           handleResetFilters();
           setSelectedSampleId(newSample.id);
@@ -1795,6 +1863,30 @@ function SamplesPageInner() {
             setChitSample(null);
             setSelectedSampleId(sample.id || sample.sampleCode);
           }}
+        />
+      )}
+      {/* 13. Unified Pharmaceutical Sample QR Label Preview Modal */}
+      {qrLabelSample && (
+        <SampleQrLabelModal
+          isOpen={!!qrLabelSample}
+          onClose={() => setQrLabelSample(null)}
+          sampleCode={qrLabelSample.sampleCode}
+          accessionNo={qrLabelSample.accessionNo}
+          nomenclature={qrLabelSample.nomenclature || qrLabelSample.materialName}
+          lotNumber={qrLabelSample.lotNumber || qrLabelSample.batch?.batchNumber || 'N/A'}
+          mfgDate={qrLabelSample.mfgDate || qrLabelSample.batch?.manufacturingDate || null}
+          expDate={qrLabelSample.expDate || qrLabelSample.batch?.expiryDate || null}
+          laboratoryName={
+            typeof qrLabelSample.laboratory === 'string'
+              ? `${qrLabelSample.laboratory} Lab`
+              : (qrLabelSample.laboratory as any)?.name ||
+                (qrLabelSample.laboratoryType ? `${qrLabelSample.laboratoryType} Lab` : 'General Lab')
+          }
+          sectionName={getSampleSection(qrLabelSample) === 'formulation' ? 'Formulation' : 'Semi Basics'}
+          samplingDate={formatDateTime(qrLabelSample.samplingDate, 'dd/MM/yyyy HH:mm:ss')}
+          sampleQty={qrLabelSample.sampleQty}
+          unit={qrLabelSample.unit}
+          priority={qrLabelSample.priority}
         />
       )}
       </div>

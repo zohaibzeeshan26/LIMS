@@ -104,48 +104,57 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let isMounted = true;
 
     function restoreSession() {
-      if (typeof window !== 'undefined') {
-        const savedRemembered = localStorage.getItem(REMEMBER_KEY);
-        if (savedRemembered) {
-          setRememberedIdentifier(savedRemembered);
-        }
+      try {
+        if (typeof window !== 'undefined') {
+          const savedRemembered = localStorage.getItem(REMEMBER_KEY);
+          if (savedRemembered) {
+            setRememberedIdentifier(savedRemembered);
+          }
 
-        const storedToken = getStoredToken();
-        const storedUser = getStoredUser<User>();
+          const storedToken = getStoredToken();
+          const storedUser = getStoredUser<User>();
 
-        if (storedToken && storedUser) {
-          const synced = syncUserWithDemo(storedUser);
-          setUser(synced);
-          setToken(storedToken);
+          if (storedToken && storedUser) {
+            const synced = syncUserWithDemo(storedUser);
+            setUser(synced);
+            setToken(storedToken);
 
-          // Asynchronous background profile refresh (does not block local session)
-          api.get<User>('/auth/me')
-            .then((freshProfile) => {
-              if (isMounted && freshProfile) {
-                const freshSynced = syncUserWithDemo(freshProfile);
-                setUser(freshSynced);
-                try {
-                  localStorage.setItem(USER_KEY, JSON.stringify(freshSynced));
-                } catch {}
-              }
-            })
-            .catch((err: any) => {
-              // Only clear session if explicitly rejected with 401 Unauthorized
-              if (err?.message?.includes('401') || err?.message?.includes('Unauthorized')) {
-                clearStoredSession();
-                if (isMounted) {
-                  setUser(null);
-                  setToken(null);
+            // Asynchronous background profile refresh (does not block local session)
+            api.get<User>('/auth/me')
+              .then((freshProfile) => {
+                if (isMounted && freshProfile) {
+                  const freshSynced = syncUserWithDemo(freshProfile);
+                  setUser(freshSynced);
+                  try {
+                    localStorage.setItem(USER_KEY, JSON.stringify(freshSynced));
+                  } catch {}
                 }
-              } else {
-                console.warn('[AUTH] Background profile check warning:', err?.message || err);
-              }
-            });
+              })
+              .catch((err: any) => {
+                // Only clear session if explicitly rejected with 401 Unauthorized
+                if (err?.message?.includes('401') || err?.message?.includes('Unauthorized')) {
+                  clearStoredSession();
+                  if (isMounted) {
+                    setUser(null);
+                    setToken(null);
+                  }
+                } else {
+                  console.warn('[AUTH] Background profile check warning:', err?.message || err);
+                }
+              });
+          }
         }
-      }
-
-      if (isMounted) {
-        setIsLoading(false);
+      } catch (err) {
+        console.error('[AUTH] Failed to restore session:', err);
+        clearStoredSession();
+        if (isMounted) {
+          setUser(null);
+          setToken(null);
+        }
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
       }
     }
 

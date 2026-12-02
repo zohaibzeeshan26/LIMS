@@ -46,8 +46,7 @@ export function getRoleDashboardPath(user: UserRoutingInfo | null | undefined): 
   // Data Entry Operator & Documentation roles -> Document Work
   if (
     role === 'DATA_ENTRY_OPERATOR' ||
-    role === 'DOCUMENTATION_MANAGER' ||
-    role === 'PRODUCT_DOCUMENTATION_OFFICER'
+    role === 'DOCUMENTATION_MANAGER'
   ) {
     return '/documentation-manager';
   }

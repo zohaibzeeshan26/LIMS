@@ -2,10 +2,8 @@ export type Role =
   | 'SUPER_ADMIN'
   | 'ADMIN'
   | 'HOD'
-  | 'QA_MANAGER'
   | 'QC_ANALYST'
   | 'LAB_TECHNICIAN'
-  | 'AUDITOR'
   | 'MANAGER'
   | 'DEPUTY_MANAGER'
   | 'SHIFT_INCHARGE'
@@ -13,7 +11,6 @@ export type Role =
   | 'TESTING_ANALYST'
   | 'ANALYST'
   | 'DOCUMENTATION_MANAGER'
-  | 'PRODUCT_DOCUMENTATION_OFFICER'
   | 'DATA_ENTRY_OPERATOR'
   | 'USER';
 
@@ -50,8 +47,6 @@ export function getUserLabAccess(
     role === 'QC_ANALYST' ||
     role === 'QC_OFFICER' ||
     role === 'LAB_TECHNICIAN' ||
-    role === 'QA_MANAGER' ||
-    role === 'AUDITOR' ||
     role === 'MANAGER' ||
     role === 'DEPUTY_MANAGER' ||
     role === 'SHIFT_INCHARGE' ||
@@ -92,15 +87,15 @@ export function getUserLabAccess(
 }
 
 export const SEMI_BASICS_STAGES = [
+  'Raw Material',
   'Vendor Sample',
   'Quarantine Raw Material',
   'RM Retest',
-  'Raw Material',
-  'Finished Product',
-  'In-Process',
+  'Excipient / API',
+  'In-Process Bulk',
   'Bulk / Blended Product',
-  'Core Tablet',
   'Granulation / Blend',
+  'Core Tablet',
   'Raw Water',
   'Purified Water',
   'Distilled Water',
@@ -111,18 +106,15 @@ export const SEMI_BASICS_STAGES = [
 export const SEMI_BASE_STAGES = SEMI_BASICS_STAGES;
 
 export const FORMULATION_STAGES = [
-  'Vendor Sample',
-  'Quarantine Raw Material',
-  'RM Retest',
-  'Raw Material',
   'Finished Product',
   'In-Process',
+  'Stability Sample',
+  'FP Retest',
+  'Packaging Material',
   'Coated Product',
   'Filled Product',
   'Finished Formulation',
   'Process Validation Sample',
-  'Packaging Material',
-  'Stability Sample',
   'Other',
 ] as const;
 

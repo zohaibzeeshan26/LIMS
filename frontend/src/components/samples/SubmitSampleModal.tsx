@@ -561,7 +561,7 @@ export function SubmitSampleModal({
                   </span>
                 </div>
                 <span className="text-[10px] text-slate-400 mt-0.5 block">
-                  Role: {user?.role || 'QA_MANAGER'}
+                  Role: {user?.role || 'QC_ANALYST'}
                 </span>
               </div>
 

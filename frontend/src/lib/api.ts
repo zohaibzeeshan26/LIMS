@@ -72,7 +72,10 @@ export function clearStoredSession() {
 
 class ApiClient {
   private isRefreshing = false;
-  private refreshSubscribers: ((token: string) => void)[] = [];
+  private refreshSubscribers: {
+    resolve: (token: string) => void;
+    reject: (err: Error) => void;
+  }[] = [];
 
   private getHeaders(): HeadersInit {
     const headers: HeadersInit = {
@@ -89,12 +92,17 @@ class ApiClient {
   }
 
   private onTokenRefreshed(token: string) {
-    this.refreshSubscribers.forEach((cb) => cb(token));
+    this.refreshSubscribers.forEach(({ resolve }) => resolve(token));
     this.refreshSubscribers = [];
   }
 
-  private addRefreshSubscriber(cb: (token: string) => void) {
-    this.refreshSubscribers.push(cb);
+  private onTokenRefreshFailed(err: Error) {
+    this.refreshSubscribers.forEach(({ reject }) => reject(err));
+    this.refreshSubscribers = [];
+  }
+
+  private addRefreshSubscriber(resolve: (token: string) => void, reject: (err: Error) => void) {
+    this.refreshSubscribers.push({ resolve, reject });
   }
 
   async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
@@ -158,30 +166,35 @@ class ApiClient {
               }
             } catch (err) {
               this.isRefreshing = false;
+              const sessionErr = new Error('Session expired. Please log in again.');
+              this.onTokenRefreshFailed(sessionErr);
               clearStoredSession();
               if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
                 window.location.href = '/login?error=session_expired';
               }
-              throw new Error('Session expired. Please log in again.');
+              throw sessionErr;
             }
           } else {
             // Queue waiting requests while token refreshes
             return new Promise<T>((resolve, reject) => {
-              this.addRefreshSubscriber(async (newToken: string) => {
-                try {
-                  const retryHeaders = {
-                    ...this.getHeaders(),
-                    ...(options.headers || {}),
-                    Authorization: `Bearer ${newToken}`,
-                  };
-                  const retryResponse = await fetch(url, { ...options, headers: retryHeaders });
-                  if (!retryResponse.ok) throw new Error(`HTTP Error ${retryResponse.status}`);
-                  if (retryResponse.status === 204) resolve({} as T);
-                  else resolve(await retryResponse.json());
-                } catch (e) {
-                  reject(e);
-                }
-              });
+              this.addRefreshSubscriber(
+                async (newToken: string) => {
+                  try {
+                    const retryHeaders = {
+                      ...this.getHeaders(),
+                      ...(options.headers || {}),
+                      Authorization: `Bearer ${newToken}`,
+                    };
+                    const retryResponse = await fetch(url, { ...options, headers: retryHeaders });
+                    if (!retryResponse.ok) throw new Error(`HTTP Error ${retryResponse.status}`);
+                    if (retryResponse.status === 204) resolve({} as T);
+                    else resolve(await retryResponse.json());
+                  } catch (e) {
+                    reject(e);
+                  }
+                },
+                (err: Error) => reject(err)
+              );
             });
           }
         } else {

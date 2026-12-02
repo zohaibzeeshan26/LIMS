@@ -74,8 +74,6 @@ export function formatAuditRole(role: string): { label: string; badgeClass: stri
     case 'ADMIN':
     case 'HOD':
       return { label: 'HOD', badgeClass: 'bg-blue-50 text-blue-800 border-blue-200 font-bold', isNonAdmin: false };
-    case 'QA_MANAGER':
-      return { label: 'QA Manager', badgeClass: 'bg-purple-50 text-purple-800 border-purple-200 font-bold', isNonAdmin: true };
     case 'MANAGER':
       return { label: 'QC Manager', badgeClass: 'bg-purple-50 text-purple-800 border-purple-200 font-bold', isNonAdmin: true };
     case 'DEPUTY_MANAGER':
@@ -88,11 +86,9 @@ export function formatAuditRole(role: string): { label: string; badgeClass: stri
     case 'ANALYST':
       return { label: 'QC Analyst', badgeClass: 'bg-blue-50 text-blue-800 border-blue-200 font-bold', isNonAdmin: true };
     case 'LAB_TECHNICIAN':
-      return { label: 'Lab Analyst', badgeClass: 'bg-amber-50 text-amber-800 border-amber-200 font-bold', isNonAdmin: true };
+      return { label: 'Sample Intake', badgeClass: 'bg-amber-50 text-amber-800 border-amber-200 font-bold', isNonAdmin: true };
     case 'DOCUMENTATION_MANAGER':
       return { label: 'Documentation Officer', badgeClass: 'bg-teal-50 text-teal-800 border-teal-200 font-bold', isNonAdmin: true };
-    case 'AUDITOR':
-      return { label: 'Auditor', badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200 font-bold', isNonAdmin: true };
     default:
       return {
         label: role ? role.replace(/_/g, ' ') : 'Staff',

@@ -74,11 +74,44 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return <>{children}</>;
   }
 
-  // During SSR or initial client hydration, render matching minimal placeholder
-  if (!mounted || isLoading || !user) {
+  // During SSR or initial client hydration / auth check, show loading spinner
+  if (!mounted || isLoading) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">
         <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
+      </div>
+    );
+  }
+
+  // If mounted and auth finished loading without an active user, render visible action instead of endless spinner
+  if (!user) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+        <div className="max-w-sm w-full bg-white rounded-2xl border border-slate-200 shadow-sm p-6 text-center space-y-3">
+          <div className="mx-auto h-10 w-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+            <ShieldCheck className="h-5 w-5" />
+          </div>
+          <h2 className="text-sm font-bold text-slate-900">Authentication Required</h2>
+          <p className="text-xs text-slate-500">
+            Your session is not active or has expired. Please sign in to continue.
+          </p>
+          <div className="flex items-center justify-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => window.location.replace('/login')}
+              className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
+            >
+              Go to Sign In
+            </button>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
+            >
+              Retry
+            </button>
+          </div>
+        </div>
       </div>
     );
   }
@@ -235,7 +268,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   {user?.role === 'DOCUMENTATION_MANAGER'
                     ? 'Documentation Manager'
                     : user?.role === 'LAB_TECHNICIAN'
-                    ? 'Lab Analyst'
+                    ? 'Sample Intake'
                     : user?.role === 'SUPER_ADMIN'
                     ? 'Super Admin'
                     : user?.role === 'ADMIN' || user?.role === 'HOD'

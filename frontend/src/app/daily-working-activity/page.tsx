@@ -113,7 +113,6 @@ const getActivityMetadata = (act: AuditItem): ActivityMetadata => {
     action.includes('DOCUMENT') ||
     action.includes('FILE') ||
     role === 'DOCUMENTATION_MANAGER' ||
-    role === 'PRODUCT_DOCUMENTATION_OFFICER' ||
     reason.includes('upload') ||
     reason.includes('document')
   ) {
@@ -1013,8 +1012,6 @@ export default function DailyWorkingActivityPage() {
         'DEPUTY_MANAGER',
         'MANAGER',
         'SHIFT_INCHARGE',
-        'QA_MANAGER',
-        'AUDITOR',
       ]}
       moduleName="Daily Working Activity & Audit Trail"
     >

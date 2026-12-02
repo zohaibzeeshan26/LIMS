@@ -81,7 +81,11 @@ function SidebarInner({ isOpen, onClose }: SidebarProps) {
     (userAccess === 'ALL' ? 'general' : userAccess.toLowerCase());
 
   const allowedLabCodes = getAllowedLabs(user);
-  const visibleLaboratories = LABORATORIES.filter((lab) => allowedLabCodes.includes(lab.code));
+  const filteredLabs = LABORATORIES.filter((lab) => allowedLabCodes.includes(lab.code));
+  const visibleLaboratories =
+    (user?.role || '').toUpperCase() === 'LAB_TECHNICIAN' || filteredLabs.length === 0
+      ? LABORATORIES
+      : filteredLabs;
 
   const labBadgeLabel = `${visibleLaboratories.length} Lab${visibleLaboratories.length === 1 ? '' : 's'}`;
 
@@ -299,7 +303,7 @@ function SidebarInner({ isOpen, onClose }: SidebarProps) {
 
       <aside
         className={cn(
-          'fixed top-0 bottom-0 left-0 z-50 lg:z-30 w-64 bg-[#0B1A30] text-slate-100 flex flex-col transition-transform duration-300 ease-in-out overflow-hidden shadow-2xl border-r border-[#152744]',
+          'fixed inset-y-0 left-0 h-dvh max-h-dvh z-50 lg:z-30 w-64 bg-[#0B1A30] text-slate-100 flex flex-col transition-transform duration-300 ease-in-out overflow-hidden shadow-2xl border-r border-[#152744]',
           isOpen ? 'translate-x-0' : '-translate-x-full'
         )}
       >
@@ -342,7 +346,7 @@ function SidebarInner({ isOpen, onClose }: SidebarProps) {
         </div>
 
         {/* Navigation Content */}
-        <div className="flex-1 px-3 py-3.5 space-y-1 overflow-y-auto custom-scrollbar">
+        <div className="flex-1 min-h-0 px-3 py-3 space-y-1 overflow-y-auto custom-scrollbar">
           {/* Main Top Navigation Items */}
           {visibleItems.map((item) => {
             const Icon = item.icon;
@@ -506,7 +510,7 @@ function SidebarInner({ isOpen, onClose }: SidebarProps) {
                 <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 flex items-center justify-between">
                   <span>Analytical Laboratories</span>
                   <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 font-bold">
-                    3 Units
+                    {visibleLaboratories.length} {visibleLaboratories.length === 1 ? 'Unit' : 'Units'}
                   </span>
                 </div>
               </div>
@@ -587,23 +591,23 @@ function SidebarInner({ isOpen, onClose }: SidebarProps) {
         </div>
 
         {/* User Account & Sign Out footer */}
-        <div className="px-3.5 py-3.5 pb-4 border-t border-white/10 bg-[#091527] shrink-0">
+        <div className="px-3.5 py-3 pb-4 border-t border-white/10 bg-[#091527] shrink-0">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0 flex-1">
               <div className="h-8 w-8 rounded-full bg-blue-600 flex items-center justify-center text-white text-xs font-bold shrink-0">
                 {user?.fullName?.charAt(0) || 'U'}
               </div>
               <div className="min-w-0 flex-1 space-y-0.5">
-                <p className="text-xs font-bold text-white leading-normal break-words">
+                <p className="text-xs font-bold text-white leading-snug break-words">
                   {(user?.fullName || 'Lab Staff')
                     .replace(/\s*\([^)]*\)/g, '')
                     .trim()}
                 </p>
-                <p className="text-[10px] text-sky-300 font-medium leading-normal pb-0.5 break-words">
+                <p className="text-[10px] text-sky-300 font-medium leading-snug break-words">
                   {(userRole === 'DOCUMENTATION_MANAGER'
                     ? 'Documentation Manager'
                     : userRole === 'LAB_TECHNICIAN'
-                    ? 'Lab Analyst'
+                    ? 'Sample Intake'
                     : userRole.replace(/_/g, ' '))} &bull; @{user?.username || 'user'}
                 </p>
               </div>

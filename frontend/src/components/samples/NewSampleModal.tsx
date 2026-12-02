@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -50,74 +51,176 @@ import {
 } from 'lucide-react';
 import { scrollToFirstError } from '@/hooks/useFormErrorFocus';
 
+// Date helpers for strict dd/mm/yyyy and dd/mm/yyyy HH:mm:ss handling
+function formatDigitsToDDMMYYYY(raw: string): string {
+  const digits = raw.replace(/\D/g, '').slice(0, 8);
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+}
+
+function parseDateDDMMYYYY(val: string): Date | null {
+  const trimmed = (val || '').trim();
+  const ddmmyyyy = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(trimmed);
+  if (ddmmyyyy) {
+    const day = Number(ddmmyyyy[1]);
+    const month = Number(ddmmyyyy[2]);
+    const year = Number(ddmmyyyy[3]);
+    const dt = new Date(year, month - 1, day);
+    if (dt.getFullYear() === year && dt.getMonth() === month - 1 && dt.getDate() === day) {
+      return dt;
+    }
+    return null;
+  }
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (iso) {
+    const year = Number(iso[1]);
+    const month = Number(iso[2]);
+    const day = Number(iso[3]);
+    const dt = new Date(year, month - 1, day);
+    if (dt.getFullYear() === year && dt.getMonth() === month - 1 && dt.getDate() === day) {
+      return dt;
+    }
+  }
+  return null;
+}
+
+function toISODateString(val: string): string {
+  const dt = parseDateDDMMYYYY(val);
+  if (!dt) return val;
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function parseSamplingDateTime(val: string): Date | null {
+  const trimmed = (val || '').trim();
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(trimmed);
+  if (match) {
+    const day = Number(match[1]);
+    const month = Number(match[2]);
+    const year = Number(match[3]);
+    const hour = match[4] ? Number(match[4]) : 0;
+    const min = match[5] ? Number(match[5]) : 0;
+    const sec = match[6] ? Number(match[6]) : 0;
+    if (hour > 23 || min > 59 || sec > 59) return null;
+    const dt = new Date(year, month - 1, day, hour, min, sec);
+    if (dt.getFullYear() === year && dt.getMonth() === month - 1 && dt.getDate() === day) {
+      return dt;
+    }
+    return null;
+  }
+  const fallback = new Date(trimmed);
+  return isNaN(fallback.getTime()) ? null : fallback;
+}
+
 // Strict Zod Validation Schema enforcing cGMP / 21 CFR Part 11 requirements
 export const sampleFormSchema = z
   .object({
     laboratory: z.string().trim().min(1, 'Target Laboratory is required'),
-    samplingDateTime: z.string().trim().min(1, 'Sampling Date & Time is required'),
-    nomenclature: z
-      .string({ required_error: 'Material Name / Code is required' })
+    section: z.string().trim().min(1, 'Please select Semi Basics or Formulation'),
+    samplingDateTime: z
+      .string()
       .trim()
-      .min(1, 'Material Name / Code is required and cannot be empty')
-      .max(255, 'Nomenclature cannot exceed 255 characters'),
+      .min(1, 'Sampling Date & Time is required')
+      .refine((v) => parseSamplingDateTime(v) !== null, 'Enter a valid date & time (dd/mm/yyyy HH:mm:ss)'),
+    nomenclature: z
+      .string({ required_error: 'Material / Product Name is required' })
+      .trim()
+      .min(3, 'Must be at least 3 characters')
+      .max(255, 'Nomenclature cannot exceed 255 characters')
+      .refine(
+        (v) => v.replace(/[^a-zA-Z0-9]/g, '').length >= 3,
+        'Must contain at least 3 alphanumeric characters'
+      ),
     idGenerationPolicy: z.enum(['AUTO', 'MANUAL']).default('AUTO').optional(),
     customSampleId: z.string().optional(),
-    sampleType: z.string().trim().min(1, 'Stage / Sample Type is required'),
+    sampleType: z.string().trim().min(1, 'Please select a category'),
     customStage: z.string().optional(),
     sampleQty: z.preprocess(
       (val) => (val === '' || val === undefined || val === null ? undefined : Number(val)),
-      z.number({ required_error: 'Received Quantity is required', invalid_type_error: 'Received Quantity must be a valid number' })
-        .positive('Received Quantity must be greater than 0')
+      z.number({ required_error: 'Qty. of Sample is required', invalid_type_error: 'Qty. of Sample must be a valid number' })
+        .positive('Qty. of Sample must be greater than 0')
     ),
-    unit: z.string().trim().min(1, 'Unit of measurement (UoM) is required'),
+    unit: z.string().trim().min(1, 'Please select a quantity unit'),
     customUnit: z.string().optional(),
     batchId: z.string().optional(),
     lotNumber: z
       .string({ required_error: 'Batch / Lot Number is required' })
       .trim()
-      .min(1, 'Batch / Lot Number is required and cannot be empty'),
+      .min(3, 'Batch / Lot Number must be at least 3 characters')
+      .refine(
+        (v) => /^[a-zA-Z0-9\-\/]+$/.test(v) && v.replace(/[^a-zA-Z0-9]/g, '').length >= 3,
+        'Must be at least 3 alphanumeric characters (letters, numbers, - or /)'
+      ),
     mfgDate: z
       .string({ required_error: 'Manufacturing Date is required' })
       .trim()
-      .min(1, 'Manufacturing Date is required and cannot be empty'),
+      .min(1, 'Manufacturing Date is required')
+      .refine((v) => parseDateDDMMYYYY(v) !== null, 'Enter a valid date (dd/mm/yyyy)'),
     expDate: z
       .string({ required_error: 'Expiry Date is required' })
       .trim()
-      .min(1, 'Expiry Date is required and cannot be empty'),
-    submittedBy: z.string().trim().optional().default(''),
-    receivedBy: z.string().trim().optional().default(''),
+      .min(1, 'Expiry Date is required')
+      .refine((v) => parseDateDDMMYYYY(v) !== null, 'Enter a valid date (dd/mm/yyyy)'),
+    submittedBy: z.string().trim().min(1, 'Submitted By is required'),
+    sourceDepartment: z.string().trim().min(1, 'Please select a Source Department / Area'),
+    materialCode: z.string().trim().optional(),
+    batchSize: z
+      .string()
+      .trim()
+      .optional()
+      .refine(
+        (val) => {
+          if (!val) return true;
+          const cleaned = val.replace(/,/g, '');
+          if (!/^\d+(?:\.\d+)?$/.test(cleaned)) return false;
+          const num = Number(cleaned);
+          return !isNaN(num) && num > 0;
+        },
+        'Batch Size must be a positive number'
+      ),
+    batchSizeUnit: z.string().trim().optional(),
+    receivedBy: z.string().trim().min(1, 'Received By is required'),
     samplingLocation: z.string().optional(),
     storageCondition: z.string().optional(),
-    priority: z.enum(['ROUTINE', 'URGENT', 'STAT', 'STABILITY']),
+    priority: z
+      .string()
+      .trim()
+      .min(1, 'Please select a priority')
+      .refine((v) => ['ROUTINE', 'URGENT', 'STAT', 'STABILITY'].includes(v), 'Please select a valid priority'),
     testSpecificationIds: z.array(z.string()).optional(),
     remarks: z.string().optional(),
   })
   .superRefine((data, ctx) => {
-    // 1. Manufacturing Date & Expiry Date validation (expiry date must be strictly after manufacturing date)
-    if (data.mfgDate && data.expDate) {
-      const mfg = new Date(data.mfgDate);
-      const exp = new Date(data.expDate);
-      if (isNaN(mfg.getTime())) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: 'Manufacturing Date is invalid',
-          path: ['mfgDate'],
-        });
-      }
-      if (isNaN(exp.getTime())) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: 'Expiry Date is invalid',
-          path: ['expDate'],
-        });
-      }
-      if (!isNaN(mfg.getTime()) && !isNaN(exp.getTime()) && exp <= mfg) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: 'Expiry Date must be later than Manufacturing Date',
-          path: ['expDate'],
-        });
-      }
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const mfg = data.mfgDate ? parseDateDDMMYYYY(data.mfgDate) : null;
+    const exp = data.expDate ? parseDateDDMMYYYY(data.expDate) : null;
+
+    // 1. Manufacturing Date cannot be in the future
+    if (mfg && mfg > todayStart) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Manufacturing Date cannot be in the future',
+        path: ['mfgDate'],
+      });
+    }
+
+    // 2. Expiry Date must be strictly later than Manufacturing Date and not already expired
+    if (mfg && exp && exp <= mfg) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Expiry Date must be strictly later than Manufacturing Date',
+        path: ['expDate'],
+      });
+    } else if (exp && exp < todayStart) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Expiry Date cannot be in the past (sample is already expired)',
+        path: ['expDate'],
+      });
     }
 
     // 2. Validate custom stage if "Other" is selected
@@ -141,6 +244,19 @@ export const sampleFormSchema = z
         });
       }
     }
+
+    // 4. Validate Batch Size Unit if Batch Size is entered
+    if (
+      data.batchSize &&
+      data.batchSize.trim().length > 0 &&
+      (!data.batchSizeUnit || data.batchSizeUnit.trim().length === 0)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Select a batch size unit',
+        path: ['batchSizeUnit'],
+      });
+    }
   });
 
 type SampleFormValues = z.infer<typeof sampleFormSchema>;
@@ -149,7 +265,7 @@ interface NewSampleModalProps {
   isOpen: boolean;
   onClose: () => void;
   defaultLaboratory?: string;
-  defaultSection?: LabSection;
+  defaultSection?: LabSection | null;
   onSampleCreated?: (createdSample: any) => void;
   onProceedToSubmit?: (createdSample: any) => void;
 }
@@ -158,7 +274,7 @@ export function NewSampleModal({
   isOpen,
   onClose,
   defaultLaboratory = 'GENERAL',
-  defaultSection = 'semi-base',
+  defaultSection = null,
   onSampleCreated,
   onProceedToSubmit,
 }: NewSampleModalProps) {
@@ -191,8 +307,10 @@ export function NewSampleModal({
   // Selected laboratory state (explicitly controls target laboratory)
   const [selectedLab, setSelectedLab] = useState<string>(effectiveLab);
 
-  // Active lab section: Semi Base vs Formulation
-  const [selectedSection, setSelectedSection] = useState<LabSection>(defaultSection);
+  // Active lab section: Semi Base vs Formulation (empty when opened from All tab)
+  const [selectedSection, setSelectedSection] = useState<LabSection | ''>(
+    defaultSection === 'semi-base' || defaultSection === 'formulation' ? defaultSection : ''
+  );
 
   // Post-Creation Sample Routing Chit Modal state (end of sample addition)
   const [createdSampleForChit, setCreatedSampleForChit] = useState<any | null>(null);
@@ -239,33 +357,44 @@ export function NewSampleModal({
   const [liveDate, setLiveDate] = useState<Date>(new Date());
   const [isLiveClock, setIsLiveClock] = useState<boolean>(true);
 
-  // Helper to format local ISO string (YYYY-MM-DDTHH:mm:ss)
-  const getLocalISOString = (d: Date = new Date()) => {
-    const offset = d.getTimezoneOffset();
-    const local = new Date(d.getTime() - offset * 60000);
-    return local.toISOString().slice(0, 19);
+  // Helper to format sampling date & time in strict dd/MM/yyyy HH:mm:ss
+  const formatSamplingDateTimeDDMMYYYY = (d: Date = new Date()) => {
+    return format(d, 'dd/MM/yyyy HH:mm:ss');
   };
+
+  const loggedInReceivedBy = useMemo(() => {
+    const raw = (user?.fullName || 'Hamza Farooq').replace(/\s*\([^)]*\)/g, '').trim();
+    return raw || 'Hamza Farooq';
+  }, [user?.fullName]);
+
+  const initialSection: LabSection | '' =
+    defaultSection === 'semi-base' || defaultSection === 'formulation' ? defaultSection : '';
 
   const defaultValues: SampleFormValues = {
     laboratory: effectiveLab,
-    samplingDateTime: getLocalISOString(),
+    section: initialSection,
+    samplingDateTime: formatSamplingDateTimeDDMMYYYY(),
     nomenclature: '',
     idGenerationPolicy: 'AUTO',
     customSampleId: '',
-    sampleType: defaultSection === 'semi-base' ? SEMI_BASE_STAGES[0] : FORMULATION_STAGES[0],
+    sampleType: '',
     customStage: '',
     sampleQty: '' as any,
-    unit: 'tablets',
+    unit: '',
     customUnit: '',
     batchId: '',
     lotNumber: '',
     mfgDate: '',
     expDate: '',
     submittedBy: '',
-    receivedBy: '',
+    sourceDepartment: '',
+    materialCode: '',
+    batchSize: '',
+    batchSizeUnit: '',
+    receivedBy: loggedInReceivedBy,
     samplingLocation: '',
     storageCondition: '',
-    priority: 'ROUTINE',
+    priority: '',
     testSpecificationIds: [],
     remarks: '',
   };
@@ -276,6 +405,8 @@ export function NewSampleModal({
     watch,
     setValue,
     reset,
+    trigger,
+    clearErrors,
     formState: { errors, isDirty, isSubmitting },
   } = useForm<SampleFormValues>({
     resolver: zodResolver(sampleFormSchema),
@@ -288,7 +419,7 @@ export function NewSampleModal({
     const updateTime = () => {
       const now = new Date();
       setLiveDate(now);
-      setValue('samplingDateTime', getLocalISOString(now), { shouldDirty: false });
+      setValue('samplingDateTime', formatSamplingDateTimeDDMMYYYY(now), { shouldDirty: false });
     };
     updateTime();
     const timer = setInterval(updateTime, 1000);
@@ -301,50 +432,93 @@ export function NewSampleModal({
       setIsLiveClock(true);
       const now = new Date();
       setLiveDate(now);
-      const targetSec = defaultSection === 'formulation' ? 'formulation' : 'semi-base';
+      const targetSec: LabSection | '' =
+        defaultSection === 'formulation' || defaultSection === 'semi-base' ? defaultSection : '';
       setSelectedSection(targetSec);
       const targetLab = detectOpenedLab();
       setSelectedLab(targetLab);
-      setValue('laboratory', targetLab, { shouldValidate: true, shouldDirty: true });
-      setValue('sampleType', targetSec === 'semi-base' ? SEMI_BASE_STAGES[0] : FORMULATION_STAGES[0], { shouldValidate: true });
-      setValue('samplingDateTime', getLocalISOString(now));
-      setValue('submittedBy', '');
-      setValue('receivedBy', '');
-      setValue('sampleQty', '' as any);
+      reset({
+        ...defaultValues,
+        laboratory: targetLab,
+        section: targetSec,
+        samplingDateTime: formatSamplingDateTimeDDMMYYYY(now),
+        nomenclature: '',
+        customSampleId: '',
+        sampleType: '',
+        customStage: '',
+        sampleQty: '' as any,
+        unit: '',
+        customUnit: '',
+        batchId: '',
+        lotNumber: '',
+        mfgDate: '',
+        expDate: '',
+        submittedBy: '',
+        sourceDepartment: '',
+        materialCode: '',
+        batchSize: '',
+        batchSizeUnit: '',
+        receivedBy: loggedInReceivedBy,
+        samplingLocation: '',
+        storageCondition: '',
+        priority: '',
+        testSpecificationIds: [],
+        remarks: '',
+      });
       setSubmitError(null);
       setSuccessInfo(null);
+      setCompletedSample(null);
       setShowDiscardConfirm(false);
       setIdCheckStatus('idle');
       setDuplicateMessage(null);
     }
-  }, [isOpen, defaultLaboratory, defaultSection, user, setValue, isRestrictedToLab, userAccess]);
+  }, [isOpen, defaultLaboratory, defaultSection, user, reset, isRestrictedToLab, userAccess, loggedInReceivedBy]);
 
   const watchedLab = watch('laboratory');
   const watchedPolicy = watch('idGenerationPolicy');
   const watchedCustomId = watch('customSampleId');
   const watchedSampleType = watch('sampleType');
   const watchedUnit = watch('unit');
-  const watchedPriority = watch('priority') || 'ROUTINE';
+  const watchedPriority = watch('priority');
+  const watchedSourceDepartment = watch('sourceDepartment');
   const watchedBatchId = watch('batchId');
   const debouncedManualId = useDebounce(watchedCustomId, 400);
 
   // Fetch next sequential Sample ID preview based on active lab & section
-  const { data: nextIdData } = useQuery({
+  const { data: nextIdData, refetch: refetchNextId } = useQuery({
     queryKey: ['next-sample-id', selectedLab, selectedSection, watchedSampleType],
     queryFn: () =>
       samplingService.getNextSampleId({
         laboratory: selectedLab,
-        section: selectedSection,
+        section: selectedSection as LabSection,
         stageType: watchedSampleType,
       }),
-    enabled: isOpen,
-    staleTime: 2000,
+    enabled: isOpen && (selectedSection === 'semi-base' || selectedSection === 'formulation'),
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
 
+  // Completed accession record state (replaces form with Sample Accession Completed screen after save)
+  const [completedSample, setCompletedSample] = useState<{
+    sampleCode: string;
+    accessionNo: string;
+    nomenclature: string;
+    lotNumber: string;
+    priority: string;
+    samplingDate: string;
+    mfgDate?: string | null;
+    expDate?: string | null;
+    sampleQty?: number | string;
+    unit?: string;
+    laboratoryName: string;
+    sectionName: string;
+  } | null>(null);
+
   const nextAutoSampleCode = useMemo(() => {
-    if (nextIdData?.sampleCode) return nextIdData.sampleCode;
     const currentLab = selectedLab || watchedLab || 'GENERAL';
     const prefix = currentLab === 'PENICILLIN' ? 'PEN' : currentLab === 'CEPHALOSPORIN' ? 'CEPH' : 'GL';
+    if (!selectedSection) return `${prefix}/—`;
+    if (nextIdData?.sampleCode) return nextIdData.sampleCode;
     const sec = selectedSection === 'formulation' ? 'F' : 'SB';
     return `${prefix}/${sec}-1`;
   }, [nextIdData, selectedLab, watchedLab, selectedSection]);
@@ -365,8 +539,10 @@ export function NewSampleModal({
   useEffect(() => {
     let isMounted = true;
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const mfgStr = watchedMfgDate ? formatDateTime(watchedMfgDate, 'dd/MM/yyyy') : 'N/A';
-    const expStr = watchedExpDate ? formatDateTime(watchedExpDate, 'dd/MM/yyyy') : 'N/A';
+    const mfgDt = watchedMfgDate ? parseDateDDMMYYYY(watchedMfgDate) : null;
+    const expDt = watchedExpDate ? parseDateDDMMYYYY(watchedExpDate) : null;
+    const mfgStr = mfgDt ? format(mfgDt, 'dd/MM/yyyy') : 'N/A';
+    const expStr = expDt ? format(expDt, 'dd/MM/yyyy') : 'N/A';
     const currentLab = selectedLab || watchedLab || 'GENERAL';
     const facilityName =
       currentLab === 'PENICILLIN'
@@ -418,10 +594,12 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
       setValue('unit', data.unit, { shouldValidate: true, shouldDirty: true });
     }
     if (data.mfgDate) {
-      setValue('mfgDate', data.mfgDate.slice(0, 10), { shouldValidate: true, shouldDirty: true });
+      const mfgParsed = parseDateDDMMYYYY(data.mfgDate.slice(0, 10));
+      setValue('mfgDate', mfgParsed ? format(mfgParsed, 'dd/MM/yyyy') : data.mfgDate.slice(0, 10), { shouldValidate: true, shouldDirty: true });
     }
     if (data.expDate) {
-      setValue('expDate', data.expDate.slice(0, 10), { shouldValidate: true, shouldDirty: true });
+      const expParsed = parseDateDDMMYYYY(data.expDate.slice(0, 10));
+      setValue('expDate', expParsed ? format(expParsed, 'dd/MM/yyyy') : data.expDate.slice(0, 10), { shouldValidate: true, shouldDirty: true });
     }
     if (data.sampleCode && !data.barcode) {
       setScannedBarcode(data.sampleCode);
@@ -487,6 +665,7 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
     onSuccess: (newSample: any) => {
       queryClient.invalidateQueries({ queryKey: ['samples-paginated'] });
       queryClient.invalidateQueries({ queryKey: ['sampling-metrics'] });
+      queryClient.invalidateQueries({ queryKey: ['next-sample-id'] });
       queryClient.invalidateQueries({ queryKey: ['sidebar-live-lab-metrics'] });
       queryClient.invalidateQueries({ queryKey: ['portal-metrics'] });
       queryClient.invalidateQueries({ queryKey: ['lab-operations-summary'] });
@@ -574,43 +753,75 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
         console.error('Error auto-syncing sample to tasks:', err);
       }
 
-      setSuccessInfo({
-        sampleCode: newSample.sampleCode,
-        accessionNo: newSample.accessionNo,
-        nomenclature: newSample.nomenclature || newSample.materialName,
-        laboratory:
-          typeof newSample.laboratory === 'string'
-            ? newSample.laboratory
-            : (newSample.laboratory as any)?.name || (newSample.laboratory as any)?.code || newSample.laboratoryType || selectedLab,
+      const committedData = pendingConfirmationData;
+      const labDisplayName =
+        selectedLab === 'PENICILLIN'
+          ? 'Penicillin Lab'
+          : selectedLab === 'CEPHALOSPORIN'
+          ? 'Cephalosporin Lab'
+          : 'General Lab';
+      const secDisplayName =
+        (selectedSection || committedData?.section) === 'formulation' ? 'Formulation' : 'Semi Basics';
+
+      setCompletedSample({
+        sampleCode: newSample.sampleCode || committedData?.customSampleId || activeSampleCode,
+        accessionNo: newSample.accessionNo || nextIdData?.accessionNo || 'Assigned',
+        nomenclature: newSample.nomenclature || newSample.materialName || committedData?.nomenclature || 'Sample',
+        lotNumber: newSample.lotNumber || committedData?.lotNumber || 'N/A',
+        priority: newSample.priority || committedData?.priority || 'ROUTINE',
+        samplingDate: format(new Date(newSample.samplingDate || Date.now()), 'dd/MM/yyyy HH:mm:ss'),
+        mfgDate: newSample.mfgDate || (committedData?.mfgDate ? toISODateString(committedData.mfgDate) : null),
+        expDate: newSample.expDate || (committedData?.expDate ? toISODateString(committedData.expDate) : null),
+        sampleQty: newSample.sampleQty ?? committedData?.sampleQty,
+        unit: newSample.unit || committedData?.unit,
+        laboratoryName: labDisplayName,
+        sectionName: secDisplayName,
+      });
+
+      setIsConfirmModalOpen(false);
+      setPendingConfirmationData(null);
+      setScannedBarcode(null);
+      setSelectedSection(
+        defaultSection === 'formulation' || defaultSection === 'semi-base' ? defaultSection : ''
+      );
+      reset({
+        ...defaultValues,
+        section: defaultSection === 'formulation' || defaultSection === 'semi-base' ? defaultSection : '',
+        sampleType: '',
+        unit: '',
+        priority: '',
+        nomenclature: '',
+        lotNumber: '',
+        sampleQty: '' as any,
+        mfgDate: '',
+        expDate: '',
+        submittedBy: '',
+        sourceDepartment: '',
+        materialCode: '',
+        batchSize: '',
+        batchSizeUnit: '',
+        receivedBy: loggedInReceivedBy,
       });
 
       if (onSampleCreated) {
         onSampleCreated(newSample);
       }
-
-      // Automatically launch the generated QR Code and official container chit modal at end of sample addition
-      const sampleForChit: Sample = {
-        ...newSample,
-        mfgDate: newSample.mfgDate || (newSample as any).manufacturingDate || watch('mfgDate') || null,
-        expDate: newSample.expDate || (newSample as any).expiryDate || watch('expDate') || null,
-      };
-      setCreatedSampleForChit(sampleForChit);
-      setIsCreatedChitOpen(true);
     },
     onError: (err: any) => {
       const msg =
         err?.response?.data?.message ||
         err?.message ||
-        'Failed to save sampling record to PostgreSQL database.';
+        'Failed to register sampling record. Please try again.';
       setSubmitError(Array.isArray(msg) ? msg.join(', ') : msg);
       setIsConfirmModalOpen(false);
     },
   });
 
-  // Step 1: Validation Handler - If valid, opens Confirmation Review Modal.
+  // Step 1: Validation Handler - If valid, refreshes next ID and opens Confirmation Review Modal.
   const handleFormValid = (data: SampleFormValues) => {
     setSubmitError(null);
     setToastMessage(null);
+    void refetchNextId();
     setPendingConfirmationData(data);
     setIsConfirmModalOpen(true); // Guaranteed: Confirmation modal NEVER opens if validation fails
   };
@@ -651,50 +862,80 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
         : data.unit;
 
     const labToSend = selectedLab || data.laboratory || watchedLab || defaultLaboratory || 'GENERAL';
+    const activeSec = (selectedSection || data.section || 'semi-base') as LabSection;
+    const sectionTagLocal = activeSec === 'formulation' ? '[Formulation]' : '[Semi Basics]';
+    const stageWithSection = `${sectionTagLocal} ${finalStage}`;
+    const deptTag = data.sourceDepartment?.trim() ? `[Dept: ${data.sourceDepartment.trim()}]` : '';
+    const codeTag = data.materialCode?.trim() ? `[Code: ${data.materialCode.trim()}]` : '';
+    const batchSizeWithUnit = data.batchSize?.trim()
+      ? `${data.batchSize.trim()} ${data.batchSizeUnit?.trim() || ''}`.trim()
+      : '';
+    const sizeTag = batchSizeWithUnit ? `[Batch Size: ${batchSizeWithUnit}]` : '';
     const payload: any = {
       laboratory: labToSend,
-      section: selectedSection,
+      section: activeSec,
       barcode: scannedBarcode || undefined,
-      samplingDate: isLiveClock
-        ? new Date().toISOString()
-        : new Date(data.samplingDateTime).toISOString(),
+      samplingDate: new Date().toISOString(),
       nomenclature: data.nomenclature.trim(),
       materialName: data.nomenclature.trim(),
-      stageType: finalStageWithTag,
-      sampleType: finalStageWithTag,
-      sampleCode: undefined, // Backend will auto-generate sequential ID
+      stageType: stageWithSection,
+      sampleType: stageWithSection,
+      sampleCode: nextIdData?.sampleCode || activeSampleCode || undefined,
+      accessionNo: nextIdData?.accessionNo || undefined,
       sampleQty: Number(data.sampleQty),
       unit: finalUnit.trim(),
       batchId: data.batchId || undefined,
       lotNumber: data.lotNumber.trim(),
-      mfgDate: data.mfgDate.trim(),
-      expDate: data.expDate.trim(),
+      mfgDate: toISODateString(data.mfgDate.trim()),
+      expDate: toISODateString(data.expDate.trim()),
       submittedBy: data.submittedBy.trim(),
-      receivedBy: data.receivedBy.trim(),
-      samplingLocation: data.samplingLocation ? data.samplingLocation.trim() : undefined,
+      receivedBy: loggedInReceivedBy,
+      samplingLocation: data.sourceDepartment.trim(),
       storageCondition: data.storageCondition ? data.storageCondition.trim() : undefined,
       priority: data.priority,
       testSpecificationIds: data.testSpecificationIds || [],
-      remarks: [sectionTag, data.remarks?.trim()].filter(Boolean).join(' '),
+      remarks: [sectionTagLocal, deptTag, codeTag, sizeTag, data.remarks?.trim()].filter(Boolean).join(' '),
     };
 
     createMutation.mutate(payload);
   };
 
-  // Safe Close Request: check for unsaved dirty changes
-  const handleRequestClose = () => {
-    if (isDirty && !successInfo) {
-      setShowDiscardConfirm(true);
-    } else {
-      reset(defaultValues);
-      onClose();
-    }
+  // Direct Exit & Reset handler: immediately clears all form state and returns to the active lab list
+  const handleExitAndReset = () => {
+    setShowDiscardConfirm(false);
+    setIsConfirmModalOpen(false);
+    setPendingConfirmationData(null);
+    setSubmitError(null);
+    setToastMessage(null);
+    setSuccessInfo(null);
+    setCompletedSample(null);
+    setScannedBarcode(null);
+    setIdCheckStatus('idle');
+    setDuplicateMessage(null);
+    setSelectedSection('');
+    reset({
+      ...defaultValues,
+      section: '',
+      sampleType: '',
+      unit: '',
+      priority: '',
+      nomenclature: '',
+      lotNumber: '',
+      sampleQty: '' as any,
+      mfgDate: '',
+      expDate: '',
+      submittedBy: '',
+      sourceDepartment: '',
+      materialCode: '',
+      batchSize: '',
+      batchSizeUnit: '',
+      receivedBy: loggedInReceivedBy,
+    });
+    onClose();
   };
 
   const handleConfirmDiscard = () => {
-    setShowDiscardConfirm(false);
-    reset(defaultValues);
-    onClose();
+    handleExitAndReset();
   };
 
 
@@ -709,13 +950,20 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
     };
   }, [isOpen]);
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === 'undefined') return null;
 
-  return (
+  const activeLabLabel =
+    selectedLab === 'PENICILLIN'
+      ? 'Penicillin Lab'
+      : selectedLab === 'CEPHALOSPORIN'
+      ? 'Cephalosporin Lab'
+      : 'General Lab';
+
+  return createPortal(
     <>
       {/* Global Incomplete Form Toast Alert */}
       {toastMessage && (
-        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 bg-red-600 text-white px-4 py-3 rounded-2xl shadow-2xl border border-red-500 animate-in slide-in-from-top-4 duration-200">
+        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[120] flex items-center gap-3 bg-red-600 text-white px-4 py-3 rounded-2xl shadow-2xl border border-red-500 animate-in slide-in-from-top-4 duration-200">
           <AlertCircle className="h-5 w-5 text-white shrink-0 animate-bounce" />
           <p className="text-xs font-bold">{toastMessage}</p>
           <button
@@ -728,45 +976,158 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
         </div>
       )}
 
-      {/* Full-Screen Add Sample View: Eliminates sidebar completely, shows Citi Pharma + LIMS and working Back button */}
-      <div className="fixed inset-0 z-50 bg-slate-50 flex flex-col overflow-y-auto font-sans animate-in fade-in duration-200">
-        {/* Top Header Bar per user mandate: Back button + Citi Pharma logo & LIMS branding */}
-        <header className="sticky top-0 z-30 bg-white border-b border-slate-200/90 shadow-2xs px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-4 shrink-0">
-          {/* Left: Working Back Button */}
+      {/* Full-Screen Add Sample View: Portal above sidebar/header, shows Citi Pharma + LIMS and Back to [Lab Name] */}
+      <div className="fixed inset-0 z-[100] bg-slate-50 flex flex-col overflow-y-auto font-sans animate-in fade-in duration-200">
+        {/* Top Header Bar: Flat enterprise navigation bar with Back to [Lab Name] + clean Citi Pharma LIMS brand mark */}
+        <header className="sticky top-0 z-30 bg-white border-b border-slate-200/90 shadow-2xs px-4 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-4 shrink-0">
+          {/* Left: Back to [Lab Name] */}
           <button
             type="button"
-            onClick={handleRequestClose}
+            onClick={handleExitAndReset}
             className="flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 text-xs font-bold shadow-2xs transition-all cursor-pointer"
-            title="Back to Samples"
-            aria-label="Back"
+            title={`Back to ${activeLabLabel}`}
+            aria-label={`Back to ${activeLabLabel}`}
           >
             <ArrowLeft className="h-4 w-4 text-slate-600" />
-            <span>Back</span>
+            <span>Back to {activeLabLabel}</span>
           </button>
 
-          {/* Center: Citi Pharma Logo + LIMS Branding */}
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#0B1A30] shadow-xs">
-            <div className="h-8 w-8 rounded-lg bg-white p-0.5 flex items-center justify-center shadow-2xs shrink-0">
-              <img
-                src="/city-pharma-logo.png"
-                alt="Citi Pharma Logo"
-                className="h-full w-full object-contain"
-              />
-            </div>
+          {/* Center: Clean Official Citi Pharma LIMS Brand Mark (Light/Transparent) */}
+          <div className="flex items-center gap-2.5">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/city-pharma-logo.png"
+              alt="Citi Pharma Logo"
+              className="h-8 w-8 object-contain shrink-0"
+            />
             <div className="flex items-center gap-2">
-              <span className="font-black text-white tracking-tight text-base leading-none">Citi Pharma</span>
-              <span className="text-[10px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#0066FF] text-white shadow-2xs">
+              <span className="font-extrabold text-[#0B1A30] tracking-tight text-base leading-none">
+                Citi Pharma
+              </span>
+              <span className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200">
                 LIMS
               </span>
             </div>
           </div>
 
           {/* Right Spacer for balance */}
-          <div className="w-20 hidden sm:block" />
+          <div className="w-28 hidden sm:block" />
         </header>
 
         {/* Centered Form Body Container */}
         <main className="flex-1 max-w-4xl w-full mx-auto p-4 sm:p-6 lg:p-8">
+          {completedSample ? (
+            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-6 sm:p-8 space-y-6 animate-in fade-in duration-200">
+              <div className="flex items-start gap-4 pb-5 border-b border-slate-100">
+                <div className="h-12 w-12 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center shrink-0">
+                  <CheckCircle2 className="h-6 w-6" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <h2 className="text-xl font-bold text-slate-900 tracking-tight">
+                      Sample Accession Completed
+                    </h2>
+                    <span className="text-xs font-bold px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      {completedSample.laboratoryName} • {completedSample.sectionName}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-1">
+                    The sampling record has been registered and assigned its official laboratory identifiers.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 p-4 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs">
+                <div className="p-3 rounded-xl bg-white border border-slate-200/80">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                    Sample ID
+                  </span>
+                  <span className="font-mono font-extrabold text-base text-slate-900 mt-0.5 block">
+                    {completedSample.sampleCode}
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-white border border-slate-200/80">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                    Accession Number
+                  </span>
+                  <span className="font-mono font-extrabold text-base text-slate-900 mt-0.5 block">
+                    {completedSample.accessionNo}
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-white border border-slate-200/80 sm:col-span-2">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                    Product / Material Name
+                  </span>
+                  <span className="font-bold text-sm text-slate-900 mt-0.5 block">
+                    {completedSample.nomenclature}
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-white border border-slate-200/80">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                    Batch No.
+                  </span>
+                  <span className="font-mono font-bold text-sm text-slate-900 mt-0.5 block">
+                    {completedSample.lotNumber}
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-white border border-slate-200/80 flex items-center justify-between">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                      Priority
+                    </span>
+                    <span
+                      className={cn(
+                        'inline-flex items-center mt-1 px-2.5 py-0.5 rounded-md text-xs font-bold border',
+                        completedSample.priority === 'URGENT' || completedSample.priority === 'STAT'
+                          ? 'bg-amber-50 text-amber-800 border-amber-200'
+                          : 'bg-blue-50 text-blue-800 border-blue-200'
+                      )}
+                    >
+                      {completedSample.priority}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-200">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleExitAndReset}
+                  className="text-xs border-slate-300 text-slate-700 cursor-pointer flex items-center gap-1.5"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  <span>Back to {activeLabLabel}</span>
+                </Button>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      setCompletedSample(null);
+                      setSubmitError(null);
+                      setToastMessage(null);
+                      setSuccessInfo(null);
+                      void refetchNextId();
+                    }}
+                    className="text-xs px-4 py-2 font-semibold cursor-pointer"
+                  >
+                    + Register Another Sample
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    onClick={() => setIsQrLabelModalOpen(true)}
+                    className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-4 py-2 shadow-xs cursor-pointer flex items-center gap-1.5"
+                  >
+                    <Printer className="h-4 w-4" />
+                    <span>Print Sample QR Label</span>
+                  </Button>
+                </div>
+              </div>
+            </div>
+          ) : (
           <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-6 sm:p-8">
             <div className="pb-4 mb-6 border-b border-slate-100 flex items-center justify-between">
               <div>
@@ -779,12 +1140,14 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
 
             <form
               id="new-sample-form-modal"
+              autoComplete="off"
               onSubmit={handleSubmit(handleFormValid, handleFormInvalid)}
               noValidate
               className="space-y-4 text-xs font-sans"
             >
-          {/* Explicit hidden input ensuring laboratory is registered in form */}
+          {/* Explicit hidden inputs ensuring laboratory and section are registered in form */}
           <input type="hidden" {...register('laboratory')} value={selectedLab} />
+          <input type="hidden" {...register('section')} value={selectedSection} />
           {/* Success Banner */}
           {successInfo && (
             <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-start gap-3 animate-in fade-in">
@@ -871,69 +1234,30 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
 
           {/* Section 2: Core Identifiers & Timing */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            {/* Date & Time (Defaults to live current time with real-time second updates) */}
+            {/* Sampling Date & Time (ALCOA+ Contemporaneous System Timestamp — Read-Only Locked) */}
             <div id="samplingDateTime-container">
               <div className="flex items-center justify-between mb-1">
                 <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                  <Clock className="h-3.5 w-3.5 text-navy-900" />
+                  <Clock className="h-3.5 w-3.5 text-teal-700" />
                   <span>Sampling Date & Time <span className="text-red-500">*</span></span>
                 </label>
-                <div className="flex items-center gap-1.5">
-                  {!isLiveClock && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsLiveClock(true);
-                        const now = new Date();
-                        setLiveDate(now);
-                        setValue('samplingDateTime', getLocalISOString(now), { shouldDirty: true, shouldValidate: true });
-                      }}
-                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 transition-colors cursor-pointer"
-                    >
-                      <RotateCcw className="h-2.5 w-2.5" />
-                      <span>Sync Live</span>
-                    </button>
-                  )}
-                </div>
+                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-teal-700 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200">
+                  <Lock className="h-2.5 w-2.5" />
+                  <span>System Timestamp</span>
+                </span>
               </div>
 
               <div className="relative">
                 <input
-                  type="datetime-local"
-                  step="1"
+                  type="text"
                   id="samplingDateTime"
+                  readOnly
+                  tabIndex={-1}
+                  autoComplete="off"
                   {...register('samplingDateTime')}
-                  onChange={(e) => {
-                    setIsLiveClock(false);
-                    setValue('samplingDateTime', e.target.value, { shouldValidate: true, shouldDirty: true });
-                  }}
-                  className={cn(
-                    'w-full px-3 py-2 text-xs font-mono rounded-lg border outline-none bg-white transition-all',
-                    errors.samplingDateTime
-                      ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20 text-slate-900'
-                      : isLiveClock
-                      ? 'border-emerald-300 ring-2 ring-emerald-500/10 text-emerald-950 font-semibold bg-emerald-50/20'
-                      : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 text-slate-800'
-                  )}
+                  className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-200 bg-slate-100 text-slate-700 font-semibold cursor-not-allowed outline-none"
                 />
               </div>
-
-              {!isLiveClock && (
-                <div className="flex items-center justify-end mt-1 text-[10px]">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsLiveClock(true);
-                      const now = new Date();
-                      setLiveDate(now);
-                      setValue('samplingDateTime', getLocalISOString(now), { shouldDirty: true, shouldValidate: true });
-                    }}
-                    className="text-[10px] text-blue-600 hover:text-blue-800 underline cursor-pointer"
-                  >
-                    Switch to Live
-                  </button>
-                </div>
-              )}
 
               {errors.samplingDateTime && (
                 <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1 font-medium">
@@ -943,7 +1267,7 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
               )}
             </div>
 
-            {/* Sample ID & Accession No. (Auto-Generated) */}
+            {/* Sample ID & Accession No. (Auto-Generated upon Section Selection) */}
             <div id="sampleId-container">
               <div className="flex items-center justify-between mb-1">
                 <label className="block text-xs font-bold text-slate-800 flex items-center gap-1">
@@ -951,65 +1275,176 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
                 </label>
               </div>
 
-              <div className="px-3 py-2 text-xs font-mono rounded-lg border border-blue-200 bg-blue-50/70 text-blue-950 flex items-center justify-between">
-                <span className="font-extrabold flex items-center gap-1.5 text-blue-900 text-sm">
-                  <Sparkles className="h-4 w-4 text-blue-600" />
-                  <span>{nextAutoSampleCode}</span>
-                  {nextIdData?.accessionNo && (
-                    <span className="text-xs font-semibold text-slate-500 font-mono">
-                      ({nextIdData.accessionNo})
+              <div
+                className={cn(
+                  'px-3 py-2 text-xs font-mono rounded-lg border flex items-center justify-between',
+                  selectedSection
+                    ? 'border-blue-200 bg-blue-50/70 text-blue-950'
+                    : 'border-slate-200 bg-slate-100 text-slate-500'
+                )}
+              >
+                {selectedSection ? (
+                  <>
+                    <span className="font-extrabold flex items-center gap-1.5 text-blue-900 text-sm">
+                      <Sparkles className="h-4 w-4 text-blue-600" />
+                      <span>{nextAutoSampleCode}</span>
+                      {nextIdData?.accessionNo && (
+                        <span className="text-xs font-semibold text-slate-500 font-mono">
+                          ({nextIdData.accessionNo})
+                        </span>
+                      )}
                     </span>
-                  )}
-                </span>
-                <span className="text-[10px] bg-blue-100 text-blue-800 px-2 py-0.5 rounded font-sans font-semibold border border-blue-200">
-                  Auto Sequence
-                </span>
+                    <span className="text-[10px] bg-blue-100 text-blue-800 px-2 py-0.5 rounded font-sans font-semibold border border-blue-200">
+                      Auto Sequence
+                    </span>
+                  </>
+                ) : (
+                  <span className="font-sans text-xs font-semibold text-slate-500">
+                    Select Section to Generate ID
+                  </span>
+                )}
               </div>
             </div>
           </div>
 
-          {/* Section 3: Nomenclature (Required Text Field) */}
-          <div id="nomenclature-container">
-            <label className="block text-xs font-bold text-slate-800 mb-1">
-              Material Name / Drug Substance <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="text"
-              id="nomenclature"
-              {...register('nomenclature')}
-              className={cn(
-                'w-full px-3 py-2 text-xs rounded-lg border outline-none font-medium transition-all',
-                errors.nomenclature
-                  ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20 text-slate-900'
-                  : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 bg-white text-slate-900'
+          {/* Section 3: Context-Aware Product / Material Name + Optional Code & Batch Size */}
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
+            <div id="nomenclature-container" className="sm:col-span-6">
+              <label className="block text-xs font-bold text-slate-800 mb-1">
+                {selectedSection === 'semi-base'
+                  ? 'Material / Bulk Name'
+                  : selectedSection === 'formulation'
+                  ? 'Product / Formulation Name'
+                  : 'Material / Product Name'}{' '}
+                <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="text"
+                id="nomenclature"
+                autoComplete="off"
+                {...register('nomenclature')}
+                className={cn(
+                  'w-full px-3 py-2 text-xs rounded-lg border outline-none font-medium transition-all',
+                  errors.nomenclature
+                    ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20 text-slate-900'
+                    : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 bg-white text-slate-900'
+                )}
+              />
+              {errors.nomenclature && (
+                <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1 font-medium">
+                  <AlertCircle className="h-3 w-3 shrink-0" />
+                  <span>{errors.nomenclature.message}</span>
+                </p>
               )}
-            />
-            {errors.nomenclature && (
-              <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1 font-medium">
-                <AlertCircle className="h-3 w-3 shrink-0" />
-                <span>{errors.nomenclature.message}</span>
-              </p>
-            )}
+            </div>
+
+            <div id="materialCode-container" className="sm:col-span-3">
+              <label className="block text-xs font-bold text-slate-800 mb-1">
+                Material / Product Code
+              </label>
+              <input
+                type="text"
+                id="materialCode"
+                autoComplete="off"
+                {...register('materialCode')}
+                onChange={(e) => {
+                  setValue('materialCode', e.target.value.toUpperCase(), { shouldValidate: true, shouldDirty: true });
+                }}
+                className="w-full px-3 py-2 text-xs font-mono uppercase rounded-lg border border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 bg-white text-slate-800 outline-none transition-all"
+              />
+            </div>
+
+            <div id="batchSize-container" className="sm:col-span-3">
+              <label className="block text-xs font-bold text-slate-800 mb-1">
+                Batch Size & Unit
+              </label>
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  id="batchSize"
+                  autoComplete="off"
+                  {...register('batchSize')}
+                  className={cn(
+                    'w-full min-w-0 px-2.5 py-2 text-xs font-mono rounded-lg border outline-none transition-all',
+                    errors.batchSize
+                      ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20 text-slate-900'
+                      : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 bg-white text-slate-800'
+                  )}
+                />
+                <select
+                  id="batchSizeUnit"
+                  {...register('batchSizeUnit')}
+                  aria-label="Batch Size Unit"
+                  className={cn(
+                    'w-24 shrink-0 px-2 py-2 text-xs rounded-lg border outline-none bg-white font-medium transition-all',
+                    !watch('batchSizeUnit') ? 'text-slate-400' : 'text-slate-800',
+                    errors.batchSizeUnit
+                      ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20'
+                      : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900'
+                  )}
+                >
+                  <option value="" disabled>
+                    Unit...
+                  </option>
+                  <option value="Tablets" className="text-slate-800">Tablets</option>
+                  <option value="Capsules" className="text-slate-800">Capsules</option>
+                  <option value="kg" className="text-slate-800">kg</option>
+                  <option value="g" className="text-slate-800">g</option>
+                  <option value="L" className="text-slate-800">L</option>
+                  <option value="mL" className="text-slate-800">mL</option>
+                  <option value="Vials" className="text-slate-800">Vials</option>
+                  <option value="Bottles" className="text-slate-800">Bottles</option>
+                </select>
+              </div>
+              {(errors.batchSize || errors.batchSizeUnit) && (
+                <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1 font-medium">
+                  <AlertCircle className="h-3 w-3 shrink-0" />
+                  <span>{errors.batchSize?.message || errors.batchSizeUnit?.message}</span>
+                </p>
+              )}
+            </div>
           </div>
 
           {/* Section 4: Lab Subsection (Semi Basics vs Formulation), Stage / Category, Batch / Lot No., Quantity & Units */}
-          <div className="p-3 rounded-xl bg-gradient-to-r from-slate-50 to-blue-50/40 border border-slate-200/90 space-y-2">
+          <div
+            id="section-container"
+            className={cn(
+              'p-3 rounded-xl bg-gradient-to-r from-slate-50 to-blue-50/40 border space-y-2',
+              errors.section ? 'border-red-400 bg-red-50/20' : 'border-slate-200/90'
+            )}
+          >
             <div className="flex items-center justify-between">
               <label className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                 <Layers className="h-4 w-4 text-blue-600" />
                 <span>Laboratory Section</span>
                 <span className="text-red-500">*</span>
               </label>
-              <span className="text-[11px] font-semibold text-blue-700 bg-blue-100/60 px-2 py-0.5 rounded-md border border-blue-200/60">
-                {selectedSection === 'semi-base' ? 'Semi Basics Active' : 'Formulation Active'}
+              <span
+                className={cn(
+                  'text-[11px] font-semibold px-2 py-0.5 rounded-md border',
+                  selectedSection === 'semi-base' || selectedSection === 'formulation'
+                    ? 'text-blue-700 bg-blue-100/60 border-blue-200/60'
+                    : 'text-slate-500 bg-white border-slate-200'
+                )}
+              >
+                {selectedSection === 'semi-base'
+                  ? 'Semi Basics Active'
+                  : selectedSection === 'formulation'
+                  ? 'Formulation Active'
+                  : 'Select Section'}
               </span>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => {
-                  setSelectedSection('semi-base');
-                  setValue('sampleType', SEMI_BASE_STAGES[0], { shouldValidate: true });
+                  if (selectedSection !== 'semi-base') {
+                    setSelectedSection('semi-base');
+                    setValue('section', 'semi-base', { shouldValidate: true, shouldDirty: true });
+                    setValue('sampleType', '', { shouldValidate: false });
+                    setValue('customStage', '');
+                  }
                 }}
                 className={cn(
                   'px-3 py-2 rounded-xl text-xs font-bold transition-all border flex items-center justify-center gap-2 cursor-pointer',
@@ -1024,8 +1459,12 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
               <button
                 type="button"
                 onClick={() => {
-                  setSelectedSection('formulation');
-                  setValue('sampleType', FORMULATION_STAGES[0], { shouldValidate: true });
+                  if (selectedSection !== 'formulation') {
+                    setSelectedSection('formulation');
+                    setValue('section', 'formulation', { shouldValidate: true, shouldDirty: true });
+                    setValue('sampleType', '', { shouldValidate: false });
+                    setValue('customStage', '');
+                  }
                 }}
                 className={cn(
                   'px-3 py-2 rounded-xl text-xs font-bold transition-all border flex items-center justify-center gap-2 cursor-pointer',
@@ -1038,27 +1477,48 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
                 <span>2. Formulation (Finished Product)</span>
               </button>
             </div>
+            {errors.section && (
+              <p className="text-[11px] text-red-600 flex items-center gap-1 font-medium">
+                <AlertCircle className="h-3 w-3 shrink-0" />
+                <span>{errors.section.message}</span>
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {/* Stage / Type */}
             <div id="sampleType-container">
               <label className="block text-xs font-bold text-slate-800 mb-1">
-                {selectedSection === 'semi-base' ? 'Semi Basics Category' : 'Formulation Category'}{' '}
+                {selectedSection === 'semi-base'
+                  ? 'Semi Basics Category'
+                  : selectedSection === 'formulation'
+                  ? 'Formulation Category'
+                  : 'Category'}{' '}
                 <span className="text-red-500">*</span>
               </label>
               <select
                 id="sampleType"
                 {...register('sampleType')}
+                disabled={!selectedSection}
                 className={cn(
-                  'w-full px-2.5 py-2 text-xs rounded-lg border outline-none bg-white font-medium text-slate-800 transition-all',
+                  'w-full px-2.5 py-2 text-xs rounded-lg border outline-none bg-white font-medium transition-all',
+                  !watchedSampleType ? 'text-slate-400' : 'text-slate-800',
+                  !selectedSection && 'bg-slate-100 cursor-not-allowed',
                   errors.sampleType
                     ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20'
                     : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900'
                 )}
               >
-                {(selectedSection === 'semi-base' ? SEMI_BASE_STAGES : FORMULATION_STAGES).map((stg) => (
-                  <option key={stg} value={stg}>
+                <option value="" disabled>
+                  {selectedSection ? 'Select Category...' : 'Select Section first...'}
+                </option>
+                {(selectedSection === 'semi-base'
+                  ? SEMI_BASE_STAGES
+                  : selectedSection === 'formulation'
+                  ? FORMULATION_STAGES
+                  : []
+                ).map((stg) => (
+                  <option key={stg} value={stg} className="text-slate-800">
                     {stg}
                   </option>
                 ))}
@@ -1078,8 +1538,9 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
                   <input
                     type="text"
                     id="customStage"
+                    autoComplete="off"
                     {...register('customStage')}
-                    placeholder="Enter manual stage..."
+                    placeholder="Enter stage name"
                     className={cn(
                       'w-full px-2.5 py-1.5 text-xs rounded-lg border outline-none font-medium text-slate-900',
                       errors.customStage
@@ -1104,9 +1565,13 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
               <input
                 type="text"
                 id="lotNumber"
+                autoComplete="off"
                 {...register('lotNumber')}
+                onChange={(e) => {
+                  setValue('lotNumber', e.target.value.toUpperCase(), { shouldValidate: true, shouldDirty: true });
+                }}
                 className={cn(
-                  'w-full px-2.5 py-2 text-xs font-mono rounded-lg border outline-none transition-all',
+                  'w-full px-2.5 py-2 text-xs font-mono uppercase rounded-lg border outline-none transition-all',
                   errors.lotNumber
                     ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20 text-slate-900'
                     : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 bg-white text-slate-800'
@@ -1128,6 +1593,7 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
               <input
                 type="number"
                 id="sampleQty"
+                autoComplete="off"
                 step="any"
                 min="0.01"
                 {...register('sampleQty')}
@@ -1155,22 +1621,26 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
                 id="unit"
                 {...register('unit')}
                 className={cn(
-                  'w-full px-2.5 py-2 text-xs rounded-lg border outline-none bg-white font-medium text-slate-800 transition-all',
+                  'w-full px-2.5 py-2 text-xs rounded-lg border outline-none bg-white font-medium transition-all',
+                  !watchedUnit ? 'text-slate-400' : 'text-slate-800',
                   errors.unit
                     ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20'
                     : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900'
                 )}
               >
-                <option value="tablets">Tablets</option>
-                <option value="capsules">Capsules</option>
-                <option value="kg">Kilograms (kg)</option>
-                <option value="g">Grams (g)</option>
-                <option value="L">Liters (L)</option>
-                <option value="mL">Milliliters (mL)</option>
-                <option value="vials">Vials</option>
-                <option value="ampoules">Ampoules</option>
-                <option value="strips">Strips</option>
-                <option value="Other">Other</option>
+                <option value="" disabled>
+                  Select Unit...
+                </option>
+                <option value="tablets" className="text-slate-800">Tablets</option>
+                <option value="capsules" className="text-slate-800">Capsules</option>
+                <option value="kg" className="text-slate-800">Kilograms (kg)</option>
+                <option value="g" className="text-slate-800">Grams (g)</option>
+                <option value="L" className="text-slate-800">Liters (L)</option>
+                <option value="mL" className="text-slate-800">Milliliters (mL)</option>
+                <option value="vials" className="text-slate-800">Vials</option>
+                <option value="ampoules" className="text-slate-800">Ampoules</option>
+                <option value="strips" className="text-slate-800">Strips</option>
+                <option value="Other" className="text-slate-800">Other</option>
               </select>
               {errors.unit && (
                 <p className="text-[11px] text-red-600 mt-1 font-medium">
@@ -1187,8 +1657,9 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
                   <input
                     type="text"
                     id="customUnit"
+                    autoComplete="off"
                     {...register('customUnit')}
-                    placeholder="Enter manual unit (e.g. strips, vials, mL...)"
+                    placeholder="Enter custom unit"
                     className={cn(
                       'w-full px-2.5 py-1.5 text-xs rounded-lg border outline-none font-medium text-slate-900',
                       errors.customUnit
@@ -1214,11 +1685,34 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
                 <span>Manufacturing Date (MFG Date) <span className="text-red-500">*</span></span>
               </label>
               <input
-                type="date"
+                type="text"
+                inputMode="numeric"
+                maxLength={10}
+                placeholder="dd/mm/yyyy"
+                autoComplete="off"
                 id="mfgDate"
                 {...register('mfgDate')}
+                onChange={(e) => {
+                  const formatted = formatDigitsToDDMMYYYY(e.target.value);
+                  setValue('mfgDate', formatted, { shouldValidate: false, shouldDirty: true });
+                  clearErrors('mfgDate');
+                  if (formatted.length === 10) {
+                    void trigger('mfgDate');
+                    if (watch('expDate')?.length === 10) {
+                      void trigger('expDate');
+                    }
+                  }
+                }}
+                onBlur={(e) => {
+                  if (e.target.value.trim().length > 0) {
+                    void trigger('mfgDate');
+                    if (watch('expDate')?.length === 10) {
+                      void trigger('expDate');
+                    }
+                  }
+                }}
                 className={cn(
-                  'w-full px-3 py-2 text-xs rounded-lg border outline-none bg-white transition-all',
+                  'w-full px-3 py-2 text-xs font-mono rounded-lg border outline-none bg-white placeholder:text-slate-400 transition-all',
                   errors.mfgDate
                     ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20 text-slate-900'
                     : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 text-slate-800'
@@ -1238,11 +1732,28 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
                 <span>Expiry Date (EXP Date) <span className="text-red-500">*</span></span>
               </label>
               <input
-                type="date"
+                type="text"
+                inputMode="numeric"
+                maxLength={10}
+                placeholder="dd/mm/yyyy"
+                autoComplete="off"
                 id="expDate"
                 {...register('expDate')}
+                onChange={(e) => {
+                  const formatted = formatDigitsToDDMMYYYY(e.target.value);
+                  setValue('expDate', formatted, { shouldValidate: false, shouldDirty: true });
+                  clearErrors('expDate');
+                  if (formatted.length === 10) {
+                    void trigger('expDate');
+                  }
+                }}
+                onBlur={(e) => {
+                  if (e.target.value.trim().length > 0) {
+                    void trigger('expDate');
+                  }
+                }}
                 className={cn(
-                  'w-full px-3 py-2 text-xs rounded-lg border outline-none bg-white transition-all',
+                  'w-full px-3 py-2 text-xs font-mono rounded-lg border outline-none bg-white placeholder:text-slate-400 transition-all',
                   errors.expDate
                     ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20 text-slate-900'
                     : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 text-slate-800'
@@ -1257,10 +1768,8 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
             </div>
           </div>
 
-
-
-          {/* Section 7: Personnel (Submitted By & Received By) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          {/* Section 7: Personnel & Traceability (Submitted By, Source Department / Area & Locked Received By) */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
             <div id="submittedBy-container">
               <label className="block text-xs font-bold text-slate-800 mb-1 flex items-center gap-1.5">
                 <User className="h-3.5 w-3.5 text-navy-900" />
@@ -1269,6 +1778,7 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
               <input
                 type="text"
                 id="submittedBy"
+                autoComplete="off"
                 {...register('submittedBy')}
                 className={cn(
                   'w-full px-3 py-2 text-xs rounded-lg border outline-none transition-all',
@@ -1285,21 +1795,71 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
               )}
             </div>
 
-            <div id="receivedBy-container">
+            <div id="sourceDepartment-container">
               <label className="block text-xs font-bold text-slate-800 mb-1 flex items-center gap-1.5">
-                <ShieldCheck className="h-3.5 w-3.5 text-teal-700" />
-                <span>Received By <span className="text-red-500">*</span></span>
+                <Building className="h-3.5 w-3.5 text-navy-900" />
+                <span>Source Department / Area <span className="text-red-500">*</span></span>
               </label>
+              <select
+                id="sourceDepartment"
+                {...register('sourceDepartment')}
+                className={cn(
+                  'w-full px-2.5 py-2 text-xs rounded-lg border outline-none bg-white font-medium transition-all',
+                  !watchedSourceDepartment ? 'text-slate-400' : 'text-slate-800',
+                  errors.sourceDepartment
+                    ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20'
+                    : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900'
+                )}
+              >
+                <option value="" disabled>
+                  Select Department / Area...
+                </option>
+                <option value="Warehouse / Raw Material Store" className="text-slate-800">
+                  Warehouse / Raw Material Store
+                </option>
+                <option value="Production / Manufacturing" className="text-slate-800">
+                  Production / Manufacturing
+                </option>
+                <option value="Packaging" className="text-slate-800">
+                  Packaging
+                </option>
+                <option value="Quality Assurance (QA)" className="text-slate-800">
+                  Quality Assurance (QA)
+                </option>
+                <option value="Stability" className="text-slate-800">
+                  Stability
+                </option>
+                <option value="Vendor / External" className="text-slate-800">
+                  Vendor / External
+                </option>
+              </select>
+              {errors.sourceDepartment && (
+                <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1 font-medium">
+                  <AlertCircle className="h-3 w-3 shrink-0" />
+                  <span>{errors.sourceDepartment.message}</span>
+                </p>
+              )}
+            </div>
+
+            <div id="receivedBy-container">
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                  <ShieldCheck className="h-3.5 w-3.5 text-teal-700" />
+                  <span>Received By <span className="text-red-500">*</span></span>
+                </label>
+                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-teal-700 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200">
+                  <Lock className="h-2.5 w-2.5" />
+                  <span>Session Locked</span>
+                </span>
+              </div>
               <input
                 type="text"
                 id="receivedBy"
+                readOnly
+                tabIndex={-1}
+                autoComplete="off"
                 {...register('receivedBy')}
-                className={cn(
-                  'w-full px-3 py-2 text-xs rounded-lg border outline-none transition-all',
-                  errors.receivedBy
-                    ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20 text-slate-900'
-                    : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 bg-white text-slate-800'
-                )}
+                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 bg-slate-100 text-slate-700 font-semibold cursor-not-allowed outline-none"
               />
               {errors.receivedBy && (
                 <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1 font-medium">
@@ -1316,97 +1876,116 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
               <label className="block text-xs font-bold text-slate-800">
                 Priority <span className="text-red-500">*</span>
               </label>
-              <span
-                className={cn(
-                  'px-2 py-0.5 rounded text-[10px] font-bold font-mono border',
-                  watchedPriority === 'URGENT' || watchedPriority === 'STAT'
-                    ? 'bg-amber-100 text-amber-800 border-amber-300 animate-pulse'
-                    : 'bg-blue-100 text-blue-800 border-blue-300'
-                )}
-              >
-                {watchedPriority === 'URGENT' || watchedPriority === 'STAT'
-                  ? '1 Hr - 2 Days'
-                  : '5 - 15 Days'}
-              </span>
+              {watchedPriority && (
+                <span
+                  className={cn(
+                    'px-2 py-0.5 rounded text-[10px] font-bold font-mono border',
+                    watchedPriority === 'URGENT' || watchedPriority === 'STAT'
+                      ? 'bg-amber-100 text-amber-800 border-amber-300 animate-pulse'
+                      : 'bg-blue-100 text-blue-800 border-blue-300'
+                  )}
+                >
+                  {watchedPriority === 'URGENT' || watchedPriority === 'STAT'
+                    ? '1 Hr - 2 Days'
+                    : '5 - 15 Days'}
+                </span>
+              )}
             </div>
             <select
               id="priority"
               {...register('priority')}
-              className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 outline-none bg-white font-medium text-slate-800"
+              className={cn(
+                'w-full px-3 py-2 text-xs rounded-lg border outline-none bg-white font-medium transition-all',
+                !watchedPriority ? 'text-slate-400' : 'text-slate-800',
+                errors.priority
+                  ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20'
+                  : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900'
+              )}
             >
-              <option value="ROUTINE">Routine (5 - 15 Days)</option>
-              <option value="URGENT">Urgent (1 Hr - 2 Days)</option>
+              <option value="" disabled>
+                Select Priority...
+              </option>
+              <option value="ROUTINE" className="text-slate-800">Routine (5 - 15 Days)</option>
+              <option value="URGENT" className="text-slate-800">Urgent (1 Hr - 2 Days)</option>
             </select>
+            {errors.priority && (
+              <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1 font-medium">
+                <AlertCircle className="h-3 w-3 shrink-0" />
+                <span>{errors.priority.message}</span>
+              </p>
+            )}
           </div>
 
-          {/* Priority SLA Turnaround Notice (Directly Above Submit Button) */}
-          <div
-            className={cn(
-              'p-3 rounded-xl border flex items-center justify-between gap-3 text-xs transition-all',
-              watchedPriority === 'URGENT' || watchedPriority === 'STAT'
-                ? 'bg-amber-50/90 border-amber-300 text-amber-950 shadow-2xs'
-                : 'bg-blue-50/80 border-blue-200 text-blue-950'
-            )}
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div
-                className={cn(
-                  'h-8 w-8 rounded-lg flex items-center justify-center shrink-0 font-bold',
-                  watchedPriority === 'URGENT' || watchedPriority === 'STAT'
-                    ? 'bg-amber-500 text-white animate-pulse'
-                    : 'bg-blue-600 text-white'
-                )}
-              >
-                {watchedPriority === 'URGENT' || watchedPriority === 'STAT' ? (
-                  <AlertTriangle className="h-4 w-4" />
-                ) : (
-                  <Clock className="h-4 w-4" />
-                )}
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="font-bold text-slate-900">
-                    {watchedPriority === 'URGENT' || watchedPriority === 'STAT'
-                      ? 'Urgent Fast-Track Testing Target (1 Hr - 2 Days)'
-                      : 'Standard Routine Testing Target (5 - 15 Days)'}
-                  </span>
-                  {(watchedPriority === 'URGENT' || watchedPriority === 'STAT') && (
-                    <span className="px-1.5 py-0.2 rounded text-[9px] font-bold uppercase tracking-wider bg-amber-600 text-white">
-                      Analyst Alert Active
-                    </span>
+          {/* Priority SLA Turnaround Notice (Shown once Priority is selected) */}
+          {watchedPriority && (
+            <div
+              className={cn(
+                'p-3 rounded-xl border flex items-center justify-between gap-3 text-xs transition-all',
+                watchedPriority === 'URGENT' || watchedPriority === 'STAT'
+                  ? 'bg-amber-50/90 border-amber-300 text-amber-950 shadow-2xs'
+                  : 'bg-blue-50/80 border-blue-200 text-blue-950'
+              )}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div
+                  className={cn(
+                    'h-8 w-8 rounded-lg flex items-center justify-center shrink-0 font-bold',
+                    watchedPriority === 'URGENT' || watchedPriority === 'STAT'
+                      ? 'bg-amber-500 text-white animate-pulse'
+                      : 'bg-blue-600 text-white'
+                  )}
+                >
+                  {watchedPriority === 'URGENT' || watchedPriority === 'STAT' ? (
+                    <AlertTriangle className="h-4 w-4" />
+                  ) : (
+                    <Clock className="h-4 w-4" />
                   )}
                 </div>
-                {(watchedPriority === 'URGENT' || watchedPriority === 'STAT') && (
-                  <p className="text-[11px] text-amber-800 mt-0.5">
-                    Live notification and top header alert will be sent directly to the QC Analyst and Administration.
-                  </p>
-                )}
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="font-bold text-slate-900">
+                      {watchedPriority === 'URGENT' || watchedPriority === 'STAT'
+                        ? 'Urgent Fast-Track Testing Target (1 Hr - 2 Days)'
+                        : 'Standard Routine Testing Target (5 - 15 Days)'}
+                    </span>
+                    {(watchedPriority === 'URGENT' || watchedPriority === 'STAT') && (
+                      <span className="px-1.5 py-0.2 rounded text-[9px] font-bold uppercase tracking-wider bg-amber-600 text-white">
+                        Analyst Alert Active
+                      </span>
+                    )}
+                  </div>
+                  {(watchedPriority === 'URGENT' || watchedPriority === 'STAT') && (
+                    <p className="text-[11px] text-amber-800 mt-0.5">
+                      Live notification and top header alert will be sent directly to the QC Analyst and Administration.
+                    </p>
+                  )}
+                </div>
+              </div>
+              <div className="text-right shrink-0">
+                <span
+                  className={cn(
+                    'inline-flex items-center px-3 py-1.5 rounded-lg font-mono font-bold text-xs shadow-2xs',
+                    watchedPriority === 'URGENT' || watchedPriority === 'STAT'
+                      ? 'bg-amber-500 text-white animate-pulse'
+                      : 'bg-blue-600 text-white'
+                  )}
+                >
+                  {watchedPriority === 'URGENT' || watchedPriority === 'STAT'
+                    ? '1 Hr - 2 Days'
+                    : '5 - 15 Days'}
+                </span>
               </div>
             </div>
-            <div className="text-right shrink-0">
-              <span
-                className={cn(
-                  'inline-flex items-center px-3 py-1.5 rounded-lg font-mono font-bold text-xs shadow-2xs',
-                  watchedPriority === 'URGENT' || watchedPriority === 'STAT'
-                    ? 'bg-amber-500 text-white animate-pulse'
-                    : 'bg-blue-600 text-white'
-                )}
-              >
-                {watchedPriority === 'URGENT' || watchedPriority === 'STAT'
-                  ? '1 Hr - 2 Days'
-                  : '5 - 15 Days'}
-              </span>
-            </div>
-          </div>
+          )}
 
           {/* Footer Actions */}
           <div className="flex items-center justify-between pt-3.5 border-t border-slate-200">
             <Button
               type="button"
               variant="outline"
-              onClick={handleRequestClose}
+              onClick={handleExitAndReset}
               disabled={isSubmitting || createMutation.isPending}
-              className="text-xs border-slate-300 text-slate-700"
+              className="text-xs border-slate-300 text-slate-700 cursor-pointer"
             >
               Cancel
             </Button>
@@ -1434,12 +2013,13 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
           </div>
         </form>
           </div>
+          )}
         </main>
       </div>
 
       {/* Protected Confirmation Modal: Opens ONLY when all client-side validations pass with 100% valid state */}
       {isConfirmModalOpen && pendingConfirmationData && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 sm:p-6 overflow-y-auto animate-in fade-in duration-200">
           <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity" onClick={() => setIsConfirmModalOpen(false)} />
 
           <div className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden z-10 flex flex-col my-auto animate-in zoom-in-95 duration-200">
@@ -1466,11 +2046,25 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
             <div className="p-6 space-y-3.5 max-h-[70vh] overflow-y-auto text-xs">
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
                 <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-                  <span className="text-slate-500 font-medium">Sample ID / Preview:</span>
+                  <span className="text-slate-500 font-medium">Sample ID:</span>
                   <span className="font-mono font-bold text-slate-900 text-sm">{activeSampleCode}</span>
                 </div>
                 <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-                  <span className="text-slate-500 font-medium">Material Name:</span>
+                  <span className="text-slate-500 font-medium">Accession Number:</span>
+                  <span className="font-mono font-bold text-slate-900">{nextIdData?.accessionNo || 'Auto-Generated'}</span>
+                </div>
+                <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+                  <span className="text-slate-500 font-medium">System Intake Timestamp:</span>
+                  <span className="font-mono font-semibold text-slate-900">{pendingConfirmationData.samplingDateTime}</span>
+                </div>
+                <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+                  <span className="text-slate-500 font-medium">
+                    {selectedSection === 'formulation'
+                      ? 'Product / Formulation Name:'
+                      : selectedSection === 'semi-base'
+                      ? 'Material / Bulk Name:'
+                      : 'Material / Product Name:'}
+                  </span>
                   <span className="font-bold text-slate-900 text-right max-w-[220px] truncate">{pendingConfirmationData.nomenclature}</span>
                 </div>
                 <div className="flex items-center justify-between border-b border-slate-200 pb-2">
@@ -1501,10 +2095,52 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
                   <span className="text-slate-500 font-medium">Manufacturing & Expiry:</span>
                   <span className="font-mono text-slate-900">MFG: {pendingConfirmationData.mfgDate} | EXP: {pendingConfirmationData.expDate}</span>
                 </div>
+                <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+                  <span className="text-slate-500 font-medium">Source Department / Area:</span>
+                  <span className="font-semibold text-slate-900">{pendingConfirmationData.sourceDepartment}</span>
+                </div>
+                <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+                  <span className="text-slate-500 font-medium">Submitted By:</span>
+                  <span className="font-semibold text-slate-900">{pendingConfirmationData.submittedBy}</span>
+                </div>
+                <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+                  <span className="text-slate-500 font-medium">Received By:</span>
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
+                    <span>{pendingConfirmationData.receivedBy || loggedInReceivedBy}</span>
+                    <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-200/70 text-slate-600">
+                      Session Verified
+                    </span>
+                  </span>
+                </div>
+                {pendingConfirmationData.materialCode && (
+                  <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+                    <span className="text-slate-500 font-medium">Material / Product Code:</span>
+                    <span className="font-mono font-semibold text-slate-900">{pendingConfirmationData.materialCode}</span>
+                  </div>
+                )}
+                {pendingConfirmationData.batchSize && (
+                  <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+                    <span className="text-slate-500 font-medium">Batch Size:</span>
+                    <span className="font-mono font-semibold text-slate-900">
+                      {pendingConfirmationData.batchSize} {pendingConfirmationData.batchSizeUnit || ''}
+                    </span>
+                  </div>
+                )}
                 <div className="flex items-center justify-between">
                   <span className="text-slate-500 font-medium">Priority SLA:</span>
-                  <span className="font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
-                    {pendingConfirmationData.priority} (1 Hr - 2 Days)
+                  <span
+                    className={cn(
+                      'font-bold px-2 py-0.5 rounded border',
+                      pendingConfirmationData.priority === 'URGENT' || pendingConfirmationData.priority === 'STAT'
+                        ? 'text-amber-700 bg-amber-50 border-amber-200'
+                        : 'text-blue-700 bg-blue-50 border-blue-200'
+                    )}
+                  >
+                    {pendingConfirmationData.priority} (
+                    {pendingConfirmationData.priority === 'URGENT' || pendingConfirmationData.priority === 'STAT'
+                      ? '1 Hr - 2 Days'
+                      : '5 - 15 Days'}
+                    )
                   </span>
                 </div>
               </div>
@@ -1603,22 +2239,28 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
         isOpen={isQrLabelModalOpen}
         onClose={() => setIsQrLabelModalOpen(false)}
         qrDataUrl={qrDataUrl}
-        sampleCode={activeSampleCode}
-        nomenclature={watchedNomenclature || 'Pharmaceutical Sample'}
-        lotNumber={watchedLotNumber || 'N/A'}
-        mfgDate={watchedMfgDate}
-        expDate={watchedExpDate}
+        sampleCode={completedSample?.sampleCode || activeSampleCode}
+        accessionNo={completedSample?.accessionNo || nextIdData?.accessionNo}
+        nomenclature={completedSample?.nomenclature || watchedNomenclature || 'Pharmaceutical Sample'}
+        lotNumber={completedSample?.lotNumber || watchedLotNumber || 'N/A'}
+        mfgDate={completedSample ? completedSample.mfgDate : watchedMfgDate}
+        expDate={completedSample ? completedSample.expDate : watchedExpDate}
         laboratoryName={
-          watchedLab === 'PENICILLIN'
+          completedSample?.laboratoryName ||
+          (watchedLab === 'PENICILLIN'
             ? 'Penicillin Lab'
             : watchedLab === 'CEPHALOSPORIN'
             ? 'Cephalosporin Lab'
-            : 'General Lab'
+            : 'General Lab')
         }
-        sectionName={selectedSection === 'semi-base' ? 'Semi Basics' : 'Formulation'}
-        samplingDate={format(liveDate, 'dd MMM yyyy, hh:mm a')}
-        sampleQty={watch('sampleQty')}
-        unit={watch('unit')}
+        sectionName={
+          completedSample?.sectionName ||
+          (selectedSection === 'semi-base' ? 'Semi Basics' : 'Formulation')
+        }
+        samplingDate={completedSample?.samplingDate || format(liveDate, 'dd/MM/yyyy HH:mm:ss')}
+        sampleQty={completedSample?.sampleQty ?? watch('sampleQty')}
+        unit={completedSample?.unit || watch('unit')}
+        priority={completedSample?.priority || watchedPriority}
       />
 
       {/* Official Post-Creation Container Chit Modal (End of Sample Addition) */}
@@ -1657,6 +2299,7 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
           }}
         />
       )}
-    </>
+    </>,
+    document.body
   );
 }

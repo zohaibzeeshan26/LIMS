@@ -51,7 +51,6 @@ const ALL_ROLES: { value: Role; label: string; desc: string; badgeColor: string 
   { value: 'TESTING_ANALYST' as Role, label: 'Sr. Analyst (Senior Analyst)', desc: 'Assigned sample testing, result entry & submission only', badgeColor: 'bg-sky-50 text-sky-700 border-sky-200 font-semibold' },
   { value: 'ANALYST' as Role, label: 'Analyst', desc: 'Assigned sample testing, result entry & submission only', badgeColor: 'bg-blue-50/70 text-blue-600 border-blue-200' },
   { value: 'HOD' as Role, label: 'HOD (Head of Department)', desc: 'Departmental surveillance & document deletion approvals', badgeColor: 'bg-blue-50 text-blue-700 border-blue-200 font-bold' },
-  { value: 'QA_MANAGER' as Role, label: 'QA Manager', desc: 'Quality assurance review, batch release & CoA sign-off', badgeColor: 'bg-emerald-50 text-emerald-700 border-emerald-200 font-semibold' },
   { value: 'QC_ANALYST' as Role, label: 'QC Analyst', desc: 'Quality control sample analysis & logging', badgeColor: 'bg-sky-50 text-sky-700 border-sky-200' },
   { value: 'LAB_TECHNICIAN' as Role, label: 'Lab Technician (Sample Registration)', desc: 'Sample accessioning & preparation', badgeColor: 'bg-amber-50 text-amber-700 border-amber-200' },
   { value: 'USER' as Role, label: 'User (No Default Access)', desc: 'Custom user — assign only selected module permissions', badgeColor: 'bg-slate-100 text-slate-700 border-slate-300 font-semibold' },
@@ -77,9 +76,7 @@ function getUserRolePriority(u: { role?: string; username?: string; fullName?: s
   // 7. Analyst
   if (r === 'ANALYST' || r === 'QC_ANALYST' || r.includes('ANALYST') || fn.includes('analyst')) return 7;
   // 8. Remaining roles
-  if (r === 'QA_MANAGER') return 8;
   if (r === 'LAB_TECHNICIAN') return 9;
-  if (r === 'AUDITOR') return 10;
   if (r === 'ADMIN') return 11;
   if (r === 'SUPER_ADMIN') return 12;
   return 99;
@@ -1200,24 +1197,6 @@ export default function UserManagementPage() {
                     <td className="py-2.5 px-3 text-center text-slate-400">—</td>
                   </tr>
 
-                  {/* 9. QA_MANAGER */}
-                  <tr className="hover:bg-slate-50/80">
-                    <td className="py-2.5 px-3.5 sticky left-0 bg-white font-bold text-slate-900 border-r border-slate-100">
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
-                        QA_MANAGER
-                      </span>
-                      <span className="block text-[11px] font-semibold text-slate-800 mt-0.5">QA Manager</span>
-                    </td>
-                    <td className="py-2.5 px-3 text-center text-slate-600">Read</td>
-                    <td className="py-2.5 px-3 text-center text-slate-400">—</td>
-                    <td className="py-2.5 px-3 text-center text-slate-600">Read</td>
-                    <td className="py-2.5 px-3 text-center text-emerald-700 font-bold">QA Final Review</td>
-                    <td className="py-2.5 px-3 text-center text-emerald-700 font-bold bg-emerald-50/30">Batch Release &amp; CoA</td>
-                    <td className="py-2.5 px-3 text-center text-slate-600">View/Download</td>
-                    <td className="py-2.5 px-3 text-center text-slate-400">—</td>
-                    <td className="py-2.5 px-3 text-center text-emerald-700 font-bold">Compliance Review</td>
-                  </tr>
-
                   {/* 10. LAB_TECHNICIAN */}
                   <tr className="hover:bg-slate-50/80">
                     <td className="py-2.5 px-3.5 sticky left-0 bg-white font-bold text-slate-900 border-r border-slate-100">
@@ -1234,24 +1213,6 @@ export default function UserManagementPage() {
                     <td className="py-2.5 px-3 text-center text-slate-500">View</td>
                     <td className="py-2.5 px-3 text-center text-slate-400">—</td>
                     <td className="py-2.5 px-3 text-center text-slate-400">—</td>
-                  </tr>
-
-                  {/* 11. AUDITOR */}
-                  <tr className="hover:bg-slate-50/80">
-                    <td className="py-2.5 px-3.5 sticky left-0 bg-white font-bold text-slate-900 border-r border-slate-100">
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] bg-amber-50 text-amber-700 border border-amber-200">
-                        AUDITOR
-                      </span>
-                      <span className="block text-[11px] font-semibold text-slate-800 mt-0.5">Auditor</span>
-                    </td>
-                    <td className="py-2.5 px-3 text-center text-amber-700 font-semibold">Read Only</td>
-                    <td className="py-2.5 px-3 text-center text-amber-700 font-semibold">Read Only</td>
-                    <td className="py-2.5 px-3 text-center text-amber-700 font-semibold">Read Only</td>
-                    <td className="py-2.5 px-3 text-center text-amber-700 font-semibold">Read Only</td>
-                    <td className="py-2.5 px-3 text-center text-amber-700 font-semibold">Read Only</td>
-                    <td className="py-2.5 px-3 text-center text-amber-700 font-semibold">Read Only</td>
-                    <td className="py-2.5 px-3 text-center text-slate-400">—</td>
-                    <td className="py-2.5 px-3 text-center text-amber-700 font-bold bg-amber-50/40">Full Regulatory Read</td>
                   </tr>
                 </tbody>
               </table>

@@ -26,11 +26,8 @@ export function isAnalystRole(role: string): boolean {
   const r = (role || '').toUpperCase();
   if (
     r === 'SUPER_ADMIN' ||
-    r === 'QA_MANAGER' ||
     r === 'LAB_TECHNICIAN' ||
-    r === 'AUDITOR' ||
-    r === 'DOCUMENTATION_MANAGER' ||
-    r === 'PRODUCT_DOCUMENTATION_OFFICER'
+    r === 'DOCUMENTATION_MANAGER'
   ) {
     return false;
   }
@@ -68,9 +65,7 @@ export function getRoleRank(u: any): number {
   // 7. Analyst
   if (r === 'ANALYST' || r === 'QC_ANALYST' || r.includes('ANALYST') || fn.includes('analyst')) return 7;
   // 8. Remaining roles
-  if (r === 'QA_MANAGER') return 8;
   if (r === 'LAB_TECHNICIAN') return 9;
-  if (r === 'AUDITOR') return 10;
   if (r === 'ADMIN') return 11;
   if (r === 'SUPER_ADMIN') return 12;
   return 99;

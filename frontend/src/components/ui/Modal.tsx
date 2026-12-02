@@ -11,6 +11,7 @@ interface ModalProps {
   subtitle?: string;
   children: React.ReactNode;
   maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl';
+  zIndexClass?: string;
 }
 
 export function Modal({
@@ -20,6 +21,7 @@ export function Modal({
   subtitle,
   children,
   maxWidth = 'lg',
+  zIndexClass = 'z-50',
 }: ModalProps) {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -48,22 +50,22 @@ export function Modal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
+    <div className={cn('fixed inset-0 flex items-center justify-center p-4 sm:p-6 overflow-y-auto print:static print:block print:p-0 print:overflow-visible', zIndexClass)}>
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs transition-opacity animate-fade-in"
+        className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs transition-opacity animate-fade-in print:hidden"
         onClick={onClose}
       />
 
       {/* Modal Dialog Box */}
       <div
         className={cn(
-          'relative w-full max-h-[90vh] flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200/80 overflow-hidden transform transition-all z-10 mx-4 my-4',
+          'relative w-full max-h-[90vh] flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200/80 overflow-hidden transform transition-all z-10 mx-4 my-4 print:static print:block print:max-h-none print:overflow-visible print:transform-none print:shadow-none print:border-0 print:m-0 print:rounded-none',
           maxWidthStyles[maxWidth]
         )}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 pt-6 pb-4 border-b border-slate-100 bg-slate-50/60 shrink-0">
+        <div className="flex items-center justify-between px-6 pt-6 pb-4 border-b border-slate-100 bg-slate-50/60 shrink-0 print:hidden">
           <div>
             <h3 className="text-lg font-semibold text-slate-900 tracking-tight">{title}</h3>
             {subtitle && <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>}
@@ -77,7 +79,7 @@ export function Modal({
         </div>
 
         {/* Content Body */}
-        <div className="p-6 flex-1 overflow-y-auto">{children}</div>
+        <div className="p-6 flex-1 overflow-y-auto print:p-0 print:overflow-visible">{children}</div>
       </div>
     </div>
   );

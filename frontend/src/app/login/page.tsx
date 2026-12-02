@@ -26,9 +26,6 @@ const DEMO_ACCOUNTS = [
   { role: 'Testing Chemist', name: 'Analytical Lab (HPLC/GC)', id: 'testing.analyst', pass: 'admin123', color: 'border-teal-300 text-teal-700 bg-teal-50' },
   { role: 'Sample Intake / Tech', name: 'Hamza Farooq', id: 'reg.analyst', pass: 'admin123', color: 'border-amber-300 text-amber-700 bg-amber-50' },
   { role: 'Documentation Manager', name: 'Asim', id: 'doc.manager', pass: 'admin123', color: 'border-emerald-300 text-emerald-700 bg-emerald-50' },
-  { role: 'Product Doc Officer', name: 'Dossier Control', id: 'doc.officer', pass: 'admin123', color: 'border-green-300 text-green-700 bg-green-50' },
-  { role: 'QA Review Manager', name: 'Tariq Mahmood', id: 'qa.manager', pass: 'admin123', color: 'border-rose-300 text-rose-700 bg-rose-50' },
-  { role: 'Compliance Auditor', name: 'Sohail Ahmed', id: 'auditor', pass: 'admin123', color: 'border-slate-300 text-slate-700 bg-slate-50' },
 ];
 
 interface LoginCardFormProps {

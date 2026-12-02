@@ -145,18 +145,8 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<string, string[]> = {
   TESTING_ANALYST: ['samples.view', 'tasks.view', 'testing.view', 'testing.execute', 'testing.edit'],
   QC_ANALYST: ['samples.view', 'tasks.view', 'testing.view', 'testing.execute', 'testing.edit'],
   DATA_ENTRY_OPERATOR: ['documents.view', 'documents.create_product', 'documents.upload'],
-  QA_MANAGER: [
-    'dashboard.view', 'activity.view', 'samples.view', 'testing.view', 'testing.verify',
-    'documents.view', 'batches.view', 'batches.create', 'batches.approve',
-    'oos.view', 'oos.create', 'oos.edit', 'oos.approve', 'instruments.view', 'askprol.view',
-  ],
   LAB_TECHNICIAN: ['samples.view', 'samples.create', 'samples.edit', 'instruments.view', 'instruments.create'],
   DOCUMENTATION_MANAGER: ['documents.view', 'documents.create_product', 'documents.upload', 'documents.delete'],
-  PRODUCT_DOCUMENTATION_OFFICER: ['documents.view', 'documents.create_product', 'documents.upload'],
-  AUDITOR: [
-    'dashboard.view', 'activity.view', 'samples.view', 'testing.view', 'documents.view',
-    'batches.view', 'oos.view', 'instruments.view', 'askprol.view', 'audit.view',
-  ],
   USER: [],
 };
 
@@ -196,11 +186,26 @@ export function hasAnyPermission(user: RbacUserLike | null | undefined, perms: s
 export function getAllowedLabs(user: RbacUserLike | null | undefined): string[] {
   const allLabs = ['GENERAL', 'PENICILLIN', 'CEPHALOSPORIN'];
   if (!user) return allLabs;
+
+  const normalizeLab = (raw: string): string => {
+    const up = raw.trim().toUpperCase();
+    if (up === 'ALL' || up === 'ALL_LABS' || up === 'ALL LABS') return 'ALL';
+    if (up === 'GL' || up === 'CLG' || up.includes('GENERAL')) return 'GENERAL';
+    if (up === 'PEN' || up === 'PL' || up.includes('PENICILLIN')) return 'PENICILLIN';
+    if (up === 'SAF' || up === 'SEF' || up === 'CP' || up.includes('CEPH')) return 'CEPHALOSPORIN';
+    return up;
+  };
+
   if (Array.isArray(user.allowedLabs) && user.allowedLabs.length > 0) {
-    return user.allowedLabs.map((l) => l.toUpperCase());
+    const mapped = user.allowedLabs.map(normalizeLab);
+    if (mapped.includes('ALL')) return allLabs;
+    const valid = mapped.filter((l) => allLabs.includes(l));
+    return valid.length > 0 ? valid : allLabs;
   }
-  if (user.assignedLab && user.assignedLab.toUpperCase() !== 'ALL') {
-    return [user.assignedLab.toUpperCase()];
+  if (user.assignedLab) {
+    const norm = normalizeLab(user.assignedLab);
+    if (norm === 'ALL') return allLabs;
+    if (allLabs.includes(norm)) return [norm];
   }
   return allLabs;
 }

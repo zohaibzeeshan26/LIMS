@@ -179,9 +179,7 @@ export function LabOperationsView({ onBackToOverview }: LabOperationsViewProps) 
         role === 'HOD' ||
         role === 'MANAGER' ||
         role === 'DEPUTY_MANAGER' ||
-        role === 'QA_MANAGER' ||
-        role === 'DOCUMENTATION_MANAGER' ||
-        role === 'AUDITOR'
+        role === 'DOCUMENTATION_MANAGER'
       ) {
         return false;
       }
