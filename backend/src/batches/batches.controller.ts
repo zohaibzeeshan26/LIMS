@@ -36,14 +36,14 @@ export class BatchesController {
   }
 
   @Post()
-  @Roles(Role.ADMIN, Role.QA_MANAGER, Role.QC_ANALYST)
+  @Roles(Role.ADMIN, Role.QC_ANALYST)
   @ApiOperation({ summary: 'Create a new pharmaceutical production batch / lot' })
   create(@Body() dto: CreateBatchDto, @Request() req: any) {
     return this.batchesService.create(dto, req.user);
   }
 
   @Patch(':id/release')
-  @Roles(Role.ADMIN, Role.QA_MANAGER)
+  @Roles(Role.ADMIN)
   @ApiOperation({ summary: 'QA Manager decision: RELEASE or REJECT batch' })
   releaseBatch(
     @Param('id') id: string,
@@ -54,7 +54,7 @@ export class BatchesController {
   }
 
   @Post('coa')
-  @Roles(Role.ADMIN, Role.QA_MANAGER)
+  @Roles(Role.ADMIN)
   @ApiOperation({ summary: 'Generate and issue official Certificate of Analysis (CoA) with digital seal' })
   issueCoa(@Body() dto: IssueCoaDto, @Request() req: any) {
     return this.batchesService.issueCoa(dto, req.user);

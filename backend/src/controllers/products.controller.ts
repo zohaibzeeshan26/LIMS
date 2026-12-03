@@ -6,26 +6,40 @@ import { productsService } from '../services/products.service';
 import { renderDocumentToHtml } from '../services/document-viewer.service';
 import { AppError } from '../middlewares/error.middleware';
 
-// Ensure uploads directory exists
-const UPLOAD_DIR = path.resolve(process.cwd(), 'uploads', 'product-documents');
-if (!fs.existsSync(UPLOAD_DIR)) {
-  fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+// Ensure base uploads directory exists
+const BASE_UPLOAD_DIR = path.resolve(process.cwd(), 'uploads');
+if (!fs.existsSync(BASE_UPLOAD_DIR)) {
+  fs.mkdirSync(BASE_UPLOAD_DIR, { recursive: true });
 }
 
-// Multer Storage Configuration for All Document Types
+// Structured Disk Storage: uploads/{lab}/{productId}/...
 const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => {
-    if (!fs.existsSync(UPLOAD_DIR)) {
-      fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+  destination: (req, _file, cb) => {
+    const rawLab = String(req.body?.laboratory || 'general')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, '_');
+    const rawProdId = String(req.body?.productId || req.params?.id || 'general')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, '_')
+      .slice(0, 80);
+    const targetDir = path.join(BASE_UPLOAD_DIR, rawLab || 'general', rawProdId || 'misc');
+    if (!fs.existsSync(targetDir)) {
+      fs.mkdirSync(targetDir, { recursive: true });
     }
-    cb(null, UPLOAD_DIR);
+    cb(null, targetDir);
   },
   filename: (req, file, cb) => {
     const productId = req.body?.productId || req.params?.id || 'doc';
-    const cleanProdId = String(productId).replace(/[^a-zA-Z0-9_-]/g, '_');
+    const cleanProdId = String(productId).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 50);
     const ext = path.extname(file.originalname).toLowerCase() || '.bin';
-    const safeBase = path.basename(file.originalname, path.extname(file.originalname)).replace(/[^a-zA-Z0-9_-]/g, '_');
-    cb(null, `${cleanProdId}-${Date.now()}-${safeBase}${ext}`);
+    const safeBase = path
+      .basename(file.originalname, path.extname(file.originalname))
+      .replace(/[^a-zA-Z0-9_-]/g, '_')
+      .slice(0, 80);
+    const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e6)}`;
+    cb(null, `${cleanProdId}-${uniqueSuffix}-${safeBase}${ext}`);
   },
 });
 
@@ -46,10 +60,44 @@ export const uploadWordMiddleware = uploadPdfMiddleware;
 export class ProductsController {
   async getAllProducts(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const search = req.query.search as string;
-      const laboratory = req.query.laboratory as string;
+      const search = req.query.search as string | undefined;
+      const searchBy = req.query.searchBy as string | undefined;
+      const laboratory = req.query.laboratory as string | undefined;
+      const category = req.query.category as string | undefined;
+      const fileType = req.query.fileType as string | undefined;
+      const recentlyUpdated = req.query.recentlyUpdated === 'true';
+      const pageParam = req.query.page ? parseInt(String(req.query.page), 10) : undefined;
+      const limitParam = req.query.limit ? parseInt(String(req.query.limit), 10) : undefined;
+
+      if (pageParam && !isNaN(pageParam)) {
+        const result = await productsService.getPaginatedProducts({
+          page: pageParam,
+          limit: limitParam && !isNaN(limitParam) ? limitParam : 25,
+          search,
+          searchBy,
+          laboratory,
+          category,
+          fileType,
+          recentlyUpdated,
+        });
+        res.json(result);
+        return;
+      }
+
       const products = await productsService.getAllProducts({ search, laboratory });
       res.json(products);
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async searchProducts(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const q = String(req.query.q || '').trim();
+      const laboratory = req.query.laboratory ? String(req.query.laboratory) : undefined;
+      const limit = req.query.limit ? parseInt(String(req.query.limit), 10) : 25;
+      const results = await productsService.searchProducts(q, laboratory, isNaN(limit) ? 25 : limit);
+      res.json(results);
     } catch (err) {
       next(err);
     }
@@ -118,6 +166,19 @@ export class ProductsController {
   async getProductDocuments(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const id = String(req.params.id);
+      const pageParam = req.query.page ? parseInt(String(req.query.page), 10) : undefined;
+      const limitParam = req.query.limit ? parseInt(String(req.query.limit), 10) : undefined;
+
+      if (pageParam && !isNaN(pageParam)) {
+        const paginated = await productsService.getPaginatedDocumentHistory(
+          id,
+          pageParam,
+          limitParam && !isNaN(limitParam) ? limitParam : 50
+        );
+        res.json(paginated);
+        return;
+      }
+
       const history = await productsService.getDocumentHistory(id);
       res.json(history);
     } catch (err) {
@@ -168,6 +229,7 @@ export class ProductsController {
         res.setHeader('Content-Length', fileInfo.fileSize);
 
         const stream = fs.createReadStream(fileInfo.filePath);
+        stream.on('error', next);
         stream.pipe(res);
         return;
       }
@@ -183,6 +245,7 @@ export class ProductsController {
         res.setHeader('Content-Length', fileInfo.fileSize);
 
         const stream = fs.createReadStream(fileInfo.filePath);
+        stream.on('error', next);
         stream.pipe(res);
         return;
       }
@@ -241,6 +304,16 @@ export class ProductsController {
       const id = String(req.params.id);
       const reason = req.body?.reason ? String(req.body.reason) : undefined;
       const result = await productsService.rejectDeletion(id, req.user, reason);
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async withdrawDeletion(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const id = String(req.params.id);
+      const result = await productsService.withdrawDeletion(id, req.user);
       res.json(result);
     } catch (err) {
       next(err);

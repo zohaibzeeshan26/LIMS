@@ -11,6 +11,25 @@ export interface UserRoutingInfo {
   mustChangePassword?: boolean;
 }
 
+export function normalizeRoleKey(role?: string | null): string {
+  return (role || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
+}
+
+export const PORTAL_LANDING_ROLES = new Set([
+  'SUPER_ADMIN',
+  'ADMIN',
+  'HOD',
+  'MANAGER',
+  'QC_MANAGER',
+  'DEPUTY_MANAGER',
+  'ASSISTANT_MANAGER',
+  'SHIFT_INCHARGE',
+]);
+
+export function isPortalLandingRole(role?: string | null): boolean {
+  return PORTAL_LANDING_ROLES.has(normalizeRoleKey(role));
+}
+
 /**
  * Maps an authenticated user to their role-based / permission-based landing page.
  */
@@ -21,26 +40,26 @@ export function getRoleDashboardPath(user: UserRoutingInfo | null | undefined): 
     return '/change-password';
   }
 
-  const role = (user.role || '').toUpperCase();
+  const role = normalizeRoleKey(user.role);
 
-  // Super Admin & Admin -> Main Portal / Dashboard
-  if (role === 'SUPER_ADMIN' || role === 'ADMIN') {
-    return '/';
-  }
-
-  // HOD -> Executive Dashboard
-  if (role === 'HOD') {
-    return '/dashboard';
-  }
-
-  // Manager & Assistant Manager -> Operational Dashboard
-  if (role === 'MANAGER' || role === 'SHIFT_INCHARGE' || role === 'ASSISTANT_MANAGER' || role === 'DEPUTY_MANAGER') {
-    return '/dashboard';
+  // Senior management & administrative roles -> Portal Hub (/portal)
+  if (PORTAL_LANDING_ROLES.has(role)) {
+    return '/portal';
   }
 
   // Analyst & Sr. Analyst -> Assigned Testing Work
   if (role === 'ANALYST' || role === 'TESTING_ANALYST' || role === 'QC_ANALYST') {
     return '/testing';
+  }
+
+  // Sample Intake (@reg.analyst / LAB_TECHNICIAN) -> Sample Registration
+  if (
+    role === 'LAB_TECHNICIAN' ||
+    role === 'SAMPLE_REGISTRATION' ||
+    role === 'SAMPLE_REGISTRATION_ANALYST' ||
+    (user.username || '').toLowerCase() === 'reg.analyst'
+  ) {
+    return '/samples';
   }
 
   // Data Entry Operator & Documentation roles -> Document Work

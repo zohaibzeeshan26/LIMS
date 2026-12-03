@@ -29,7 +29,7 @@ export class SamplingController {
   constructor(private readonly samplingService: SamplingService) {}
 
   @Post()
-  @Roles(Role.ADMIN, Role.QA_MANAGER, Role.QC_ANALYST, Role.LAB_TECHNICIAN, Role.ANALYST)
+  @Roles(Role.ADMIN, Role.QC_ANALYST, Role.LAB_TECHNICIAN, Role.ANALYST)
   @ApiOperation({ summary: 'Accession / intake a new pharmaceutical sample' })
   create(@Body() createSampleDto: CreateSampleDto, @Request() req: any) {
     return this.samplingService.create(createSampleDto, req.user);
@@ -45,6 +45,12 @@ export class SamplingController {
   @ApiOperation({ summary: 'Get live sample KPI counts and status distribution' })
   getMetrics(@Query('laboratory') laboratory?: string, @Query('lab') lab?: string, @Request() req?: any) {
     return this.samplingService.getSampleMetrics(laboratory || lab, req?.user);
+  }
+
+  @Get('monthly-counts')
+  @ApiOperation({ summary: 'Get sample counts grouped by YYYY-MM month for a laboratory' })
+  getMonthlyCounts(@Query('laboratory') laboratory?: string, @Query('lab') lab?: string, @Request() req?: any) {
+    return this.samplingService.getMonthlyCounts(laboratory || lab, req?.user);
   }
 
   @Get('next-sample-id')
@@ -71,7 +77,7 @@ export class SamplingController {
   }
 
   @Patch('submissions/:submissionId/status')
-  @Roles(Role.ADMIN, Role.QA_MANAGER, Role.QC_ANALYST, Role.ANALYST, Role.TESTING_ANALYST, Role.MANAGER, Role.DEPUTY_MANAGER, Role.SHIFT_INCHARGE, Role.HOD)
+  @Roles(Role.ADMIN, Role.QC_ANALYST, Role.ANALYST, Role.TESTING_ANALYST, Role.MANAGER, Role.DEPUTY_MANAGER, Role.SHIFT_INCHARGE, Role.ASSISTANT_MANAGER, Role.HOD)
   @ApiOperation({ summary: 'Update workflow submission status with 21 CFR Part 11 transition rule' })
   updateSubmissionStatus(
     @Param('submissionId') submissionId: string,
@@ -82,7 +88,7 @@ export class SamplingController {
   }
 
   @Post(':id/submit')
-  @Roles(Role.ADMIN, Role.QA_MANAGER, Role.QC_ANALYST, Role.LAB_TECHNICIAN, Role.ANALYST, Role.TESTING_ANALYST, Role.MANAGER, Role.DEPUTY_MANAGER, Role.SHIFT_INCHARGE, Role.HOD)
+  @Roles(Role.ADMIN, Role.QC_ANALYST, Role.LAB_TECHNICIAN, Role.ANALYST, Role.TESTING_ANALYST, Role.MANAGER, Role.DEPUTY_MANAGER, Role.SHIFT_INCHARGE, Role.ASSISTANT_MANAGER, Role.HOD)
   @ApiOperation({ summary: 'Route and submit a sample to Microbiology, Chemical, or Physical Lab' })
   submitToWorkflow(
     @Param('id') id: string,

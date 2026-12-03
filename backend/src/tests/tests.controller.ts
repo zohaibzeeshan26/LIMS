@@ -38,12 +38,12 @@ export class TestsController {
 
   @Get(':id')
   @ApiOperation({ summary: 'Get sample test worksheet record' })
-  getTestById(@Param('id') id: string) {
-    return this.testsService.getTestById(id);
+  getTestById(@Param('id') id: string, @Request() req: any) {
+    return this.testsService.getTestById(id, req.user);
   }
 
   @Patch(':id/record-result')
-  @Roles(Role.ADMIN, Role.QA_MANAGER, Role.QC_ANALYST, Role.TESTING_ANALYST, Role.ANALYST, Role.MANAGER, Role.DEPUTY_MANAGER, Role.SHIFT_INCHARGE, Role.HOD)
+  @Roles(Role.ADMIN, Role.QA_MANAGER, Role.QC_ANALYST, Role.TESTING_ANALYST, Role.ANALYST, Role.MANAGER, Role.DEPUTY_MANAGER, Role.SHIFT_INCHARGE, Role.ASSISTANT_MANAGER, Role.HOD)
   @ApiOperation({ summary: 'Record test result with automatic Out-of-Specification calculation' })
   recordResult(
     @Param('id') id: string,

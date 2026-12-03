@@ -149,11 +149,13 @@ export default function TestingDocumentationRepositoryPage() {
         const term = searchQuery.toLowerCase().trim();
         const matchTitle = doc.title?.toLowerCase().includes(term);
         const matchFile = doc.fileName?.toLowerCase().includes(term);
+        const matchDocNo = (doc as any).documentNumber?.toLowerCase().includes(term);
+        const matchVersion = String((doc as any).versionNumber ?? doc.version ?? '').toLowerCase().includes(term);
         const matchProduct = doc.productBrandName?.toLowerCase().includes(term);
         const matchGeneric = doc.productGenericName?.toLowerCase().includes(term);
         const matchAtm = doc.productAtmCode?.toLowerCase().includes(term);
         const matchUploadedBy = doc.uploadedByName?.toLowerCase().includes(term);
-        if (!matchTitle && !matchFile && !matchProduct && !matchGeneric && !matchAtm && !matchUploadedBy) {
+        if (!matchTitle && !matchFile && !matchDocNo && !matchVersion && !matchProduct && !matchGeneric && !matchAtm && !matchUploadedBy) {
           return false;
         }
       }
@@ -214,8 +216,11 @@ export default function TestingDocumentationRepositoryPage() {
           const matchBrand = p.brandName.toLowerCase().includes(term);
           const matchGeneric = (p.genericName || '').toLowerCase().includes(term);
           const matchAtm = (p.atmCode || '').toLowerCase().includes(term);
-          const matchDocTitle = p.matchingDocs.some((d) =>
-            d.title.toLowerCase().includes(term) || d.fileName.toLowerCase().includes(term)
+          const matchDocTitle = p.matchingDocs.some((d: any) =>
+            d.title.toLowerCase().includes(term) ||
+            d.fileName.toLowerCase().includes(term) ||
+            (d.documentNumber || '').toLowerCase().includes(term) ||
+            String(d.versionNumber ?? d.version ?? '').toLowerCase().includes(term)
           );
           if (!matchBrand && !matchGeneric && !matchAtm && !matchDocTitle) {
             return false;

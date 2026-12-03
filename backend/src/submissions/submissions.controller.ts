@@ -27,7 +27,7 @@ export class SubmissionsController {
   constructor(private readonly submissionsService: SubmissionsService) {}
 
   @Patch(':submissionId/status')
-  @Roles(Role.ADMIN, Role.QA_MANAGER, Role.QC_ANALYST)
+  @Roles(Role.ADMIN, Role.QC_ANALYST)
   @ApiOperation({ summary: 'Update workflow submission status with 21 CFR Part 11 audit logging' })
   @ApiResponse({ status: 200, description: 'Submission status updated successfully' })
   updateSubmissionStatus(
@@ -46,14 +46,14 @@ export class SubmissionsController {
   }
 
   @Patch('worksheets/:id/record-result')
-  @Roles(Role.ADMIN, Role.QA_MANAGER, Role.QC_ANALYST)
+  @Roles(Role.ADMIN, Role.QC_ANALYST)
   @ApiOperation({ summary: 'Record test result with automatic Out-of-Specification calculation' })
   recordResult(@Param('id') id: string, @Body() dto: RecordResultDto, @Request() req: any) {
     return this.submissionsService.recordResult(id, dto, req.user);
   }
 
   @Patch('worksheets/:id/verify')
-  @Roles(Role.ADMIN, Role.QA_MANAGER)
+  @Roles(Role.ADMIN)
   @ApiOperation({ summary: 'QA verification and digital sign-off of analytical test' })
   verifyTest(@Param('id') id: string, @Request() req: any) {
     return this.submissionsService.verifyTest(id, req.user);
@@ -67,14 +67,14 @@ export class SubmissionsController {
   }
 
   @Post('batches')
-  @Roles(Role.ADMIN, Role.QA_MANAGER, Role.QC_ANALYST)
+  @Roles(Role.ADMIN, Role.QC_ANALYST)
   @ApiOperation({ summary: 'Create a new production batch' })
   createBatch(@Body() dto: CreateBatchDto, @Request() req: any) {
     return this.submissionsService.createBatch(dto, req.user);
   }
 
   @Patch('batches/:id/release')
-  @Roles(Role.ADMIN, Role.QA_MANAGER)
+  @Roles(Role.ADMIN)
   @ApiOperation({ summary: 'QA disposition: RELEASE or REJECT production batch' })
   releaseBatch(
     @Param('id') id: string,
@@ -85,7 +85,7 @@ export class SubmissionsController {
   }
 
   @Post('batches/:id/coa')
-  @Roles(Role.ADMIN, Role.QA_MANAGER)
+  @Roles(Role.ADMIN)
   @ApiOperation({ summary: 'Generate and issue official Certificate of Analysis (CoA)' })
   issueCoa(@Param('id') id: string, @Request() req: any) {
     return this.submissionsService.issueCoa(id, req.user);
@@ -99,7 +99,7 @@ export class SubmissionsController {
   }
 
   @Patch('oos/:id')
-  @Roles(Role.ADMIN, Role.QA_MANAGER, Role.QC_ANALYST)
+  @Roles(Role.ADMIN, Role.QC_ANALYST)
   @ApiOperation({ summary: 'Update Phase 1/2 OOS investigation & CAPA' })
   updateOos(@Param('id') id: string, @Body() dto: any, @Request() req: any) {
     return this.submissionsService.updateOos(id, dto, req.user);

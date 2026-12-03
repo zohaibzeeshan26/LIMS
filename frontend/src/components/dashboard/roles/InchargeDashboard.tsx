@@ -62,10 +62,10 @@ export function InchargeDashboard() {
           <div className="space-y-1.5">
             <div className="flex items-center gap-2">
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-500 text-slate-950 shadow-xs font-bold">
-                Shift Incharge Floor Supervision
+                Assistant Manager Floor Supervision
               </span>
               <span className="text-xs text-slate-300 font-mono">
-                Supervisor: {user?.fullName || 'Shift Incharge'}
+                Supervisor: {user?.fullName || 'Assistant Manager'}
               </span>
             </div>
             <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white">

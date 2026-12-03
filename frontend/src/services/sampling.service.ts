@@ -68,6 +68,12 @@ export const samplingService = {
     return api.get<any>(`/sampling/metrics?${params.toString()}`);
   },
 
+  getMonthlyCounts: (laboratory?: string) => {
+    const params = new URLSearchParams();
+    if (laboratory) params.append('laboratory', laboratory);
+    return api.get<{ months: Record<string, number> }>(`/sampling/monthly-counts?${params.toString()}`);
+  },
+
   checkSampleId: (sampleCode: string) =>
     api.get<{ sampleCode: string; isAvailable: boolean; existingSample: any }>(
       `/sampling/check-sample-id/${encodeURIComponent(sampleCode)}`

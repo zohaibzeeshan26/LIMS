@@ -9,6 +9,8 @@ router.use(authenticateToken);
 
 router.get('/', requirePermission('documents.view'), productsController.getAllProducts);
 
+router.get('/search', requirePermission('documents.view'), productsController.searchProducts);
+
 router.post('/', requirePermission('documents.create_product'), productsController.createProduct);
 
 router.post(

@@ -14,14 +14,12 @@ enum Role {
   MANAGER
   DEPUTY_MANAGER
   SHIFT_INCHARGE
+  ASSISTANT_MANAGER
   TESTING_ANALYST
   ANALYST
-  QA_MANAGER
   QC_ANALYST
   LAB_TECHNICIAN
-  AUDITOR
   DOCUMENTATION_MANAGER
-  PRODUCT_DOCUMENTATION_OFFICER
   DATA_ENTRY_OPERATOR
   USER
 }
@@ -241,15 +239,24 @@ model Sample {
   submissions   SampleSubmission[]
 
   @@index([sampleId])
+  @@index([sampleCode])
   @@index([recordNumber])
   @@index([accessionNo])
   @@index([batchLotNumber])
+  @@index([lotNumber])
+  @@index([nomenclature])
+  @@index([materialName])
   @@index([laboratoryId])
   @@index([status])
   @@index([assignedById])
   @@index([assignedToId])
+  @@index([assignedToId, createdAt(sort: Desc)])
   @@index([sampledAt])
+  @@index([samplingDate])
   @@index([createdAt])
+  @@index([laboratoryType, stageType, createdAt(sort: Desc)])
+  @@index([laboratoryType, samplingDate(sort: Desc)])
+  @@index([laboratoryType, status, createdAt(sort: Desc)])
   @@map("samples")
 }
 
@@ -577,6 +584,9 @@ model Product {
 
   documents ProductDocument[]
 
+  @@index([brandName])
+  @@index([laboratory])
+  @@index([updatedAt])
   @@map("products")
 }
 
@@ -615,8 +625,14 @@ model ProductDocument {
   uploadedBy User?   @relation("UploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)
 
   @@index([productId])
+  @@index([productId, isCurrent])
   @@index([isCurrent])
+  @@index([category])
   @@index([deleteRequested])
+  @@index([documentNumber])
+  @@index([versionNumber])
+  @@index([createdAt])
+  @@index([updatedAt])
   @@map("product_documents")
 }
 

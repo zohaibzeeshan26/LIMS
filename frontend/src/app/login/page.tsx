@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   User as UserIcon,
   Lock,
@@ -21,9 +22,8 @@ const DEMO_ACCOUNTS = [
   { role: 'HOD Office / Dr Jamil', name: 'Dr Muhammad Jamil', id: '002', pass: 'admin123', color: 'border-purple-300 text-purple-700 bg-purple-50' },
   { role: 'QC Manager', name: 'Raza', id: 'qc.manager', pass: 'admin123', color: 'border-indigo-300 text-indigo-700 bg-indigo-50' },
   { role: 'Deputy Manager QC', name: 'Azaz', id: 'deputy.manager', pass: 'admin123', color: 'border-sky-300 text-sky-700 bg-sky-50' },
-  { role: 'Shift Incharge', name: 'Amir', id: 'shift.incharge', pass: 'admin123', color: 'border-cyan-300 text-cyan-700 bg-cyan-50' },
+  { role: 'Assistant Manager', name: 'Amir', id: 'assistant.manager', pass: 'admin123', color: 'border-cyan-300 text-cyan-700 bg-cyan-50' },
   { role: 'QC Analyst', name: 'Zubair Raza', id: 'qc.analyst', pass: 'admin123', color: 'border-emerald-300 text-emerald-700 bg-emerald-50' },
-  { role: 'Testing Chemist', name: 'Analytical Lab (HPLC/GC)', id: 'testing.analyst', pass: 'admin123', color: 'border-teal-300 text-teal-700 bg-teal-50' },
   { role: 'Sample Intake / Tech', name: 'Hamza Farooq', id: 'reg.analyst', pass: 'admin123', color: 'border-amber-300 text-amber-700 bg-amber-50' },
   { role: 'Documentation Manager', name: 'Asim', id: 'doc.manager', pass: 'admin123', color: 'border-emerald-300 text-emerald-700 bg-emerald-50' },
 ];
@@ -69,7 +69,7 @@ function LoginCardForm({
         <span className="h-px flex-1 bg-[#93B4E2]" />
       </div>
 
-      <form onSubmit={onSubmit} noValidate className="w-full flex flex-col">
+      <form onSubmit={onSubmit} noValidate autoComplete="off" className="w-full flex flex-col">
         {/* Employee ID Field */}
         <div className="w-full flex flex-col">
           <label
@@ -86,12 +86,14 @@ function LoginCardForm({
             <input
               id={`${idPrefix}-identifier`}
               type="text"
-              name="identifier"
+              name={`${idPrefix}-emp-id-nofill`}
               value={identifier}
               onChange={(e) => onIdentifierChange(e.target.value)}
-              placeholder="Enter your employee ID"
+              placeholder="Enter your Employee ID"
               disabled={isSubmitting}
-              autoComplete="username"
+              autoComplete="new-password"
+              readOnly
+              onFocus={(e) => e.currentTarget.removeAttribute('readOnly')}
               className={inputClassName}
             />
           </div>
@@ -113,12 +115,14 @@ function LoginCardForm({
             <input
               id={`${idPrefix}-password`}
               type={showPassword ? 'text' : 'password'}
-              name="password"
+              name={`${idPrefix}-pass-nofill`}
               value={password}
               onChange={(e) => onPasswordChange(e.target.value)}
               placeholder="Enter your password"
               disabled={isSubmitting}
-              autoComplete="current-password"
+              autoComplete="new-password"
+              readOnly
+              onFocus={(e) => e.currentTarget.removeAttribute('readOnly')}
               className={`${inputClassName} !pr-[52px] [&::-ms-reveal]:hidden [&::-ms-clear]:hidden`}
             />
             <button
@@ -191,7 +195,8 @@ function LoginCardForm({
 }
 
 export default function LoginPage() {
-  const { login } = useAuth();
+  const { user, isLoading, isLoggingOut, login } = useAuth();
+  const router = useRouter();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [rememberMe] = useState(true);
@@ -199,6 +204,17 @@ export default function LoginPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showQuickDemo, setShowQuickDemo] = useState(false);
+
+  useEffect(() => {
+    setIdentifier('');
+    setPassword('');
+  }, []);
+
+  useEffect(() => {
+    if (!isLoading && !isLoggingOut && user) {
+      router.replace(getRoleDashboardPath(user as any));
+    }
+  }, [user, isLoading, isLoggingOut, router]);
 
   const handleIdentifierChange = (value: string) => {
     setIdentifier(value);
@@ -231,9 +247,7 @@ export default function LoginPage() {
     try {
       const loggedUser = await login(identifier.trim(), password.trim(), rememberMe);
       const targetDashboard = getRoleDashboardPath(loggedUser as any);
-      if (typeof window !== 'undefined') {
-        window.location.href = targetDashboard;
-      }
+      router.replace(targetDashboard);
     } catch (err: any) {
       console.error('Login error:', err);
       const rawMsg = err.message || '';
@@ -255,9 +269,7 @@ export default function LoginPage() {
     try {
       const loggedUser = await login(id, pass, true);
       const targetDashboard = getRoleDashboardPath(loggedUser as any);
-      if (typeof window !== 'undefined') {
-        window.location.href = targetDashboard;
-      }
+      router.replace(targetDashboard);
     } catch (err: any) {
       console.error('Direct login error:', err);
       const msg = err.message || 'Authentication failed. Please check your credentials.';

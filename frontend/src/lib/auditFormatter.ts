@@ -78,8 +78,9 @@ export function formatAuditRole(role: string): { label: string; badgeClass: stri
       return { label: 'QC Manager', badgeClass: 'bg-purple-50 text-purple-800 border-purple-200 font-bold', isNonAdmin: true };
     case 'DEPUTY_MANAGER':
       return { label: 'Deputy Manager', badgeClass: 'bg-indigo-50 text-indigo-800 border-indigo-200 font-bold', isNonAdmin: true };
+    case 'ASSISTANT_MANAGER':
     case 'SHIFT_INCHARGE':
-      return { label: 'Shift In-Charge', badgeClass: 'bg-cyan-50 text-cyan-800 border-cyan-200 font-bold', isNonAdmin: true };
+      return { label: 'Assistant Manager', badgeClass: 'bg-cyan-50 text-cyan-800 border-cyan-200 font-bold', isNonAdmin: true };
     case 'TESTING_ANALYST':
       return { label: 'Testing Analyst', badgeClass: 'bg-blue-50 text-blue-800 border-blue-200 font-bold', isNonAdmin: true };
     case 'QC_ANALYST':

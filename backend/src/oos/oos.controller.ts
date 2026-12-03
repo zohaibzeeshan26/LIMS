@@ -36,14 +36,14 @@ export class OosController {
   }
 
   @Post()
-  @Roles(Role.ADMIN, Role.QA_MANAGER, Role.QC_ANALYST)
+  @Roles(Role.ADMIN, Role.QC_ANALYST)
   @ApiOperation({ summary: 'Initiate a new formal OOS incident report' })
   create(@Body() dto: CreateOosDto, @Request() req: any) {
     return this.oosService.create(dto, req.user);
   }
 
   @Patch(':id')
-  @Roles(Role.ADMIN, Role.QA_MANAGER, Role.QC_ANALYST)
+  @Roles(Role.ADMIN, Role.QC_ANALYST)
   @ApiOperation({ summary: 'Update Phase 1/Phase 2 investigation findings, root cause, or QA sign-off' })
   update(
     @Param('id') id: string,

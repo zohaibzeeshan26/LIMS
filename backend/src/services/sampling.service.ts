@@ -22,7 +22,6 @@ export class SamplingService {
       role === 'ADMIN' ||
       role === 'SUPER_ADMIN' ||
       role === 'HOD' ||
-      role === 'AUDITOR' ||
       role === 'DEPUTY_MANAGER' ||
       role === 'DOCUMENTATION_MANAGER' ||
       role === 'LAB_TECHNICIAN' ||

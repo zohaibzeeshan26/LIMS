@@ -45,7 +45,7 @@ export class UsersService {
       // 3. Deputy Manager
       if (r === 'DEPUTY_MANAGER' || un === 'deputy.manager' || fn.includes('deputy manager')) return 3;
       // 4. Assistant Manager
-      if (r === 'SHIFT_INCHARGE' || r === 'ASSISTANT_MANAGER' || un === 'shift.incharge' || fn.includes('assistant manager')) return 4;
+      if (r === 'SHIFT_INCHARGE' || r === 'ASSISTANT_MANAGER' || un === 'assistant.manager' || un === 'shift.incharge' || fn.includes('assistant manager')) return 4;
       // 5. Documentation Manager
       if (r === 'DOCUMENTATION_MANAGER' || un === 'doc.manager' || fn.includes('documentation manager') || fn.includes('documentation officer')) return 5;
       // 6. Sr Analyst

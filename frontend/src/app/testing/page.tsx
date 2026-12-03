@@ -15,6 +15,7 @@ import { Modal } from '@/components/ui/Modal';
 import { formatDateTime } from '@/lib/date';
 import { cn } from '@/lib/utils';
 import { isAssignedToUser, useAllAnalysts } from '@/lib/analysts';
+import { getAllowedLabs } from '@/lib/rbac';
 import { auditService } from '@/services/audit.service';
 import { productService } from '@/services/product.service';
 import {
@@ -81,6 +82,23 @@ const LAB_TABS = [
   },
 ];
 
+const COMPLETED_STATUSES = new Set(['COMPLETED', 'APPROVED', 'REVIEW_PENDING', 'TESTING_COMPLETE']);
+const IN_PROGRESS_STATUSES = new Set([
+  'TESTING_IN_PROGRESS',
+  'IN_PROGRESS',
+  'IN_ANALYSIS',
+  'TESTING',
+  'IN_TESTING',
+]);
+
+function isSampleCompletedStatus(status?: string | null): boolean {
+  return COMPLETED_STATUSES.has((status || '').toUpperCase());
+}
+
+function isSampleInProgressStatus(status?: string | null): boolean {
+  return IN_PROGRESS_STATUSES.has((status || '').toUpperCase());
+}
+
 // Strictly isolates samples so only records belonging to the active lab are displayed
 function isSampleInLab(s: Sample, labKey: 'GENERAL' | 'PENICILLIN' | 'CEPHALOSPORIN'): boolean {
   const labType = (s.laboratoryType || (typeof s.laboratory === 'string' ? s.laboratory : '')).toString().toUpperCase();
@@ -134,15 +152,37 @@ function TestingPageContent() {
   const isSuperAdmin = user?.role === 'ADMIN' || (user?.role as string) === 'SUPER_ADMIN' || (user?.role as string) === 'HOD';
   const isManager = isSuperAdmin || user?.role === 'DEPUTY_MANAGER' || user?.role === 'MANAGER' || user?.role === 'SHIFT_INCHARGE' || (user?.role as string) === 'ASSISTANT_MANAGER';
   const isAnalyst = !isManager;
+  const isQcAnalyst = (user?.role || '').toUpperCase() === 'QC_ANALYST';
+
+  // Restrict laboratory tabs for QC_ANALYST to their assigned lab(s)
+  const visibleLabTabs = useMemo(() => {
+    if (!isQcAnalyst) return LAB_TABS;
+    const allowed = getAllowedLabs(user);
+    const assignedLabStr = ((user as any)?.assignedLab || '').toString().toUpperCase();
+    const specificLabs = allowed.filter((l) => l !== 'ALL');
+    if (specificLabs.length > 0) {
+      const matched = LAB_TABS.filter((t) =>
+        specificLabs.some((al) => al.toUpperCase() === t.key || al.toUpperCase() === t.id.toUpperCase())
+      );
+      if (matched.length > 0) return matched;
+    }
+    if (assignedLabStr && assignedLabStr !== 'ALL') {
+      const matched = LAB_TABS.filter(
+        (t) => t.key === assignedLabStr || t.id.toUpperCase() === assignedLabStr || t.legacyIds.includes(assignedLabStr.toLowerCase())
+      );
+      if (matched.length > 0) return matched;
+    }
+    return [LAB_TABS[0]];
+  }, [isQcAnalyst, user]);
 
   // Active Laboratory Tab
   const labParam = (searchParams.get('lab') || 'general').toLowerCase();
-  const isAllLabs = labParam === 'all' || labParam === 'facility';
+  const isAllLabs = !isQcAnalyst && (labParam === 'all' || labParam === 'facility');
 
   const activeLab = useMemo(() => {
-    const found = LAB_TABS.find((t) => t.id === labParam || t.legacyIds.includes(labParam));
-    return found || LAB_TABS[0];
-  }, [labParam]);
+    const found = visibleLabTabs.find((t) => t.id === labParam || t.legacyIds.includes(labParam));
+    return found || visibleLabTabs[0] || LAB_TABS[0];
+  }, [labParam, visibleLabTabs]);
 
   // Active Section Filter (All, Semi Basics, Formulation)
   const sectionParam = searchParams.get('section')?.toLowerCase() || 'all';
@@ -234,6 +274,7 @@ function TestingPageContent() {
   } = useQuery({
     queryKey: ['samples-for-testing', queryFilters],
     queryFn: () => samplingService.getAll(queryFilters),
+    placeholderData: (prev) => prev,
     refetchInterval: 5000,
   });
 
@@ -333,10 +374,18 @@ function TestingPageContent() {
   const [folderModalOpen, setFolderModalOpen] = useState(false);
   const [selectedFolderProduct, setSelectedFolderProduct] = useState<Product | null>(null);
 
+  // Test Execution / Worksheet Modal state
+  const [worksheetSample, setWorksheetSample] = useState<Sample | null>(null);
+  const [worksheetResult, setWorksheetResult] = useState('');
+  const [worksheetRemarks, setWorksheetRemarks] = useState('');
+  const [worksheetOutcome, setWorksheetOutcome] = useState<'WITHIN_SPEC' | 'OUT_OF_SPEC'>('WITHIN_SPEC');
+  const [isSubmittingWorksheet, setIsSubmittingWorksheet] = useState(false);
+
   // Load commercial products to link official description PDF documents
   const { data: productsList = [] } = useQuery({
     queryKey: ['products'],
     queryFn: productService.getAll,
+    staleTime: 30_000,
   });
 
   // Helper to match full product record for a test or sample
@@ -405,6 +454,55 @@ function TestingPageContent() {
     },
     [getProductForTest]
   );
+
+  const openMethodDocsForSample = React.useCallback(
+    (sample: Sample) => {
+      const matched = getProductForTest(sample);
+      const fallbackProduct = {
+        id: '',
+        brandName: sample.nomenclature || sample.materialName || 'Product',
+        genericName: '',
+        atmCode: '',
+        dosageForm: sample.stageType || sample.sampleType || '',
+        laboratory: (sample.laboratoryType as any) || activeLab.key,
+        documents: [],
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      } as unknown as Product;
+      setSelectedFolderProduct(matched || fallbackProduct);
+      setFolderModalOpen(true);
+    },
+    [getProductForTest, activeLab.key]
+  );
+
+  const handleOpenWorksheetModal = (sample: Sample) => {
+    setWorksheetSample(sample);
+    setWorksheetResult('');
+    setWorksheetRemarks('');
+    setWorksheetOutcome('WITHIN_SPEC');
+  };
+
+  const handleSubmitWorksheet = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!worksheetSample) return;
+    setIsSubmittingWorksheet(true);
+    try {
+      await samplingService.update(worksheetSample.id, {
+        status: 'TESTING_COMPLETE' as any,
+        remarks: worksheetResult
+          ? `Result: ${worksheetResult} (${worksheetOutcome})${worksheetRemarks ? ` — ${worksheetRemarks}` : ''}`
+          : worksheetRemarks || undefined,
+        reasonForChange: `Test result recorded by ${user?.fullName || 'QC Analyst'}`,
+      });
+      await queryClient.invalidateQueries({ queryKey: ['samples-for-testing'] });
+      await refetch();
+      setWorksheetSample(null);
+    } catch (err) {
+      console.error('Failed to submit test result:', err);
+    } finally {
+      setIsSubmittingWorksheet(false);
+    }
+  };
 
   // Helper to extract tests and tasks belonging to a specific sample
   const getTestsForSample = React.useCallback(
@@ -616,39 +714,26 @@ function TestingPageContent() {
             <span>Analyst Execution &amp; Testing Worksheets</span>
           </h1>
         </div>
-
-        {/* Documentation Repository Action Button */}
-        <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
-          <Link
-            href="/testing/documentation"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-600 active:scale-95 text-white font-semibold text-xs sm:text-sm shadow-md hover:shadow-lg transition-all border border-teal-600/50 cursor-pointer"
-            title="Open Product Documentation Repository in New Window"
-          >
-            <Folder className="w-4 h-4 text-teal-200" />
-            <span>Product Documentation</span>
-            <ExternalLink className="w-3.5 h-3.5 text-teal-300" />
-          </Link>
-        </div>
       </div>
 
-      {/* Laboratory Tabs (All Labs, General Lab, Penicillin Lab, Cephalosporin Lab) */}
+      {/* Laboratory Tabs (All Labs hidden for QC_ANALYST; shows only assigned lab(s)) */}
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
-        <button
-          onClick={() => handleLabChange('all')}
-          className={cn(
-            'flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all border cursor-pointer',
-            isAllLabs
-              ? 'bg-navy-950 text-white border-navy-950 shadow-sm'
-              : 'bg-white text-slate-600 border-slate-200/90 hover:bg-slate-50 hover:text-slate-900'
-          )}
-        >
-          <Layers className={cn('h-3.5 w-3.5', isAllLabs ? 'text-teal-400' : 'text-slate-400')} />
-          <span>All Labs</span>
-        </button>
+        {!isQcAnalyst && (
+          <button
+            onClick={() => handleLabChange('all')}
+            className={cn(
+              'flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all border cursor-pointer',
+              isAllLabs
+                ? 'bg-navy-950 text-white border-navy-950 shadow-sm'
+                : 'bg-white text-slate-600 border-slate-200/90 hover:bg-slate-50 hover:text-slate-900'
+            )}
+          >
+            <Layers className={cn('h-3.5 w-3.5', isAllLabs ? 'text-teal-400' : 'text-slate-400')} />
+            <span>All Labs</span>
+          </button>
+        )}
 
-        {LAB_TABS.map((tab) => {
+        {visibleLabTabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = !isAllLabs && activeLab.id === tab.id;
           return (
@@ -756,11 +841,26 @@ function TestingPageContent() {
               </div>
             </div>
           ) : (
-            <div className="flex items-center justify-between gap-3 bg-teal-50/70 p-3 rounded-xl border border-teal-200/80 shadow-2xs">
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-teal-50/70 p-3 rounded-xl border border-teal-200/80 shadow-2xs">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-teal-700 text-white inline-flex items-center gap-1.5 shadow-2xs">
                   <UserCheck className="w-3.5 h-3.5" />
                   <span>My Assigned Testing Queue</span>
+                </span>
+                <span className="text-xs font-semibold text-teal-900 bg-white px-2.5 py-1 rounded-lg border border-teal-200 shadow-2xs">
+                  Assigned to Me: <strong className="font-mono">{samplesList.length}</strong>
+                </span>
+                <span className="text-xs font-semibold text-amber-800 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200 shadow-2xs">
+                  In Progress:{' '}
+                  <strong className="font-mono">
+                    {samplesList.filter((s) => isSampleInProgressStatus(s.status)).length}
+                  </strong>
+                </span>
+                <span className="text-xs font-semibold text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 shadow-2xs">
+                  Completed:{' '}
+                  <strong className="font-mono">
+                    {samplesList.filter((s) => isSampleCompletedStatus(s.status)).length}
+                  </strong>
                 </span>
               </div>
               <div className="text-xs font-bold text-teal-900 bg-white px-3 py-1 rounded-lg border border-teal-200 shadow-2xs">
@@ -778,7 +878,8 @@ function TestingPageContent() {
                   type="text"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 text-xs rounded-lg border border-slate-200 focus:border-teal-500 focus:ring-1 focus:ring-teal-500 outline-none text-slate-900 bg-white font-medium"
+                  placeholder="Search by A. No., Sample ID, Product Title, or Batch No..."
+                  className="w-full pl-9 pr-3 py-2 text-xs rounded-lg border border-slate-200 focus:border-teal-500 focus:ring-1 focus:ring-teal-500 outline-none text-slate-900 placeholder:text-slate-400 bg-white font-medium"
                 />
               </div>
 
@@ -837,64 +938,64 @@ function TestingPageContent() {
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-slate-200/80 bg-slate-50/90 text-slate-600 uppercase tracking-wider font-bold select-none">
+                  <tr className="border-b border-slate-200/80 bg-slate-50/90 text-slate-600 uppercase tracking-wider font-bold select-none whitespace-nowrap">
                     {/* 1. A. No. */}
-                    <th className="py-3 px-3.5 w-[95px] min-w-[95px]">
+                    <th className="py-2.5 px-2.5">
                       <span>A. No.</span>
                     </th>
 
                     {/* 2. Date & Time */}
-                    <th className="py-3 px-3.5 w-[140px] min-w-[140px]">
+                    <th className="py-2.5 px-2.5">
                       <span>Date &amp; Time</span>
                     </th>
 
-                    {/* 3. Nomenclature */}
-                    <th className="py-3 px-3.5 min-w-[200px] max-w-xs">
-                      <span>Nomenclature</span>
+                    {/* 3. Product Title */}
+                    <th className="py-2.5 px-2.5 min-w-[150px] max-w-[210px]">
+                      <span>Product Title</span>
                     </th>
 
                     {/* 4. Sample ID */}
-                    <th className="py-3 px-3.5 w-[130px] min-w-[130px]">
+                    <th className="py-2.5 px-2.5">
                       <span>Sample ID</span>
                     </th>
 
                     {/* 5. Stage / Type */}
-                    <th className="py-3 px-3.5 w-[130px] min-w-[130px]">
+                    <th className="py-2.5 px-2.5">
                       <span>Stage / Type</span>
                     </th>
 
                     {/* 6. Qty. of Sample */}
-                    <th className="py-3 px-3.5 w-[110px] min-w-[110px]">
+                    <th className="py-2.5 px-2.5">
                       <span>Qty. of Sample</span>
                     </th>
 
                     {/* 7. Batch No. / Lot No. */}
-                    <th className="py-3 px-3.5 w-[135px] min-w-[135px]">
+                    <th className="py-2.5 px-2.5">
                       <span>Batch No. / Lot No.</span>
                     </th>
 
                     {/* 8. MFG Date */}
-                    <th className="py-3 px-3.5 w-[105px] min-w-[105px]">
+                    <th className="py-2.5 px-2.5">
                       <span>MFG Date</span>
                     </th>
 
                     {/* 9. EXP Date */}
-                    <th className="py-3 px-3.5 w-[105px] min-w-[105px]">
+                    <th className="py-2.5 px-2.5">
                       <span>EXP Date</span>
                     </th>
 
                     {/* 10. Submitted By */}
-                    <th className="py-3 px-3.5 min-w-[140px]">
+                    <th className="py-2.5 px-2.5">
                       <span>Submitted By</span>
                     </th>
 
                     {/* 11. Received By */}
-                    <th className="py-3 px-3.5 min-w-[140px]">
+                    <th className="py-2.5 px-2.5">
                       <span>Received By</span>
                     </th>
 
                     {/* 12. Analyst Execution & Actions */}
-                    <th className="py-3 px-3.5 min-w-[180px] text-right">
+                    <th className="py-2.5 px-2.5 text-right">
                       <span>Analysis Execution</span>
                     </th>
                   </tr>
@@ -991,17 +1092,17 @@ function TestingPageContent() {
                         <React.Fragment key={sample.id}>
                           <tr className="hover:bg-slate-50/90 transition-colors group">
                             {/* 1. A. No. */}
-                            <td className="py-3 px-3.5 font-mono font-bold text-navy-950 group-hover:text-teal-700 text-xs">
+                            <td className="py-2.5 px-2.5 font-mono font-bold text-navy-950 group-hover:text-teal-700 text-xs whitespace-nowrap">
                               <span>{sample.accessionNo || 'A-0001'}</span>
                             </td>
 
                             {/* 2. Date & Time */}
-                            <td className="py-3 px-3.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                            <td className="py-2.5 px-2.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">
                               {formatDateTime(sample.samplingDate, 'dd/MM/yyyy HH:mm')}
                             </td>
 
-                            {/* 3. Nomenclature */}
-                            <td className="py-3 px-3.5 min-w-[200px] max-w-xs">
+                            {/* 3. Product Title */}
+                            <td className="py-2.5 px-2.5 min-w-[150px] max-w-[210px]">
                               <div className="font-semibold text-slate-900 line-clamp-1 group-hover:text-navy-950">
                                 {sample.nomenclature || sample.materialName}
                               </div>
@@ -1060,7 +1161,7 @@ function TestingPageContent() {
                             </td>
 
                             {/* 4. Sample ID */}
-                            <td className="py-3 px-3.5 font-mono font-bold text-teal-800 whitespace-nowrap">
+                            <td className="py-2.5 px-2.5 font-mono font-bold text-teal-800 whitespace-nowrap">
                               <div className="flex items-center gap-1.5 flex-wrap">
                                 <span>{sample.sampleCode}</span>
                                 {(sample.priority === 'URGENT' || sample.priority === 'STAT') && (
@@ -1072,76 +1173,71 @@ function TestingPageContent() {
                             </td>
 
                             {/* 5. Stage / Type */}
-                            <td className="py-3 px-3.5">
+                            <td className="py-2.5 px-2.5">
                               <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 inline-block whitespace-nowrap">
                                 {(sample.stageType || (sample.sampleType ? sample.sampleType.replace(/_/g, ' ') : '—')).replace(/^\[(Semi Basics?|Semi Base|Formulation)\]\s*/i, '')}
                               </span>
                             </td>
 
                             {/* 6. Qty. of Sample */}
-                            <td className="py-3 px-3.5 font-mono text-slate-700 whitespace-nowrap">
+                            <td className="py-2.5 px-2.5 font-mono text-slate-700 whitespace-nowrap">
                               {sample.sampleQty} {sample.unit}
                             </td>
 
                             {/* 7. Batch No. / Lot No. */}
-                            <td className="py-3 px-3.5">
+                            <td className="py-2.5 px-2.5">
                               <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-800 border border-slate-200/70 inline-block whitespace-nowrap">
                                 {batchLotText}
                               </span>
                             </td>
 
                             {/* 8. MFG Date */}
-                            <td className="py-3 px-3.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                            <td className="py-2.5 px-2.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">
                               {mfgFormatted}
                             </td>
 
                             {/* 9. EXP Date */}
-                            <td className="py-3 px-3.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                            <td className="py-2.5 px-2.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">
                               {expFormatted}
                             </td>
 
                             {/* 10. Submitted By */}
-                            <td className="py-3 px-3.5 text-slate-700 text-xs max-w-[140px] truncate" title={submittedText}>
+                            <td className="py-2.5 px-2.5 text-slate-700 text-xs max-w-[110px] truncate" title={submittedText}>
                               {submittedText}
                             </td>
 
                             {/* 11. Received By & Assigned Analyst */}
-                            <td className="py-3 px-3.5 text-slate-700 text-xs max-w-[140px]">
-                              <div className="truncate font-medium" title={receivedText}>{receivedText}</div>
-                              {sample.assignedTo?.fullName && (
-                                <div className="text-[10px] text-teal-700 font-semibold truncate mt-0.5" title={`Assigned QC Analyst: ${sample.assignedTo.fullName}`}>
-                                  QC: {sample.assignedTo.fullName}
-                                </div>
-                              )}
+                            <td className="py-2.5 px-2.5 text-slate-700 text-xs whitespace-nowrap">
+                              {(() => {
+                                const match = String(receivedText || '').match(/^(.+?)\s*\(([^)]+)\)\s*$/);
+                                const recName = match ? match[1].trim() : receivedText;
+                                const recRole = match ? match[2].trim() : '';
+                                const assignedClean = sample.assignedTo?.fullName
+                                  ? sample.assignedTo.fullName.replace(/\s*\([^)]*\)\s*/g, '').trim()
+                                  : '';
+                                return (
+                                  <div className="flex flex-col leading-tight">
+                                    <span className="font-medium text-slate-800">{recName}</span>
+                                    {recRole && (
+                                      <span className="text-[10px] text-slate-500 mt-0.5">{recRole}</span>
+                                    )}
+                                    {assignedClean && (
+                                      <span className="text-[10px] text-teal-700 font-semibold mt-0.5">
+                                        Assigned: {assignedClean}
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })()}
                             </td>
 
                             {/* 12. Analyst Execution Actions */}
-                            <td className="py-3 px-3.5 text-right whitespace-nowrap">
+                            <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
                               <div className="flex items-center justify-end gap-1.5 flex-wrap">
                                 {(() => {
-                                  const rowProd = getProductForTest(sample);
-                                  const rowDocs = rowProd?.documents || [];
-                                  if (rowDocs.length === 0) return null;
-                                  return (
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setSelectedFolderProduct(rowProd);
-                                        setFolderModalOpen(true);
-                                      }}
-                                      className="h-7 px-2 rounded-lg text-xs font-bold border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-800 inline-flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
-                                      title={`View ${rowDocs.length} documentation files for ${rowProd?.brandName || 'Product'}`}
-                                    >
-                                      <Folder className="h-3 w-3 text-teal-600" />
-                                      <span>Docs ({rowDocs.length})</span>
-                                    </button>
-                                  );
-                                })()}
-
-                                {(() => {
                                   const statusStr = String(sample.status || '');
-                                  const isDone = statusStr === 'COMPLETED' || statusStr === 'APPROVED' || statusStr === 'REVIEW_PENDING';
-                                  const isInProgress = statusStr === 'TESTING_IN_PROGRESS' || statusStr === 'IN_PROGRESS' || statusStr === 'IN_ANALYSIS';
+                                  const isDone = isSampleCompletedStatus(statusStr);
+                                  const isInProgress = isSampleInProgressStatus(statusStr);
 
                                   if (isDone) {
                                     return (
@@ -1154,10 +1250,21 @@ function TestingPageContent() {
 
                                   if (isInProgress) {
                                     return (
-                                      <span className="h-7 px-2.5 rounded-lg text-xs font-bold bg-amber-50 text-amber-800 border border-amber-300 inline-flex items-center gap-1.5 shadow-2xs">
-                                        <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-                                        <span>In Progress</span>
-                                      </span>
+                                      <>
+                                        <span className="h-7 px-2 rounded-lg text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-300 inline-flex items-center gap-1.5 shadow-2xs">
+                                          <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+                                          <span>In Progress</span>
+                                        </span>
+                                        <Button
+                                          size="sm"
+                                          variant="primary"
+                                          onClick={() => handleOpenWorksheetModal(sample)}
+                                          className="h-7 text-xs bg-navy-900 hover:bg-navy-800 text-white font-semibold inline-flex items-center gap-1 cursor-pointer shadow-2xs"
+                                        >
+                                          <FileSpreadsheet className="h-3 w-3 text-teal-400" />
+                                          <span>Execute Test</span>
+                                        </Button>
+                                      </>
                                     );
                                   }
 
@@ -1165,7 +1272,10 @@ function TestingPageContent() {
                                     <Button
                                       size="sm"
                                       variant="primary"
-                                      onClick={() => handleExecuteAnalysis(sample)}
+                                      onClick={async () => {
+                                        await handleExecuteAnalysis(sample);
+                                        handleOpenWorksheetModal(sample);
+                                      }}
                                       disabled={executingSampleId === sample.id}
                                       className="h-7 text-xs bg-navy-900 hover:bg-navy-800 text-white font-semibold inline-flex items-center gap-1 cursor-pointer shadow-2xs"
                                     >
@@ -1174,8 +1284,24 @@ function TestingPageContent() {
                                       ) : (
                                         <Play className="h-3 w-3 text-teal-400" />
                                       )}
-                                      <span>Execute Analysis</span>
+                                      <span>Execute Test</span>
                                     </Button>
+                                  );
+                                })()}
+
+                                {(() => {
+                                  const rowProd = getProductForTest(sample);
+                                  const rowDocs = rowProd?.documents || [];
+                                  return (
+                                    <button
+                                      type="button"
+                                      onClick={() => openMethodDocsForSample(sample)}
+                                      className="h-7 px-2 rounded-lg text-xs font-bold border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-800 inline-flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
+                                      title="View Product Specification & STP"
+                                    >
+                                      <FileText className="h-3 w-3 text-teal-600" />
+                                      <span>View STP{rowDocs.length > 0 ? ` (${rowDocs.length})` : ''}</span>
+                                    </button>
                                   );
                                 })()}
 
@@ -1249,6 +1375,113 @@ function TestingPageContent() {
 
 
 
+
+      {/* Test Execution / Worksheet Modal */}
+      {worksheetSample && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden">
+            {/* Modal Top Header with View STP Button next to Close */}
+            <div className="px-5 py-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-navy-950 truncate">
+                  Test Execution Worksheet — {worksheetSample.sampleCode}
+                </h3>
+                <p className="text-xs text-slate-500 truncate mt-0.5">
+                  {worksheetSample.nomenclature || worksheetSample.materialName}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => openMethodDocsForSample(worksheetSample)}
+                  className="px-2.5 py-1.5 rounded-lg text-xs font-bold border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-800 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  title="View Product Specification & STP"
+                >
+                  <FileText className="h-3.5 w-3.5 text-teal-600" />
+                  <span>View STP</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWorksheetSample(null)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors cursor-pointer"
+                  aria-label="Close modal"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <form onSubmit={handleSubmitWorksheet} className="p-5 space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Observed Result / Assay Value
+                </label>
+                <input
+                  type="text"
+                  value={worksheetResult}
+                  onChange={(e) => setWorksheetResult(e.target.value)}
+                  placeholder="e.g. 99.4% w/w (Complies with USP)"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 focus:border-teal-500 focus:ring-1 focus:ring-teal-500 outline-none text-slate-900"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Specification Outcome
+                </label>
+                <select
+                  value={worksheetOutcome}
+                  onChange={(e) => setWorksheetOutcome(e.target.value as 'WITHIN_SPEC' | 'OUT_OF_SPEC')}
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 focus:border-teal-500 focus:ring-1 focus:ring-teal-500 outline-none bg-white text-slate-800 font-medium"
+                >
+                  <option value="WITHIN_SPEC">Within Specification (Pass)</option>
+                  <option value="OUT_OF_SPEC">Out of Specification (OOS)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Analyst Remarks / Observations
+                </label>
+                <textarea
+                  rows={3}
+                  value={worksheetRemarks}
+                  onChange={(e) => setWorksheetRemarks(e.target.value)}
+                  placeholder="Enter instrument notes, dilution details, or compendial observations..."
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 focus:border-teal-500 focus:ring-1 focus:ring-teal-500 outline-none text-slate-900"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setWorksheetSample(null)}
+                  className="text-xs border-slate-200"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  variant="primary"
+                  disabled={isSubmittingWorksheet}
+                  className="text-xs bg-teal-700 hover:bg-teal-800 text-white font-semibold inline-flex items-center gap-1.5"
+                >
+                  {isSubmittingWorksheet ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                  )}
+                  <span>Submit Test Result</span>
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Product Folder Dossier Modal for Analysts */}
       <ProductFolderViewerModal

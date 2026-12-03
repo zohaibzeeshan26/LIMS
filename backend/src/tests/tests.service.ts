@@ -44,7 +44,7 @@ export class TestsService {
     return spec;
   }
 
-  async getTestById(id: string) {
+  async getTestById(id: string, user?: any) {
     const test = await this.prisma.sampleTest.findUnique({
       where: { id },
       include: {
@@ -57,6 +57,15 @@ export class TestsService {
     });
 
     if (!test) throw new NotFoundException('Sample test record not found');
+
+    if (
+      (user?.role || '').toUpperCase() === 'QC_ANALYST' &&
+      test.sample.assignedToId !== user.id &&
+      test.analystId !== user.id
+    ) {
+      throw new ForbiddenException('Access Denied: You cannot view a test not assigned to you.');
+    }
+
     return test;
   }
 
@@ -69,7 +78,7 @@ export class TestsService {
     if (!test) throw new NotFoundException('Sample test not found');
 
     // Strict RBAC: Non-supervisors can only record results on their assigned tests/samples
-    const isSupervisorOrAdmin = ['ADMIN', 'QA_MANAGER'].includes(user.role);
+    const isSupervisorOrAdmin = ['ADMIN'].includes(user.role);
 
     if (
       !isSupervisorOrAdmin &&

@@ -71,14 +71,14 @@ export class LaboratoriesController {
   }
 
   @Post('instruments')
-  @Roles(Role.ADMIN, Role.QA_MANAGER, Role.LAB_TECHNICIAN)
+  @Roles(Role.ADMIN, Role.LAB_TECHNICIAN)
   @ApiOperation({ summary: 'Register a new analytical instrument in the laboratory directory' })
   create(@Body() dto: CreateInstrumentDto, @Request() req: any) {
     return this.laboratoriesService.create(dto, req.user);
   }
 
   @Post('instruments/:id/calibration')
-  @Roles(Role.ADMIN, Role.QA_MANAGER, Role.LAB_TECHNICIAN, Role.QC_ANALYST)
+  @Roles(Role.ADMIN, Role.LAB_TECHNICIAN, Role.QC_ANALYST)
   @ApiOperation({ summary: 'Log a new calibration event with certificate and due date recalculation' })
   logCalibration(
     @Param('id') id: string,

@@ -35,8 +35,11 @@ export class AuthService {
         });
       } else if (lower === 'deputy' || lower === 'deputy.manager' || lower === 'deputymanager' || lower.includes('azaz')) {
         user = await prisma.user.findFirst({ where: { username: 'deputy.manager' } });
-      } else if (lower === 'shift' || lower === 'shift.incharge' || lower === 'shiftincharge' || lower.includes('amir')) {
-        user = await prisma.user.findFirst({ where: { username: 'shift.incharge' } });
+      } else if (lower === 'assistant' || lower === 'assistant.manager' || lower === 'assistantmanager' || lower === 'shift' || lower === 'shift.incharge' || lower === 'shiftincharge' || lower.includes('amir')) {
+        user = await prisma.user.findFirst({
+          where: { OR: [{ username: 'assistant.manager' }, { username: 'shift.incharge' }] },
+          orderBy: { username: 'asc' },
+        });
       } else if (lower === 'qa' || lower === 'qa.manager' || lower === 'qamanager') {
         user = await prisma.user.findFirst({ where: { username: 'qa.manager' } });
       } else if (lower === 'auditor' || lower === 'audit') {

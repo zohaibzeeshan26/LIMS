@@ -8,6 +8,7 @@ import {
   getStoredUser,
   setStoredSession,
   clearStoredSession,
+  setIsLoggingOutFlag,
   REMEMBER_KEY,
   USER_KEY,
 } from '@/lib/api';
@@ -42,6 +43,7 @@ interface AuthContextType {
   user: User | null;
   token: string | null;
   isLoading: boolean;
+  isLoggingOut: boolean;
   isAuthenticated: boolean;
   login: (identifier: string, pass: string, rememberMe?: boolean) => Promise<User | void>;
   loginAs: (role: User['role']) => Promise<void>;
@@ -95,9 +97,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return true;
   });
   const [rememberedIdentifier, setRememberedIdentifier] = useState<string | null>(null);
+  const [isLoggingOut, setIsLoggingOut] = useState<boolean>(false);
 
   const router = useRouter();
   const pathname = usePathname();
+
+  // Reset isLoggingOut once navigation to /login completes
+  useEffect(() => {
+    if (pathname === '/login' && isLoggingOut) {
+      setIsLoggingOut(false);
+      setIsLoggingOutFlag(false);
+    }
+  }, [pathname, isLoggingOut]);
 
   // Load saved session on initial mount
   useEffect(() => {
@@ -165,31 +176,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // Route protection guard & Admin/SuperAdmin direct lab authorization sync
+  // Route protection guard
   useEffect(() => {
     if (isLoading) return;
-
-    // Admin, Super Admin, Deputy Manager & Sample Registration: Automatically authorize laboratory access using their existing session
-    if (user) {
-      const role = (user.role || '').toUpperCase();
-      if (
-        role === 'SUPER_ADMIN' ||
-        role === 'ADMIN' ||
-        role === 'HOD' ||
-        role === 'DEPUTY_MANAGER' ||
-        role === 'LAB_TECHNICIAN' ||
-        role === 'SAMPLE_REGISTRATION' ||
-        role === 'SAMPLE_REGISTRATION_ANALYST'
-      ) {
-        if (typeof window !== 'undefined') {
-          sessionStorage.setItem('lab_security_auth', 'true');
-          sessionStorage.setItem('lab_security_auth_time', Date.now().toString());
-          sessionStorage.setItem('lab_auth_general', 'true');
-          sessionStorage.setItem('lab_auth_penicillin', 'true');
-          sessionStorage.setItem('lab_auth_cephalosporin', 'true');
-        }
-      }
-    }
 
     const isLoginPage = pathname === '/login';
 
@@ -232,11 +221,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       const redirectPath = getRoleDashboardPath(syncedUser);
-      if (typeof window !== 'undefined') {
-        window.location.href = redirectPath;
-      } else {
-        router.replace(redirectPath);
-      }
+      router.replace(redirectPath);
       return syncedUser;
     } finally {
       setIsLoading(false);
@@ -249,16 +234,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      await api.post('/auth/logout').catch(() => {});
-    } finally {
-      clearStoredSession();
-      setToken(null);
-      setUser(null);
-      setIsLoading(false);
-      router.replace('/login');
-    }
+    setIsLoggingOut(true);
+    setIsLoggingOutFlag(true);
+    router.replace('/login');
+    clearStoredSession();
+    setToken(null);
+    setUser(null);
+    setIsLoading(false);
+    api.post('/auth/logout').catch(() => {});
   }, [router]);
 
   const refreshUser = useCallback(async (): Promise<User | null> => {
@@ -283,6 +266,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         token,
         isLoading,
+        isLoggingOut,
         isAuthenticated: !!user,
         login,
         loginAs,

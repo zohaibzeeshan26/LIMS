@@ -29,7 +29,7 @@ export class SamplesController {
   constructor(private readonly samplesService: SamplesService) {}
 
   @Post()
-  @Roles(Role.ADMIN, Role.QA_MANAGER, Role.QC_ANALYST, Role.LAB_TECHNICIAN, Role.ANALYST)
+  @Roles(Role.ADMIN, Role.QC_ANALYST, Role.LAB_TECHNICIAN, Role.ANALYST)
   @ApiOperation({ summary: 'Accession / intake a new pharmaceutical sample (Transactional with AuditLog)' })
   @ApiResponse({ status: 201, description: 'Sample created successfully with unique sampleId and recordNumber' })
   @ApiResponse({ status: 409, description: 'Sample ID violates uniqueness policy' })
@@ -68,7 +68,7 @@ export class SamplesController {
   }
 
   @Patch(':id')
-  @Roles(Role.ADMIN, Role.QA_MANAGER, Role.QC_ANALYST, Role.TESTING_ANALYST, Role.ANALYST, Role.MANAGER, Role.DEPUTY_MANAGER, Role.SHIFT_INCHARGE)
+  @Roles(Role.ADMIN, Role.QC_ANALYST, Role.TESTING_ANALYST, Role.ANALYST, Role.MANAGER, Role.DEPUTY_MANAGER, Role.SHIFT_INCHARGE, Role.ASSISTANT_MANAGER)
   @ApiOperation({ summary: 'Update sample status or attributes with 21 CFR Part 11 audit logging (Admin only)' })
   @ApiResponse({ status: 200, description: 'Sample updated successfully' })
   update(
@@ -80,7 +80,7 @@ export class SamplesController {
   }
 
   @Delete(':id')
-  @Roles(Role.ADMIN, Role.QA_MANAGER)
+  @Roles(Role.ADMIN)
   @ApiOperation({ summary: 'Guarded deletion (Rejects silent destruction, enforces auditable archival)' })
   @ApiResponse({ status: 403, description: 'Direct permanent deletion prohibited under cGMP' })
   delete(@Param('id') id: string) {
@@ -110,7 +110,7 @@ export class SamplesController {
   }
 
   @Post(':id/submissions')
-  @Roles(Role.ADMIN, Role.QA_MANAGER, Role.QC_ANALYST, Role.LAB_TECHNICIAN)
+  @Roles(Role.ADMIN, Role.QC_ANALYST, Role.LAB_TECHNICIAN)
   @ApiOperation({ summary: 'Submit sample to destination laboratory (Microbiology, Chemical, Physical, SAF, etc.)' })
   createSubmission(
     @Param('id') id: string,
@@ -127,7 +127,7 @@ export class SamplesController {
   }
 
   @Post(':id/tests')
-  @Roles(Role.ADMIN, Role.QA_MANAGER, Role.QC_ANALYST)
+  @Roles(Role.ADMIN, Role.QC_ANALYST)
   @ApiOperation({ summary: 'Assign an analytical test specification to a sample' })
   assignTest(
     @Param('id') id: string,

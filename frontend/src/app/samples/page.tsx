@@ -12,6 +12,7 @@ import { Sample, SampleType, Priority, SampleStatus, SAMPLE_STAGES, SEMI_BASE_ST
 import { StatusBadge, Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
+import { TablePagination } from '@/components/ui/TablePagination';
 import { NewSampleModal } from '@/components/samples/NewSampleModal';
 import { EditSampleModal } from '@/components/samples/EditSampleModal';
 import { PrintSampleModal } from '@/components/samples/PrintSampleModal';
@@ -21,7 +22,7 @@ import { SampleRoutingChitModal, SampleRoutingChitData } from '@/components/samp
 import { SampleQrLabelModal } from '@/components/samples/SampleQrLabelModal';
 import { RoleRouteGuard } from '@/components/auth/RoleRouteGuard';
 import { formatDateTime } from '@/lib/date';
-import { cn } from '@/lib/utils';
+import { cn, formatCompactCount } from '@/lib/utils';
 import {
   FlaskConical,
   Microscope,
@@ -51,6 +52,7 @@ import {
   ArrowDown,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   RotateCcw,
   Calendar,
   Tag,
@@ -200,7 +202,6 @@ function SamplesPageInner() {
   // 4. Filter by date range (startDate, endDate)
   // 5. Filter by stage/type
   // 6. Pagination & Sorting & Granular Search Filters
-  const [globalSearch, setGlobalSearch] = useState('');
   const [sampleIdSearch, setSampleIdSearch] = useState('');
   const [nomenclatureSearch, setNomenclatureSearch] = useState('');
   const [batchSearch, setBatchSearch] = useState('');
@@ -212,6 +213,21 @@ function SamplesPageInner() {
   const [endDateFilter, setEndDateFilter] = useState('');
   const [stageFilter, setStageFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [isTodayFilterActive, setIsTodayFilterActive] = useState(false);
+  const [selectedMonthFilter, setSelectedMonthFilter] = useState('');
+  const [isMonthDropdownOpen, setIsMonthDropdownOpen] = useState(false);
+  const monthDropdownRef = React.useRef<HTMLDivElement | null>(null);
+
+  React.useEffect(() => {
+    if (!isMonthDropdownOpen) return;
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (monthDropdownRef.current && !monthDropdownRef.current.contains(e.target as Node)) {
+        setIsMonthDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [isMonthDropdownOpen]);
 
   // Format numeric input as dd/mm/yyyy and convert valid dates to YYYY-MM-DD for API
   const handleDateFilterInput = (
@@ -227,25 +243,28 @@ function SamplesPageInner() {
       formatted = `${digits.slice(0, 2)}/${digits.slice(2)}`;
     }
     setDisplay(formatted);
+    setIsTodayFilterActive(false);
+    setSelectedMonthFilter('');
     if (digits.length === 8) {
       const dd = digits.slice(0, 2);
       const mm = digits.slice(2, 4);
       const yyyy = digits.slice(4, 8);
       setIso(`${yyyy}-${mm}-${dd}`);
+      setPage(1);
     } else {
       setIso('');
+      if (digits.length === 0) setPage(1);
     }
     setPage(1);
   };
 
   // Pagination & Sorting state
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(10);
-  const [sortBy, setSortBy] = useState('accessionNo');
-  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
+  const [limit] = useState(25);
+  const [sortBy, setSortBy] = useState('createdAt');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
 
   // Debounced search terms for smooth server queries
-  const debouncedGlobal = useDebounce(globalSearch, 300);
   const debouncedSampleId = useDebounce(sampleIdSearch, 300);
   const debouncedNomenclature = useDebounce(nomenclatureSearch, 300);
   const debouncedBatch = useDebounce(batchSearch, 300);
@@ -310,7 +329,6 @@ function SamplesPageInner() {
 
   // Reset all filters
   const handleResetFilters = () => {
-    setGlobalSearch('');
     setSampleIdSearch('');
     setNomenclatureSearch('');
     setBatchSearch('');
@@ -322,11 +340,13 @@ function SamplesPageInner() {
     setEndDateFilter('');
     setStageFilter('');
     setStatusFilter('');
+    setIsTodayFilterActive(false);
+    setSelectedMonthFilter('');
+    setIsMonthDropdownOpen(false);
     setPage(1);
   };
 
   const hasActiveFilters = Boolean(
-    globalSearch ||
     sampleIdSearch ||
     nomenclatureSearch ||
     batchSearch ||
@@ -337,7 +357,9 @@ function SamplesPageInner() {
     startDateFilter ||
     endDateFilter ||
     stageFilter ||
-    statusFilter
+    statusFilter ||
+    isTodayFilterActive ||
+    selectedMonthFilter
   );
 
   // Fetch live sample metrics (with count by laboratory)
@@ -346,7 +368,19 @@ function SamplesPageInner() {
     queryFn: () => samplingService.getMetrics(),
   });
 
-  // Dynamic counts for All, Semi Basics and Formulation for the active laboratory
+  // Today (00:00 local) & Current month operational count scopes
+  const { todayStartISO, currentMonthStartISO, currentMonthLabel } = useMemo(() => {
+    const now = new Date();
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    return {
+      todayStartISO: `${yyyy}-${mm}-${dd}`,
+      currentMonthStartISO: `${yyyy}-${mm}-01`,
+      currentMonthLabel: now.toLocaleDateString('en-US', { month: 'short', year: 'numeric' }),
+    };
+  }, []);
+
   const { data: allLabCountData } = useQuery({
     queryKey: ['samples-count-all', isAllLabs ? 'all' : activeLab.key],
     queryFn: () =>
@@ -355,6 +389,55 @@ function SamplesPageInner() {
         limit: 1,
       }),
   });
+
+  const { data: allLabTodayCountData } = useQuery({
+    queryKey: ['samples-count-today', isAllLabs ? 'all' : activeLab.key, todayStartISO],
+    queryFn: () =>
+      samplingService.getAll({
+        laboratory: isAllLabs ? undefined : activeLab.key,
+        startDate: todayStartISO,
+        limit: 1,
+      }),
+  });
+
+  const { data: allLabMonthCountData } = useQuery({
+    queryKey: ['samples-count-month', isAllLabs ? 'all' : activeLab.key, currentMonthStartISO],
+    queryFn: () =>
+      samplingService.getAll({
+        laboratory: isAllLabs ? undefined : activeLab.key,
+        startDate: currentMonthStartISO,
+        limit: 1,
+      }),
+  });
+
+  const { data: monthlyCountsData } = useQuery({
+    queryKey: ['samples-monthly-counts', isAllLabs ? 'all' : activeLab.key],
+    queryFn: () => samplingService.getMonthlyCounts(isAllLabs ? undefined : activeLab.key),
+  });
+
+  const monthOptions = useMemo(() => {
+    const countsMap = monthlyCountsData?.months || {};
+    const currentYear = new Date().getFullYear();
+    const keysSet = new Set<string>();
+    for (let m = 12; m >= 1; m--) {
+      keysSet.add(`${currentYear}-${String(m).padStart(2, '0')}`);
+    }
+    Object.keys(countsMap).forEach((k) => {
+      if (/^\d{4}-\d{2}$/.test(k)) keysSet.add(k);
+    });
+    return Array.from(keysSet)
+      .sort((a, b) => b.localeCompare(a))
+      .map((key) => {
+        const [yStr, mStr] = key.split('-');
+        const dt = new Date(Number(yStr), Number(mStr) - 1, 1);
+        const label = dt.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+        return {
+          key,
+          label,
+          count: countsMap[key] ?? 0,
+        };
+      });
+  }, [monthlyCountsData]);
 
   const { data: semiBaseCountData } = useQuery({
     queryKey: ['samples-count-sb', isAllLabs ? 'all' : activeLab.key],
@@ -379,20 +462,41 @@ function SamplesPageInner() {
   const semiBaseCount = semiBaseCountData?.meta?.total ?? 0;
   const formulationCount = formulationCountData?.meta?.total ?? 0;
   const allLabCount = allLabCountData?.meta?.total ?? (semiBaseCount + formulationCount);
+  const allLabTodayCount = allLabTodayCountData?.meta?.total ?? 0;
+  const allLabMonthCount = allLabMonthCountData?.meta?.total ?? 0;
+
+  const effectiveDateRange = useMemo(() => {
+    if (isTodayFilterActive) {
+      return { startDate: todayStartISO, endDate: todayStartISO };
+    }
+    if (selectedMonthFilter && /^\d{4}-\d{2}$/.test(selectedMonthFilter)) {
+      const [yStr, mStr] = selectedMonthFilter.split('-');
+      const y = Number(yStr);
+      const m = Number(mStr);
+      const lastDay = new Date(y, m, 0).getDate();
+      return {
+        startDate: `${yStr}-${mStr}-01`,
+        endDate: `${yStr}-${mStr}-${String(lastDay).padStart(2, '0')}`,
+      };
+    }
+    return {
+      startDate: startDateFilter || undefined,
+      endDate: endDateFilter || undefined,
+    };
+  }, [isTodayFilterActive, todayStartISO, selectedMonthFilter, startDateFilter, endDateFilter]);
 
   // Query laboratory records with server-side filtering, sorting, and pagination
   const queryFilters: SamplingFilters = useMemo(
     () => ({
       laboratory: isAllLabs ? undefined : activeLab.key,
       section: isAllLabs || activeSection === 'all' ? undefined : (activeSection as any),
-      search: debouncedGlobal || undefined,
-      sampleId: debouncedSampleId || undefined,
-      nomenclature: debouncedNomenclature || undefined,
-      batchNumber: debouncedBatch || undefined,
-      mfgDate: debouncedMfg || undefined,
-      expDate: debouncedExp || undefined,
-      startDate: startDateFilter || undefined,
-      endDate: endDateFilter || undefined,
+      sampleId: debouncedSampleId.trim() || undefined,
+      nomenclature: debouncedNomenclature.trim() || undefined,
+      batchNumber: debouncedBatch.trim() || undefined,
+      mfgDate: debouncedMfg.trim() || undefined,
+      expDate: debouncedExp.trim() || undefined,
+      startDate: effectiveDateRange.startDate,
+      endDate: effectiveDateRange.endDate,
       sampleType: stageFilter || undefined,
       status: statusFilter || undefined,
       page,
@@ -404,14 +508,13 @@ function SamplesPageInner() {
       isAllLabs,
       activeLab.key,
       activeSection,
-      debouncedGlobal,
       debouncedSampleId,
       debouncedNomenclature,
       debouncedBatch,
       debouncedMfg,
       debouncedExp,
-      startDateFilter,
-      endDateFilter,
+      effectiveDateRange.startDate,
+      effectiveDateRange.endDate,
       stageFilter,
       statusFilter,
       page,
@@ -442,7 +545,12 @@ function SamplesPageInner() {
   // Live query for active Urgent & STAT Priority samples (1 Hr - 2 Days SLA)
   const { data: urgentAlertsResponse } = useQuery({
     queryKey: ['active-expedited-urgent-samples', isAllLabs ? 'all' : activeLab.key],
-    queryFn: () => samplingService.getAll({ priority: 'STAT,URGENT', laboratory: isAllLabs ? undefined : activeLab.key, limit: 100 }),
+    queryFn: () =>
+      samplingService.getAll({
+        priority: 'STAT,URGENT',
+        laboratory: isAllLabs ? undefined : activeLab.key,
+        limit: 100,
+      }),
     refetchInterval: 5000,
   });
 
@@ -541,32 +649,6 @@ function SamplesPageInner() {
         if (s.status?.toUpperCase() !== statusFilter.toUpperCase()) return false;
       }
 
-      // 11. Universal Quick Search across all columns
-      if (globalSearch) {
-        const q = globalSearch.trim().toLowerCase();
-        const combo = [
-          s.sampleCode,
-          s.sampleId,
-          s.accessionNo,
-          s.recordNumber,
-          s.nomenclature,
-          s.materialName,
-          s.lotNumber,
-          s.batchLotNumber,
-          s.stageType,
-          s.sampleType,
-          s.status,
-          s.mfgDate,
-          s.expDate,
-          s.manufacturingDate,
-          s.expiryDate,
-        ]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase();
-        if (!combo.includes(q)) return false;
-      }
-
       return true;
     });
   }, [
@@ -580,7 +662,6 @@ function SamplesPageInner() {
     mfgDateFilter,
     expDateFilter,
     statusFilter,
-    globalSearch,
   ]);
 
   const meta = useMemo(() => {
@@ -699,9 +780,115 @@ function SamplesPageInner() {
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-50 text-slate-700 border border-slate-200/80 shadow-2xs">
-            {allLabCount} Samples
-          </span>
+          {/* Interactive Today Toggle Pill */}
+          <button
+            type="button"
+            onClick={() => {
+              setIsTodayFilterActive((prev) => !prev);
+              setSelectedMonthFilter('');
+              setIsMonthDropdownOpen(false);
+              setPage(1);
+            }}
+            aria-pressed={isTodayFilterActive}
+            className={cn(
+              'text-xs font-bold px-2.5 py-1 rounded-lg border shadow-2xs whitespace-nowrap shrink-0 transition-all cursor-pointer',
+              isTodayFilterActive
+                ? 'bg-blue-50 text-blue-800 border-blue-500 ring-1 ring-blue-500/20'
+                : 'bg-slate-50 text-slate-800 border-slate-200/90 hover:border-blue-300 hover:bg-blue-50/40'
+            )}
+            title={
+              isTodayFilterActive
+                ? 'Click to clear Today filter'
+                : `Filter table to today's ${allLabTodayCount.toLocaleString('en-US')} samples`
+            }
+          >
+            Today: {formatCompactCount(allLabTodayCount)} {allLabTodayCount === 1 ? 'Sample' : 'Samples'}
+          </button>
+
+          {/* Interactive Month Selector Dropdown Pill */}
+          {(() => {
+            const selectedMonthOpt = selectedMonthFilter
+              ? monthOptions.find((m) => m.key === selectedMonthFilter)
+              : null;
+            const activeMonthLabel = selectedMonthOpt ? selectedMonthOpt.label : currentMonthLabel;
+            const activeMonthCount = selectedMonthOpt ? selectedMonthOpt.count : allLabMonthCount;
+            return (
+              <div className="relative" ref={monthDropdownRef}>
+                <button
+                  type="button"
+                  onClick={() => setIsMonthDropdownOpen((prev) => !prev)}
+                  aria-expanded={isMonthDropdownOpen}
+                  className={cn(
+                    'text-[11px] font-semibold px-2.5 py-1 rounded-lg border whitespace-nowrap shrink-0 inline-flex items-center gap-1 transition-all cursor-pointer',
+                    selectedMonthFilter
+                      ? 'bg-blue-50 text-blue-800 border-blue-500 ring-1 ring-blue-500/20 font-bold'
+                      : 'bg-slate-100/80 text-slate-600 border-slate-200/80 hover:border-blue-300 hover:bg-blue-50/40'
+                  )}
+                  title={`${activeMonthCount.toLocaleString('en-US')} samples in ${activeMonthLabel}`}
+                >
+                  <span>
+                    {activeMonthLabel}: {formatCompactCount(activeMonthCount)}
+                  </span>
+                  <ChevronDown
+                    className={cn(
+                      'h-3 w-3 transition-transform',
+                      isMonthDropdownOpen && 'rotate-180'
+                    )}
+                  />
+                </button>
+
+                {isMonthDropdownOpen && (
+                  <div className="absolute right-0 mt-1.5 w-60 rounded-xl bg-white border border-slate-200 shadow-xl py-1.5 z-50 max-h-72 overflow-y-auto">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedMonthFilter('');
+                        setIsTodayFilterActive(false);
+                        setIsMonthDropdownOpen(false);
+                        setPage(1);
+                      }}
+                      className={cn(
+                        'w-full px-3 py-1.5 text-left text-xs flex items-center justify-between hover:bg-slate-50 transition-colors cursor-pointer',
+                        !selectedMonthFilter ? 'font-bold text-blue-700 bg-blue-50/50' : 'text-slate-700 font-medium'
+                      )}
+                    >
+                      <span>All Time (Clear Month Filter)</span>
+                    </button>
+                    <div className="my-1 border-t border-slate-100" />
+                    {monthOptions.map((opt) => {
+                      const isSel = selectedMonthFilter === opt.key;
+                      return (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          onClick={() => {
+                            setSelectedMonthFilter(opt.key);
+                            setIsTodayFilterActive(false);
+                            setIsMonthDropdownOpen(false);
+                            setPage(1);
+                          }}
+                          className={cn(
+                            'w-full px-3 py-1.5 text-left text-xs flex items-center justify-between hover:bg-slate-50 transition-colors cursor-pointer',
+                            isSel ? 'font-bold text-blue-700 bg-blue-50/60' : 'text-slate-700'
+                          )}
+                        >
+                          <span>{opt.label}</span>
+                          <span
+                            className={cn(
+                              'font-mono text-[11px] px-1.5 py-0.5 rounded',
+                              isSel ? 'bg-blue-100 text-blue-800 font-bold' : 'bg-slate-100 text-slate-600'
+                            )}
+                          >
+                            {formatCompactCount(opt.count)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </div>
       </div>
 
@@ -735,13 +922,19 @@ function SamplesPageInner() {
                   <h4 className="text-[13px] font-bold tracking-tight text-slate-900">
                     All {activeLab.name}
                   </h4>
-                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-                    {allLabCount} Samples
+                  <span
+                    className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 whitespace-nowrap shrink-0"
+                    title={`${allLabCount.toLocaleString('en-US')} Total Samples`}
+                  >
+                    {formatCompactCount(allLabCount)} {allLabCount === 1 ? 'Sample' : 'Samples'}
                   </span>
                   {allUrgentSamples.length > 0 && (
-                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300 shadow-2xs flex items-center gap-1 animate-pulse">
+                    <span
+                      className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300 shadow-2xs flex items-center gap-1 animate-pulse whitespace-nowrap shrink-0"
+                      title={`${allUrgentSamples.length.toLocaleString('en-US')} Total Urgent Samples`}
+                    >
                       <AlertTriangle className="h-3 w-3 text-amber-600 shrink-0" />
-                      <span>{allUrgentSamples.length} Urgent</span>
+                      <span>{formatCompactCount(allUrgentSamples.length)} Urgent</span>
                     </span>
                   )}
                 </div>
@@ -783,13 +976,19 @@ function SamplesPageInner() {
                   <h4 className="text-[13px] font-bold tracking-tight text-slate-900">
                     Semi Basics
                   </h4>
-                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-                    {semiBaseCount} Samples
+                  <span
+                    className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 whitespace-nowrap shrink-0"
+                    title={`${semiBaseCount.toLocaleString('en-US')} Total Semi Basics Samples`}
+                  >
+                    {formatCompactCount(semiBaseCount)} {semiBaseCount === 1 ? 'Sample' : 'Samples'}
                   </span>
                   {semiBaseUrgentSamples.length > 0 && (
-                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300 shadow-2xs flex items-center gap-1 animate-pulse">
+                    <span
+                      className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300 shadow-2xs flex items-center gap-1 animate-pulse whitespace-nowrap shrink-0"
+                      title={`${semiBaseUrgentSamples.length.toLocaleString('en-US')} Total Urgent Semi Basics Samples`}
+                    >
                       <AlertTriangle className="h-3 w-3 text-amber-600 shrink-0" />
-                      <span>{semiBaseUrgentSamples.length} Urgent</span>
+                      <span>{formatCompactCount(semiBaseUrgentSamples.length)} Urgent</span>
                     </span>
                   )}
                 </div>
@@ -831,13 +1030,19 @@ function SamplesPageInner() {
                   <h4 className="text-[13px] font-bold tracking-tight text-slate-900">
                     Formulation
                   </h4>
-                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    {formulationCount} Samples
+                  <span
+                    className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap shrink-0"
+                    title={`${formulationCount.toLocaleString('en-US')} Total Formulation Samples`}
+                  >
+                    {formatCompactCount(formulationCount)} {formulationCount === 1 ? 'Sample' : 'Samples'}
                   </span>
                   {formulationUrgentSamples.length > 0 && (
-                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300 shadow-2xs flex items-center gap-1 animate-pulse">
+                    <span
+                      className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300 shadow-2xs flex items-center gap-1 animate-pulse whitespace-nowrap shrink-0"
+                      title={`${formulationUrgentSamples.length.toLocaleString('en-US')} Total Urgent Formulation Samples`}
+                    >
                       <AlertTriangle className="h-3 w-3 text-amber-600 shrink-0" />
-                      <span>{formulationUrgentSamples.length} Urgent</span>
+                      <span>{formatCompactCount(formulationUrgentSamples.length)} Urgent</span>
                     </span>
                   )}
                 </div>
@@ -899,7 +1104,7 @@ function SamplesPageInner() {
         </div>
       </div>
 
-      {/* 3. Comprehensive Business Search & Filter Toolbar */}
+      {/* 3. Clean 2-Row Search & Filter Toolbar */}
       <div className="bg-white rounded-xl border border-slate-200/90 px-3.5 py-2.5 shadow-xs space-y-2">
         <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
           <div className="flex items-center gap-2">
@@ -908,71 +1113,35 @@ function SamplesPageInner() {
               Search & Filter Sampling Records
             </span>
           </div>
-
-          {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={handleResetFilters}
-              className="text-[11px] text-rose-600 hover:text-rose-700 font-medium flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 hover:bg-rose-100/70 border border-rose-200 transition-colors cursor-pointer"
-            >
-              <RotateCcw className="h-3 w-3" />
-              <span>Reset All Filters</span>
-            </button>
-          )}
         </div>
 
-        {/* Global Live Universal Search Bar */}
-        <div className="relative">
-          <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-0.5 flex items-center gap-1">
-            <Search className="h-3 w-3 text-blue-600" />
-            <span>Universal Instant Search (Batch #, MFG Date, Expiry Date, Category, Sample ID, Product Title)</span>
-          </label>
-          <div className="relative">
-            <input
-              type="text"
-              value={globalSearch}
-              onChange={(e) => {
-                setGlobalSearch(e.target.value);
-                setPage(1);
-              }}
-              className="w-full h-9 pl-8 pr-7 py-1.5 text-xs rounded-lg border border-blue-200 bg-blue-50/20 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 outline-none font-medium transition-all"
-            />
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-blue-500" />
-            {globalSearch && (
-              <button
-                type="button"
-                onClick={() => setGlobalSearch('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Row 1: Dedicated Search Inputs (Sample ID, Nomenclature, Batch/Lot) */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1.5 border-t border-slate-100">
-          {/* Search by Sample ID / A. No. */}
+        {/* Row 1: 3 Equal Search Columns (A. No. / Sample ID, Product Title, Batch / Lot No.) */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          {/* Search by A. No. / Sample ID */}
           <div className="relative">
             <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-0.5 flex items-center gap-1">
               <Hash className="h-3 w-3 text-slate-400" />
-              <span>Search Sample ID / A. No.</span>
+              <span>A. No. / Sample ID</span>
             </label>
             <div className="relative">
               <input
                 type="text"
+                placeholder="e.g. ACC-2026 or GL/F-8"
                 value={sampleIdSearch}
                 onChange={(e) => {
                   setSampleIdSearch(e.target.value);
                   setPage(1);
                 }}
-                className="w-full h-9 pl-8 pr-7 py-1.5 text-xs rounded-lg border border-slate-200 font-mono text-slate-800 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 outline-none"
+                className="w-full h-9 pl-8 pr-7 py-1.5 text-xs rounded-lg border border-slate-200 font-mono text-slate-800 placeholder:font-sans placeholder:text-slate-400 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 outline-none"
               />
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
               {sampleIdSearch && (
                 <button
                   type="button"
-                  onClick={() => setSampleIdSearch('')}
+                  onClick={() => {
+                    setSampleIdSearch('');
+                    setPage(1);
+                  }}
                   className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                 >
                   <X className="h-3.5 w-3.5" />
@@ -985,23 +1154,27 @@ function SamplesPageInner() {
           <div className="relative">
             <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-0.5 flex items-center gap-1">
               <FileText className="h-3 w-3 text-slate-400" />
-              <span>Search Product Title</span>
+              <span>Product Title</span>
             </label>
             <div className="relative">
               <input
                 type="text"
+                placeholder="Search product name..."
                 value={nomenclatureSearch}
                 onChange={(e) => {
                   setNomenclatureSearch(e.target.value);
                   setPage(1);
                 }}
-                className="w-full h-9 pl-8 pr-7 py-1.5 text-xs rounded-lg border border-slate-200 text-slate-800 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 outline-none"
+                className="w-full h-9 pl-8 pr-7 py-1.5 text-xs rounded-lg border border-slate-200 text-slate-800 placeholder:text-slate-400 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 outline-none"
               />
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
               {nomenclatureSearch && (
                 <button
                   type="button"
-                  onClick={() => setNomenclatureSearch('')}
+                  onClick={() => {
+                    setNomenclatureSearch('');
+                    setPage(1);
+                  }}
                   className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                 >
                   <X className="h-3.5 w-3.5" />
@@ -1014,23 +1187,27 @@ function SamplesPageInner() {
           <div className="relative">
             <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-0.5 flex items-center gap-1">
               <Tag className="h-3 w-3 text-slate-400" />
-              <span>Search Batch / Lot No.</span>
+              <span>Batch / Lot No.</span>
             </label>
             <div className="relative">
               <input
                 type="text"
+                placeholder="Search batch or lot..."
                 value={batchSearch}
                 onChange={(e) => {
                   setBatchSearch(e.target.value);
                   setPage(1);
                 }}
-                className="w-full h-9 pl-8 pr-7 py-1.5 text-xs font-mono rounded-lg border border-slate-200 text-slate-800 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 outline-none"
+                className="w-full h-9 pl-8 pr-7 py-1.5 text-xs font-mono rounded-lg border border-slate-200 text-slate-800 placeholder:font-sans placeholder:text-slate-400 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 outline-none"
               />
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
               {batchSearch && (
                 <button
                   type="button"
-                  onClick={() => setBatchSearch('')}
+                  onClick={() => {
+                    setBatchSearch('');
+                    setPage(1);
+                  }}
                   className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                 >
                   <X className="h-3.5 w-3.5" />
@@ -1040,8 +1217,8 @@ function SamplesPageInner() {
           </div>
         </div>
 
-        {/* Row 2: Date Filters & Preset Dropdowns */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1.5 border-t border-slate-100">
+        {/* Row 2: 4 Columns (From Date, To Date, Category Preset, Clear Filters) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-1.5 border-t border-slate-100 items-end">
           {/* Sampling Start Date */}
           <div>
             <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-0.5 flex items-center gap-1">
@@ -1079,11 +1256,7 @@ function SamplesPageInner() {
           {/* Filter by Stage / Type Dropdown */}
           <div>
             <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-0.5">
-              {activeSection === 'semi-base'
-                ? 'Category Preset'
-                : activeSection === 'formulation'
-                ? 'Category Preset'
-                : 'Category Preset'}
+              Category Preset
             </label>
             <select
               value={stageFilter}
@@ -1107,6 +1280,24 @@ function SamplesPageInner() {
                 </option>
               ))}
             </select>
+          </div>
+
+          {/* Clear Filters Action */}
+          <div>
+            <button
+              type="button"
+              disabled={!hasActiveFilters}
+              onClick={handleResetFilters}
+              className={cn(
+                'w-full h-9 px-3 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap',
+                hasActiveFilters
+                  ? 'border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 cursor-pointer'
+                  : 'border-slate-200 bg-slate-50 text-slate-400 cursor-not-allowed'
+              )}
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>Clear Filters</span>
+            </button>
           </div>
         </div>
       </div>
@@ -1469,80 +1660,15 @@ function SamplesPageInner() {
         </div>
 
         {/* 5. Pagination Bar (Server-Side) */}
-        <div className="px-3.5 py-2 border-t border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white text-xs">
-          <div className="text-slate-500">
-            {meta.total > 0 ? (
-              <span>
-                Showing <strong className="text-slate-800">{(meta.page - 1) * meta.limit + 1}</strong> to{' '}
-                <strong className="text-slate-800">
-                  {Math.min(meta.page * meta.limit, meta.total)}
-                </strong>{' '}
-                of <strong className="text-slate-800">{meta.total}</strong> records
-              </span>
-            ) : (
-              <span>0 records</span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            {/* Previous Button */}
-            <button
-              type="button"
-              disabled={meta.page <= 1 || isLoading}
-              onClick={() => setPage(Math.max(1, page - 1))}
-              className={cn(
-                'px-2.5 py-1 rounded-lg border text-xs font-medium flex items-center gap-1 transition-colors',
-                meta.page <= 1 || isLoading
-                  ? 'border-slate-200 text-slate-300 cursor-not-allowed'
-                  : 'border-slate-300 text-slate-700 hover:bg-slate-50 cursor-pointer'
-              )}
-            >
-              <ChevronLeft className="h-3.5 w-3.5" />
-              <span>Previous</span>
-            </button>
-
-            {/* Page number indicators */}
-            {Array.from({ length: Math.min(5, meta.totalPages) }, (_, i) => {
-              const pageNumber = i + 1;
-              const isCurrent = meta.page === pageNumber;
-              return (
-                <button
-                  key={`page-${pageNumber}`}
-                  type="button"
-                  onClick={() => setPage(pageNumber)}
-                  className={cn(
-                    'w-7 h-7 rounded-lg text-xs font-semibold flex items-center justify-center transition-colors cursor-pointer',
-                    isCurrent
-                      ? 'bg-navy-900 text-white'
-                      : 'border border-slate-200 text-slate-600 hover:bg-slate-50'
-                  )}
-                >
-                  {pageNumber}
-                </button>
-              );
-            })}
-
-            {meta.totalPages > 5 && (
-              <span className="text-slate-400 px-1">...</span>
-            )}
-
-            {/* Next Button */}
-            <button
-              type="button"
-              disabled={meta.page >= meta.totalPages || isLoading}
-              onClick={() => setPage(Math.min(meta.totalPages, page + 1))}
-              className={cn(
-                'px-2.5 py-1 rounded-lg border text-xs font-medium flex items-center gap-1 transition-colors',
-                meta.page >= meta.totalPages || isLoading
-                  ? 'border-slate-200 text-slate-300 cursor-not-allowed'
-                  : 'border-slate-300 text-slate-700 hover:bg-slate-50 cursor-pointer'
-              )}
-            >
-              <span>Next</span>
-              <ChevronRight className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
+        <TablePagination
+          page={meta.page}
+          limit={meta.limit}
+          total={meta.total}
+          totalPages={meta.totalPages}
+          onPageChange={setPage}
+          isLoading={isLoading}
+          itemLabel="records"
+        />
       </div>
 
       {/* 6. View Record Details Dossier Modal */}
@@ -1823,6 +1949,9 @@ function SamplesPageInner() {
           setSelectedSampleId(newSample.id);
           queryClient.invalidateQueries({ queryKey: ['samples-paginated'] });
           queryClient.invalidateQueries({ queryKey: ['samples-count-all'] });
+          queryClient.invalidateQueries({ queryKey: ['samples-count-today'] });
+          queryClient.invalidateQueries({ queryKey: ['samples-count-month'] });
+          queryClient.invalidateQueries({ queryKey: ['samples-monthly-counts'] });
           queryClient.invalidateQueries({ queryKey: ['samples-count-sb'] });
           queryClient.invalidateQueries({ queryKey: ['samples-count-fm'] });
           queryClient.invalidateQueries({ queryKey: ['sampling-metrics'] });

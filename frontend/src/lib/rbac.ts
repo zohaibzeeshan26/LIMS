@@ -55,9 +55,9 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
     label: 'Documents & Products',
     permissions: [
       { key: 'documents.view', label: 'View Products & PDF Documents', action: 'view' },
-      { key: 'documents.create_product', label: 'Create Product Records', action: 'create' },
-      { key: 'documents.upload', label: 'Upload / Replace PDF Documents', action: 'upload' },
-      { key: 'documents.delete', label: 'Delete Products / Request Doc Deletion', action: 'delete' },
+      { key: 'documents.create_product', label: 'Create Product Records', action: 'create', isPrivileged: true },
+      { key: 'documents.upload', label: 'Upload / Replace PDF Documents', action: 'upload', isPrivileged: true },
+      { key: 'documents.delete', label: 'Delete Products / Request Doc Deletion', action: 'delete', isPrivileged: true },
       {
         key: 'documents.approve_deletion',
         label: 'Approve / Reject Document Deletions (Superadmin & HOD only)',
@@ -143,7 +143,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<string, string[]> = {
   ASSISTANT_MANAGER: [...OPERATIONAL_ALL],
   ANALYST: ['samples.view', 'tasks.view', 'testing.view', 'testing.execute', 'testing.edit'],
   TESTING_ANALYST: ['samples.view', 'tasks.view', 'testing.view', 'testing.execute', 'testing.edit'],
-  QC_ANALYST: ['samples.view', 'tasks.view', 'testing.view', 'testing.execute', 'testing.edit'],
+  QC_ANALYST: ['samples.view', 'tasks.view', 'testing.view', 'testing.execute', 'testing.edit', 'documents.view'],
   DATA_ENTRY_OPERATOR: ['documents.view', 'documents.create_product', 'documents.upload'],
   LAB_TECHNICIAN: ['samples.view', 'samples.create', 'samples.edit', 'instruments.view', 'instruments.create'],
   DOCUMENTATION_MANAGER: ['documents.view', 'documents.create_product', 'documents.upload', 'documents.delete'],
@@ -241,7 +241,7 @@ export function getPermittedWorkAreas(user: RbacUserLike | null | undefined): Wo
 export function canAccessPath(user: RbacUserLike | null | undefined, pathname: string): boolean {
   if (!user) return false;
   if ((user.role || '').toUpperCase() === 'SUPER_ADMIN') return true;
-  if (pathname === '/' || pathname === '/change-password' || pathname === '/login') return true;
+  if (pathname === '/' || pathname === '/portal' || pathname.startsWith('/portal/') || pathname === '/change-password' || pathname === '/login') return true;
   if (pathname.startsWith('/dashboard')) return hasAnyPermission(user, ['dashboard.view', 'lab_operations.view']);
   if (pathname.startsWith('/lab-operations')) return hasAnyPermission(user, ['lab_operations.view', 'dashboard.view']);
   if (pathname.startsWith('/daily-working-activity')) return hasPermission(user, 'activity.view');
@@ -250,7 +250,8 @@ export function canAccessPath(user: RbacUserLike | null | undefined, pathname: s
   if (pathname.startsWith('/tasks')) return hasAnyPermission(user, ['tasks.view', 'tasks.assign', 'tasks.edit']);
   if (pathname.startsWith('/testing')) return hasAnyPermission(user, ['testing.view', 'testing.execute', 'testing.edit', 'testing.verify']);
   if (pathname.startsWith('/documentation-manager') || pathname.startsWith('/product-documentation')) {
-    return hasAnyPermission(user, ['documents.view', 'documents.create_product', 'documents.upload', 'documents.delete', 'documents.approve_deletion']);
+    const r = (user.role || '').toUpperCase();
+    return r === 'SUPER_ADMIN' || r === 'ADMIN' || r === 'DOCUMENTATION_MANAGER';
   }
   if (pathname.startsWith('/quality-review') || pathname.startsWith('/batches') || pathname.startsWith('/coa')) {
     return hasAnyPermission(user, ['batches.view', 'batches.create', 'batches.approve']);

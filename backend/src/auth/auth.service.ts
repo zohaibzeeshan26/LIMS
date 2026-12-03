@@ -48,8 +48,11 @@ export class AuthService {
         });
       } else if (lower === 'deputy' || lower === 'deputy.manager' || lower === 'deputymanager' || lower.includes('azaz')) {
         user = await this.prisma.user.findFirst({ where: { username: 'deputy.manager' } });
-      } else if (lower === 'shift' || lower === 'shift.incharge' || lower === 'shiftincharge' || lower.includes('amir')) {
-        user = await this.prisma.user.findFirst({ where: { username: 'shift.incharge' } });
+      } else if (lower === 'assistant' || lower === 'assistant.manager' || lower === 'assistantmanager' || lower === 'shift' || lower === 'shift.incharge' || lower === 'shiftincharge' || lower.includes('amir')) {
+        user = await this.prisma.user.findFirst({
+          where: { OR: [{ username: 'assistant.manager' }, { username: 'shift.incharge' }] },
+          orderBy: { username: 'asc' },
+        });
       } else if (lower === 'qa' || lower === 'qa.manager' || lower === 'qamanager') {
         user = await this.prisma.user.findFirst({ where: { username: 'qa.manager' } });
       } else if (lower === 'auditor' || lower === 'audit') {
@@ -60,7 +63,7 @@ export class AuthService {
         user = await this.prisma.user.findFirst({ where: { username: 'doc.manager' } });
       } else if (lower === 'testing' || lower === 'testing.analyst' || lower === 'testinganalyst') {
         user = await this.prisma.user.findFirst({ where: { username: 'testing.analyst' } });
-      } else if (lower.includes('reg') || lower.includes('registration') || lower.includes('hamza') || lower === 'technician') {
+      } else if (lower.includes('reg') || lower === 'hamza' || lower.includes('registration') || lower.includes('hamza') || lower === 'technician') {
         user = await this.prisma.user.findFirst({ where: { username: 'reg.analyst' } });
       } else if (lower === 'qc' || lower === 'analyst' || lower === 'qcanalyst' || lower === 'qc.analyst') {
         user = await this.prisma.user.findFirst({ where: { username: 'qc.analyst' } });
@@ -182,42 +185,41 @@ export class AuthService {
       expiresIn: refreshTokenExpires,
     });
 
-    // Hash refresh token for storage
-    const salt = await bcrypt.genSalt(10);
-    const hashedRefreshToken = await bcrypt.hash(refreshToken, salt);
+    // Hash refresh token for storage (10 rounds)
+    const hashedRefreshToken = await bcrypt.hash(refreshToken, 10);
 
-    // Update user with last login time and active hashed refresh token
-    await this.prisma.user.update({
-      where: { id: user.id },
-      data: {
-        lastLogin: new Date(),
-        hashedRefreshToken,
-      },
-    });
-
-    // 21 CFR Part 11 Audit Trail for Login
+    // Update user lastLogin/token and write 21 CFR Part 11 login audit concurrently
     const userIdentifier = user.username ? `@${user.username}` : user.employeeId;
-    await this.prisma.auditTrail.create({
-      data: {
-        entityName: 'User',
-        entityId: user.id,
-        action: 'USER_LOGIN',
-        performedById: user.id,
-        performedByName: user.fullName,
-        role: user.role,
-        ipAddress: ipAddress || '127.0.0.1',
-        reasonForChange: `Personnel ${user.fullName} (${userIdentifier} - ${user.employeeId}) logged into laboratory QC portal`,
-        diffPayload: JSON.stringify({
-          username: user.username,
-          employeeId: user.employeeId,
+    await Promise.all([
+      this.prisma.user.update({
+        where: { id: user.id },
+        data: {
+          lastLogin: new Date(),
+          hashedRefreshToken,
+        },
+      }),
+      this.prisma.auditTrail.create({
+        data: {
+          entityName: 'User',
+          entityId: user.id,
+          action: 'USER_LOGIN',
+          performedById: user.id,
+          performedByName: user.fullName,
           role: user.role,
-          department: user.department,
-          assignedLab: user.assignedLab || 'ALL',
-          eventType: 'USER_LOGIN',
-          details: `User session authenticated successfully for ${user.fullName} (${userIdentifier})`,
-        }),
-      },
-    });
+          ipAddress: ipAddress || '127.0.0.1',
+          reasonForChange: `Personnel ${user.fullName} (${userIdentifier} - ${user.employeeId}) logged into laboratory QC portal`,
+          diffPayload: JSON.stringify({
+            username: user.username,
+            employeeId: user.employeeId,
+            role: user.role,
+            department: user.department,
+            assignedLab: user.assignedLab || 'ALL',
+            eventType: 'USER_LOGIN',
+            details: `User session authenticated successfully for ${user.fullName} (${userIdentifier})`,
+          }),
+        },
+      }).catch(() => null),
+    ]);
 
     return {
       accessToken,
@@ -393,7 +395,7 @@ export class AuthService {
         fullName: registerDto.fullName,
         employeeId: registerDto.employeeId.toUpperCase(),
         department: registerDto.department,
-        role: registerDto.role,
+        role: registerDto.role as any,
       },
       select: {
         id: true,

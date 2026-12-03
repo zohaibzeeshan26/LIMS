@@ -392,6 +392,11 @@ export class SamplesService {
   async findAll(query: SampleQueryDto, user?: any) {
     const where: any = {};
 
+    // Strict user-level isolation for QC_ANALYST: only samples explicitly assigned to them
+    if ((user?.role || '').toUpperCase() === 'QC_ANALYST') {
+      where.assignedToId = user.id;
+    }
+
     // Filter by Archival Status
     if (query.isArchived !== undefined) {
       where.isArchived = query.isArchived === 'true' || query.isArchived === true;
@@ -686,6 +691,9 @@ export class SamplesService {
       throw new NotFoundException(`Sample '${id}' not found in registry`);
     }
 
+    if ((user?.role || '').toUpperCase() === 'QC_ANALYST' && sample.assignedToId !== user.id) {
+      throw new ForbiddenException('Access Denied: You can only view samples assigned to you.');
+    }
 
     return sample;
   }
@@ -699,6 +707,10 @@ export class SamplesService {
 
     if (!existing) {
       throw new NotFoundException(`Sample '${id}' not found`);
+    }
+
+    if ((user?.role || '').toUpperCase() === 'QC_ANALYST' && existing.assignedToId !== user.id) {
+      throw new ForbiddenException('Access Denied: You cannot modify a sample not assigned to you.');
     }
 
     const { reasonForChange, ...updateData } = updateSampleDto;
@@ -886,6 +898,10 @@ export class SamplesService {
       where: { OR: [{ id: sampleId }, { sampleId }, { sampleCode: sampleId }] },
     });
     if (!sample) throw new NotFoundException(`Sample '${sampleId}' not found`);
+
+    if ((user?.role || '').toUpperCase() === 'QC_ANALYST' && sample.assignedToId !== user.id) {
+      throw new ForbiddenException('Access Denied: You cannot submit a sample not assigned to you.');
+    }
 
     const lab = await this.resolveLaboratory(dto.destinationLabId, dto.destinationLaboratory);
 

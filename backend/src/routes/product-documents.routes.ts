@@ -22,7 +22,7 @@ router.get(
 // Deletion updates & statuses
 router.get(
   '/updates/deletions',
-  requireAnyPermission('documents.approve_deletion', 'documents.delete', 'documents.view'),
+  requireAnyPermission('documents.approve_deletion', 'documents.delete'),
   productsController.getDeletionUpdates
 );
 
@@ -41,6 +41,13 @@ router.post(
   '/:id/reject-deletion',
   requirePermission('documents.approve_deletion'),
   productsController.rejectDeletion
+);
+
+// Withdraw pending deletion request (Requester / Documentation role)
+router.patch(
+  '/:id/withdraw-delete',
+  requireAnyPermission('documents.delete', 'documents.approve_deletion'),
+  productsController.withdrawDeletion
 );
 
 router.delete('/:id', requirePermission('documents.delete'), productsController.deleteDocument);

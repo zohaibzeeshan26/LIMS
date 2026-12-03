@@ -1,5 +1,10 @@
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
 
+let isLoggingOutGlobal = false;
+export function setIsLoggingOutFlag(val: boolean) {
+  isLoggingOutGlobal = val;
+}
+
 export const TOKEN_KEY = 'cp_lims_token';
 export const REFRESH_KEY = 'cp_lims_refresh_token';
 export const USER_KEY = 'cp_lims_user';
@@ -124,6 +129,9 @@ class ApiClient {
 
     // Check for 401 Unauthorized (Access token expired or invalid)
     if (response.status === 401) {
+      if (isLoggingOutGlobal) {
+        return undefined as unknown as T;
+      }
       const isAuthEndpoint = endpoint.includes('/auth/login') || endpoint.includes('/auth/refresh');
       if (!isAuthEndpoint) {
         const refreshToken = getStoredRefreshToken();

@@ -21,11 +21,11 @@ import {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { user, isLoading, logout } = useAuth();
+  const { user, isLoading, isLoggingOut, logout } = useAuth();
   const [mounted, setMounted] = useState(false);
   const [isAccessionOpen, setIsAccessionOpen] = useState(false);
 
-  const isPortalPage = pathname === '/';
+  const isPortalPage = pathname === '/' || pathname === '/portal';
   // Sidebar is shown on all workspace pages (dashboard, daily activity, samples, tasks, users, etc.)
   const showSidebar = !isPortalPage && pathname !== '/login';
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -60,18 +60,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   // Auto-redirect if unauthenticated on protected routes
   useEffect(() => {
-    if (!mounted) return;
+    if (!mounted || isLoggingOut) return;
     if (pathname === '/login') return;
     if (!user && !isLoading) {
       if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
         window.location.replace('/login');
       }
     }
-  }, [user, isLoading, pathname, mounted]);
+  }, [user, isLoading, isLoggingOut, pathname, mounted]);
 
   // If on login or change-password route, render bare layout without header or sidebar
   if (pathname === '/login' || pathname === '/change-password') {
     return <>{children}</>;
+  }
+
+  // Suppress "Authentication Required" or loading flash while logging out
+  if (isLoggingOut) {
+    return null;
   }
 
   // During SSR or initial client hydration / auth check, show loading spinner
@@ -154,6 +159,48 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
+  const normalizedRole = (user.role || '').toUpperCase();
+  const isQcAnalystUser = normalizedRole === 'QC_ANALYST';
+  const isSampleIntakeUser =
+    normalizedRole === 'LAB_TECHNICIAN' ||
+    normalizedRole === 'SAMPLE_REGISTRATION' ||
+    normalizedRole === 'SAMPLE_REGISTRATION_ANALYST' ||
+    (user.username || '').toLowerCase() === 'reg.analyst';
+
+  // Enforce direct route restriction: QC Analyst (@qc.analyst) always lands on Analyst Execution (/testing)
+  if (
+    isQcAnalystUser &&
+    (pathname === '/' ||
+      pathname.startsWith('/portal') ||
+      pathname.startsWith('/dashboard') ||
+      pathname.startsWith('/samples') ||
+      pathname.startsWith('/tasks') ||
+      pathname.startsWith('/assignments') ||
+      pathname.startsWith('/documentation-manager') ||
+      pathname.startsWith('/product-documentation'))
+  ) {
+    if (typeof window !== 'undefined') {
+      window.location.replace('/testing');
+    }
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+        <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
+      </div>
+    );
+  }
+
+  // Enforce direct route restriction: Sample Intake (@reg.analyst) cannot access Portal (/ or /portal)
+  if (isSampleIntakeUser && (pathname === '/' || pathname === '/portal')) {
+    if (typeof window !== 'undefined') {
+      window.location.replace('/samples');
+    }
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+        <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
+      </div>
+    );
+  }
+
   // Route-level permission guard (prevents direct URL navigation to unauthorized pages)
   if (!canAccessPath(user, pathname)) {
     const safeHome = getRoleDashboardPath(user);
@@ -188,9 +235,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   const hidePortalBackButton =
-    (user.role || '').toUpperCase() === 'DOCUMENTATION_MANAGER' ||
-    ((user.role || '').toUpperCase() !== 'SUPER_ADMIN' &&
-      (user.role || '').toUpperCase() !== 'ADMIN' &&
+    normalizedRole === 'DOCUMENTATION_MANAGER' ||
+    isSampleIntakeUser ||
+    isQcAnalystUser ||
+    (normalizedRole !== 'SUPER_ADMIN' &&
+      normalizedRole !== 'ADMIN' &&
       getPermittedWorkAreas(user).length <= 1);
 
   return (
@@ -224,7 +273,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
               {!hidePortalBackButton && (
                 <Link
-                  href="/"
+                  href="/portal"
                   className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 text-xs font-semibold shadow-2xs transition-all cursor-pointer"
                   title="Return to Main Portal"
                 >
@@ -236,7 +285,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {/* Brand Mark (visible on left when sidebar is collapsed) */}
               {(!showSidebar || !sidebarOpen) && (
                 <Link
-                  href={hidePortalBackButton ? '/documentation-manager' : '/'}
+                  href={isSampleIntakeUser ? '/samples' : isQcAnalystUser ? '/testing' : hidePortalBackButton ? '/documentation-manager' : '/'}
                   className="flex items-center gap-2 border-l border-slate-200 pl-3 group"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -255,32 +304,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               )}
             </div>
 
-            {/* Right: Authenticated User Badge & Sign Out */}
+            {/* Right: Sign Out */}
             <div className="flex items-center gap-1.5 sm:gap-2.5">
-              <div className="hidden md:flex items-center gap-2 px-2.5 py-1 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold">
-                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                <span className="truncate max-w-[140px] lg:max-w-[180px]">
-                  {(user?.fullName || 'Authorized Staff')
-                    .replace(/\s*\([^)]*\)/g, '')
-                    .trim()}
-                </span>
-                <span className="text-[10px] font-sans px-2 py-0.5 rounded-lg bg-white text-slate-700 border border-slate-200 font-semibold shadow-2xs">
-                  {user?.role === 'DOCUMENTATION_MANAGER'
-                    ? 'Documentation Manager'
-                    : user?.role === 'LAB_TECHNICIAN'
-                    ? 'Sample Intake'
-                    : user?.role === 'SUPER_ADMIN'
-                    ? 'Super Admin'
-                    : user?.role === 'ADMIN' || user?.role === 'HOD'
-                    ? 'HOD'
-                    : user?.role === 'DEPUTY_MANAGER'
-                    ? 'Deputy Manager'
-                    : user?.role
-                    ? user.role.replace(/_/g, ' ')
-                    : 'QC'}
-                </span>
-              </div>
-
               <button
                 onClick={() => logout()}
                 className="flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-200 text-xs font-semibold text-rose-600 transition-colors cursor-pointer shadow-2xs"

@@ -10,7 +10,7 @@ import { useAuth } from '@/context/AuthContext';
 import { getUserLabAccess } from '@/types/lims';
 import { samplingService } from '@/services/sampling.service';
 import { productService } from '@/services/product.service';
-import { cn } from '@/lib/utils';
+import { cn, formatCompactCount } from '@/lib/utils';
 import { getAllowedLabs, hasAnyPermission, hasPermission } from '@/lib/rbac';
 import {
   Home,
@@ -31,6 +31,7 @@ import {
   Activity,
   Clock,
   ChevronLeft,
+  BookOpen,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -173,13 +174,8 @@ function SidebarInner({ isOpen, onClose }: SidebarProps) {
 
   const canSeeDocTabs =
     isSuperAdmin ||
-    hasAnyPermission(user, [
-      'documents.view',
-      'documents.create_product',
-      'documents.upload',
-      'documents.delete',
-      'documents.approve_deletion',
-    ]);
+    userRole === 'ADMIN' ||
+    userRole === 'DOCUMENTATION_MANAGER';
 
   const { data: docDeletionUpdates = [] } = useQuery({
     queryKey: ['doc-deletion-requests'],
@@ -213,7 +209,7 @@ function SidebarInner({ isOpen, onClose }: SidebarProps) {
   }> = [
       {
         name: 'Portal',
-        href: '/',
+        href: '/portal',
         icon: Home,
       },
       {
@@ -272,6 +268,12 @@ function SidebarInner({ isOpen, onClose }: SidebarProps) {
         requiredAny: ['testing.view', 'testing.execute', 'testing.edit', 'testing.verify'],
       },
       {
+        name: 'Reference Documents',
+        href: '/testing/documentation',
+        icon: BookOpen,
+        requiredAny: ['testing.view'],
+      },
+      {
         name: 'Quality Review & CoA',
         href: '/quality-review',
         icon: FileCheck2,
@@ -281,14 +283,21 @@ function SidebarInner({ isOpen, onClose }: SidebarProps) {
     ];
 
   // Strictly filter menu items to only permitted modules for the active user
+  const isSampleIntake =
+    userRole === 'LAB_TECHNICIAN' ||
+    userRole === 'SAMPLE_REGISTRATION' ||
+    userRole === 'SAMPLE_REGISTRATION_ANALYST' ||
+    (user?.username || '').toLowerCase() === 'reg.analyst';
+
   const visibleItems = React.useMemo(() => {
     return menuItems.filter((item) => {
-      if (item.href === '/' && userRole === 'DOCUMENTATION_MANAGER') return false;
+      if (userRole === 'QC_ANALYST') return item.href === '/testing' || item.href === '/testing/documentation';
+      if ((item.href === '/' || item.href === '/portal') && (userRole === 'DOCUMENTATION_MANAGER' || isSampleIntake)) return false;
       if (isSuperAdmin) return true;
       if (!item.requiredAny || item.requiredAny.length === 0) return true;
       return hasAnyPermission(user, item.requiredAny);
     });
-  }, [menuItems, user, isSuperAdmin, userRole]);
+  }, [menuItems, user, isSuperAdmin, userRole, isSampleIntake]);
 
   return (
     <>
@@ -372,6 +381,7 @@ function SidebarInner({ isOpen, onClose }: SidebarProps) {
               <Link
                 key={item.name}
                 href={item.href}
+                prefetch={true}
                 onClick={() => {
                   if (typeof window !== 'undefined' && window.innerWidth < 1024) {
                     onClose && onClose();
@@ -424,15 +434,10 @@ function SidebarInner({ isOpen, onClose }: SidebarProps) {
             );
           })}
 
-          {/* Documentation Manager 3-Tab Navigation Section */}
+          {/* Documentation Manager 2-Tab Navigation Section (Restricted to Documentation Manager & Admin) */}
           {(isSuperAdmin ||
-            hasAnyPermission(user, [
-              'documents.view',
-              'documents.create_product',
-              'documents.upload',
-              'documents.delete',
-              'documents.approve_deletion',
-            ])) && (
+            userRole === 'ADMIN' ||
+            userRole === 'DOCUMENTATION_MANAGER') && (
             <div className="pt-3 pb-1">
               <div className="px-3 pb-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 flex items-center justify-between">
                 <span>Documentation Manager</span>
@@ -466,6 +471,7 @@ function SidebarInner({ isOpen, onClose }: SidebarProps) {
                     <Link
                       key={docTab.key}
                       href={docTab.href}
+                      prefetch={true}
                       onClick={() => {
                         if (typeof window !== 'undefined' && window.innerWidth < 1024) {
                           onClose && onClose();
@@ -534,13 +540,8 @@ function SidebarInner({ isOpen, onClose }: SidebarProps) {
                     <Link
                       key={lab.id}
                       href={labHref}
+                      prefetch={true}
                       onClick={() => {
-                        if (typeof window !== 'undefined') {
-                          sessionStorage.setItem('lab_security_auth', 'true');
-                          sessionStorage.setItem('lab_security_auth_time', Date.now().toString());
-                          sessionStorage.setItem(`lab_auth_${lab.id}`, 'true');
-                          sessionStorage.setItem('lab_security_active_lab', lab.id);
-                        }
                         if (typeof window !== 'undefined' && window.innerWidth < 1024) {
                           onClose && onClose();
                         }
@@ -562,23 +563,24 @@ function SidebarInner({ isOpen, onClose }: SidebarProps) {
                         <span className="truncate">{lab.name}</span>
                       </div>
                       {(() => {
+                        const totalByLab = metricsData?.byLab;
                         const count =
                           lab.id === 'general'
-                            ? (metricsData?.byLab?.general ?? 0)
+                            ? (totalByLab?.general ?? 0)
                             : lab.id === 'cephalosporin'
-                            ? (metricsData?.byLab?.cephalosporin ?? 0)
-                            : (metricsData?.byLab?.penicillin ?? 0);
+                            ? (totalByLab?.cephalosporin ?? 0)
+                            : (totalByLab?.penicillin ?? 0);
                         return (
                           <span
                             className={cn(
-                              'text-[10px] font-mono font-bold px-2 py-0.5 rounded-full shrink-0 transition-all duration-150',
+                              'text-[10px] font-mono font-bold px-2 py-0.5 rounded-full whitespace-nowrap shrink-0 transition-all duration-150',
                               isThisLabActive
                                 ? 'bg-white text-blue-700 shadow-xs ring-1 ring-white/30'
                                 : 'bg-white/10 text-slate-200 group-hover:bg-white/20'
                             )}
-                            title={`${count} registered sample${count === 1 ? '' : 's'}`}
+                            title={`${count.toLocaleString('en-US')} Total Sample${count === 1 ? '' : 's'}`}
                           >
-                            {count}
+                            {formatCompactCount(count)}
                           </span>
                         );
                       })()}

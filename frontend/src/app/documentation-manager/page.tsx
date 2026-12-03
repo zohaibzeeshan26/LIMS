@@ -15,6 +15,7 @@ import {
 } from '@/components/documentation/ProductFolderViewerModal';
 import { RoleRouteGuard } from '@/components/auth/RoleRouteGuard';
 import { Modal } from '@/components/ui/Modal';
+import { TablePagination } from '@/components/ui/TablePagination';
 import {
   FileText,
   UploadCloud,
@@ -963,72 +964,17 @@ function DocumentationManagerContent() {
                     </tbody>
                   </table>
 
-                  {/* Pagination Controls */}
+                  {/* Smart Truncated Pagination Controls */}
                   {totalFilteredProducts > 0 && (
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 mt-3 border-t border-slate-100 text-xs">
-                      <div className="text-slate-500 font-medium">
-                        Showing{' '}
-                        <span className="font-bold text-slate-800">
-                          {(safeCurrentPage - 1) * ITEMS_PER_PAGE + 1}
-                        </span>
-                        –
-                        <span className="font-bold text-slate-800">
-                          {Math.min(safeCurrentPage * ITEMS_PER_PAGE, totalFilteredProducts)}
-                        </span>{' '}
-                        of <span className="font-bold text-slate-800">{totalFilteredProducts.toLocaleString()}</span> products
-                      </div>
-
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <button
-                          type="button"
-                          disabled={safeCurrentPage <= 1}
-                          onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                          className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                        >
-                          Previous
-                        </button>
-
-                        {Array.from({ length: totalPages }, (_, idx) => idx + 1)
-                          .filter(
-                            (pageNum) =>
-                              pageNum === 1 ||
-                              pageNum === totalPages ||
-                              Math.abs(pageNum - safeCurrentPage) <= 1
-                          )
-                          .map((pageNum, idx, arr) => {
-                            const prev = arr[idx - 1];
-                            const showEllipsis = prev && pageNum - prev > 1;
-                            return (
-                              <React.Fragment key={pageNum}>
-                                {showEllipsis && (
-                                  <span className="px-1.5 text-slate-400">...</span>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => setCurrentPage(pageNum)}
-                                  className={cn(
-                                    'min-w-[32px] h-8 px-2 rounded-lg text-xs font-bold transition-colors cursor-pointer',
-                                    safeCurrentPage === pageNum
-                                      ? 'bg-[#0066FF] text-white shadow-2xs'
-                                      : 'border border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
-                                  )}
-                                >
-                                  {pageNum}
-                                </button>
-                              </React.Fragment>
-                            );
-                          })}
-
-                        <button
-                          type="button"
-                          disabled={safeCurrentPage >= totalPages}
-                          onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                          className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                        >
-                          Next
-                        </button>
-                      </div>
-                    </div>
+                    <TablePagination
+                      page={safeCurrentPage}
+                      limit={ITEMS_PER_PAGE}
+                      total={totalFilteredProducts}
+                      totalPages={totalPages}
+                      onPageChange={setCurrentPage}
+                      itemLabel="products"
+                      className="mt-3"
+                    />
                   )}
                 </div>
               )}

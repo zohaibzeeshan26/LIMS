@@ -13,7 +13,11 @@ interface RoleRouteGuardProps {
 }
 
 export function RoleRouteGuard({ allowedRoles, children, moduleName = 'This Module' }: RoleRouteGuardProps) {
-  const { user, isLoading } = useAuth();
+  const { user, isLoading, isLoggingOut } = useAuth();
+
+  if (isLoggingOut) {
+    return null;
+  }
 
   if (isLoading) {
     return (

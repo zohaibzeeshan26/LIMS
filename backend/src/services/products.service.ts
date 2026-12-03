@@ -67,6 +67,306 @@ export class ProductsService {
     });
   }
 
+  async getPaginatedProducts(query: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    searchBy?: string;
+    laboratory?: string;
+    category?: string;
+    fileType?: string;
+    recentlyUpdated?: boolean;
+  }) {
+    const page = Math.max(1, query.page || 1);
+    const limit = Math.min(100, Math.max(1, query.limit || 25));
+    const skip = (page - 1) * limit;
+    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+
+    const andConditions: any[] = [];
+
+    if (query.laboratory && query.laboratory.toUpperCase() !== 'ALL') {
+      andConditions.push({ laboratory: query.laboratory.toUpperCase() });
+    }
+
+    const trimmedSearch = query.search ? query.search.trim() : '';
+    const searchBy = (query.searchBy || 'ALL').toUpperCase();
+    const strippedVersion = trimmedSearch.replace(/^v/i, '');
+    const withVVersion = `v${strippedVersion}`;
+    const numericVersionMatch = /^\d+(\.0)?$/.test(strippedVersion)
+      ? parseInt(strippedVersion, 10)
+      : null;
+
+    const versionWhereClause = {
+      OR: [
+        { versionNumber: { equals: withVVersion, mode: 'insensitive' as const } },
+        { versionNumber: { equals: strippedVersion, mode: 'insensitive' as const } },
+        ...(numericVersionMatch !== null
+          ? [{ AND: [{ versionNumber: null }, { version: numericVersionMatch }] }]
+          : []),
+      ],
+    };
+
+    if (trimmedSearch) {
+      if (searchBy === 'NAME') {
+        andConditions.push({
+          OR: [
+            { brandName: { equals: trimmedSearch, mode: 'insensitive' } },
+            { genericName: { equals: trimmedSearch, mode: 'insensitive' } },
+            { atmCode: { equals: trimmedSearch, mode: 'insensitive' } },
+          ],
+        });
+      } else if (searchBy === 'DOC_NUMBER') {
+        andConditions.push({
+          documents: {
+            some: { documentNumber: { equals: trimmedSearch, mode: 'insensitive' } },
+          },
+        });
+      } else if (searchBy === 'VERSION') {
+        andConditions.push({
+          documents: {
+            some: versionWhereClause,
+          },
+        });
+      } else {
+        andConditions.push({
+          OR: [
+            { brandName: { equals: trimmedSearch, mode: 'insensitive' } },
+            { genericName: { equals: trimmedSearch, mode: 'insensitive' } },
+            { atmCode: { equals: trimmedSearch, mode: 'insensitive' } },
+            {
+              documents: {
+                some: {
+                  OR: [
+                    { documentNumber: { equals: trimmedSearch, mode: 'insensitive' } },
+                    ...versionWhereClause.OR,
+                  ],
+                },
+              },
+            },
+          ],
+        });
+      }
+    }
+
+    const activeCategory = query.category && query.category.toUpperCase() !== 'ALL' ? query.category.trim() : '';
+    if (activeCategory) {
+      andConditions.push({
+        documents: {
+          some: { category: { equals: activeCategory, mode: 'insensitive' } },
+        },
+      });
+    } else if (query.fileType && query.fileType.toUpperCase() !== 'ALL') {
+      const ft = query.fileType.toUpperCase();
+      if (ft === 'STP') {
+        andConditions.push({
+          documents: {
+            some: {
+              OR: [
+                { category: { contains: 'STP', mode: 'insensitive' } },
+                { fileName: { contains: 'stp', mode: 'insensitive' } },
+              ],
+            },
+          },
+        });
+      } else if (ft === 'CALC') {
+        andConditions.push({
+          documents: {
+            some: {
+              OR: [
+                { category: { contains: 'CALCULATION', mode: 'insensitive' } },
+                { fileName: { endsWith: '.xlsx', mode: 'insensitive' } },
+                { fileName: { endsWith: '.xls', mode: 'insensitive' } },
+              ],
+            },
+          },
+        });
+      } else if (ft === 'COA') {
+        andConditions.push({
+          documents: {
+            some: {
+              OR: [
+                { category: { contains: 'COA', mode: 'insensitive' } },
+                { fileName: { contains: 'coa', mode: 'insensitive' } },
+              ],
+            },
+          },
+        });
+      }
+    }
+
+    if (query.recentlyUpdated) {
+      andConditions.push({
+        documents: {
+          some: {
+            OR: [
+              { updatedAt: { gte: sevenDaysAgo } },
+              { createdAt: { gte: sevenDaysAgo } },
+            ],
+          },
+        },
+      });
+    }
+
+    const where = andConditions.length > 0 ? { AND: andConditions } : {};
+
+    const [
+      products,
+      total,
+      totalProducts,
+      totalAttachedFiles,
+      pendingDeletions,
+      recentlyUpdatedCount,
+      labGroups,
+    ] = await Promise.all([
+      prisma.product.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: [{ brandName: 'asc' }, { createdAt: 'desc' }],
+        include: {
+          _count: {
+            select: { documents: true },
+          },
+          documents: {
+            orderBy: { createdAt: 'desc' },
+            take: trimmedSearch || activeCategory ? 50 : 5,
+            select: {
+              id: true,
+              title: true,
+              fileName: true,
+              fileSize: true,
+              mimeType: true,
+              category: true,
+              documentNumber: true,
+              versionNumber: true,
+              version: true,
+              versionNotes: true,
+              uploadedById: true,
+              uploadedByName: true,
+              isCurrent: true,
+              deleteRequested: true,
+              deleteRequestedAt: true,
+              deleteRequestedById: true,
+              deleteRequestedByName: true,
+              deleteReason: true,
+              deleteStatus: true,
+              createdAt: true,
+              updatedAt: true,
+            },
+          },
+        },
+      }),
+      prisma.product.count({ where }),
+      prisma.product.count(),
+      prisma.productDocument.count(),
+      prisma.productDocument.count({
+        where: {
+          OR: [{ deleteRequested: true }, { deleteStatus: 'PENDING' }],
+        },
+      }),
+      prisma.productDocument.count({
+        where: {
+          OR: [
+            { updatedAt: { gte: sevenDaysAgo } },
+            { createdAt: { gte: sevenDaysAgo } },
+          ],
+        },
+      }),
+      prisma.product.groupBy({
+        by: ['laboratory'],
+        _count: { _all: true },
+      }),
+    ]);
+
+    const labCounts = {
+      ALL: totalProducts,
+      GENERAL: 0,
+      PENICILLIN: 0,
+      CEPHALOSPORIN: 0,
+    };
+    for (const g of labGroups) {
+      const key = (g.laboratory || 'GENERAL').toUpperCase();
+      if (key === 'GENERAL') labCounts.GENERAL += g._count._all;
+      else if (key === 'PENICILLIN') labCounts.PENICILLIN += g._count._all;
+      else if (key === 'CEPHALOSPORIN') labCounts.CEPHALOSPORIN += g._count._all;
+    }
+
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+
+    const isDocMatch = (doc: any) => {
+      let matchedBySearch = false;
+      if (trimmedSearch) {
+        const docNum = (doc.documentNumber || '').trim().toLowerCase();
+        const verNum = (doc.versionNumber || `v${doc.version || 1}.0`).trim().toLowerCase();
+        const termLower = trimmedSearch.toLowerCase();
+        const matchesDocNum = docNum === termLower;
+        const matchesVer =
+          verNum === withVVersion.toLowerCase() || verNum === strippedVersion.toLowerCase();
+        if (searchBy === 'DOC_NUMBER') matchedBySearch = matchesDocNum;
+        else if (searchBy === 'VERSION') matchedBySearch = matchesVer;
+        else if (searchBy === 'ALL') matchedBySearch = matchesDocNum || matchesVer;
+      }
+      const matchedByCategory = activeCategory
+        ? (doc.category || '').trim().toLowerCase() === activeCategory.toLowerCase()
+        : false;
+      return matchedBySearch || matchedByCategory;
+    };
+
+    return {
+      data: products.map((prod) => {
+        const sortedDocs =
+          trimmedSearch || activeCategory
+            ? [...prod.documents].sort((a, b) => Number(isDocMatch(b)) - Number(isDocMatch(a)))
+            : prod.documents;
+        return {
+          ...prod,
+          documents: sortedDocs,
+          currentDocument: sortedDocs[0] || null,
+          totalDocuments: prod._count.documents,
+        };
+      }),
+      total,
+      page,
+      limit,
+      totalPages,
+      counts: {
+        totalProducts,
+        totalAttachedFiles,
+        pendingDeletions,
+        recentlyUpdated: recentlyUpdatedCount,
+        labs: labCounts,
+      },
+    };
+  }
+
+  async searchProducts(q: string, laboratory?: string, limit: number = 25) {
+    const safeLimit = Math.min(50, Math.max(1, limit));
+    const where: any = {};
+    if (laboratory && laboratory.toUpperCase() !== 'ALL') {
+      where.laboratory = laboratory.toUpperCase();
+    }
+    if (q) {
+      where.OR = [
+        { brandName: { contains: q, mode: 'insensitive' } },
+        { genericName: { contains: q, mode: 'insensitive' } },
+        { atmCode: { contains: q, mode: 'insensitive' } },
+      ];
+    }
+
+    return prisma.product.findMany({
+      where,
+      take: safeLimit,
+      orderBy: { brandName: 'asc' },
+      select: {
+        id: true,
+        brandName: true,
+        genericName: true,
+        atmCode: true,
+        laboratory: true,
+      },
+    });
+  }
+
   async getProductById(id: string) {
     let product = await prisma.product.findUnique({
       where: { id },
@@ -318,12 +618,26 @@ export class ProductsService {
 
     // Determine document version for this specific file
     const matchingDocs = product.documents.filter(
-      (d) => d.fileName.toLowerCase() === data.file.originalname.toLowerCase()
+      (d: any) => d.fileName.toLowerCase() === data.file.originalname.toLowerCase()
     );
     const maxVersion = matchingDocs.length > 0
-      ? Math.max(...matchingDocs.map((d) => d.version))
+      ? Math.max(...matchingDocs.map((d: any) => d.version))
       : 0;
     const nextVersion = maxVersion + 1;
+    const incomingDocNumber = data.documentNumber?.trim() || null;
+    const incomingVersionNumber = data.versionNumber?.trim() || `v${nextVersion}.0`;
+
+    // GMP validation: prevent duplicate Document Number + Version Number on the same product
+    if (incomingDocNumber) {
+      const hasDuplicateDocVersion = product.documents.some(
+        (d: any) =>
+          (d.documentNumber || '').trim().toLowerCase() === incomingDocNumber.toLowerCase() &&
+          (d.versionNumber || `v${d.version || 1}.0`).trim().toLowerCase() === incomingVersionNumber.toLowerCase()
+      );
+      if (hasDuplicateDocVersion) {
+        throw new AppError('This Document Number and Version already exists for this product.', 409);
+      }
+    }
 
     // Only supersede previous revision if the exact same file name was uploaded again
     if (matchingDocs.length > 0) {
@@ -413,6 +727,41 @@ export class ProductsService {
     });
 
     return documents;
+  }
+
+  async getPaginatedDocumentHistory(productId: string, page: number = 1, limit: number = 50) {
+    const safePage = Math.max(1, page);
+    const safeLimit = Math.min(100, Math.max(1, limit));
+    const skip = (safePage - 1) * safeLimit;
+
+    const [documents, total] = await Promise.all([
+      prisma.productDocument.findMany({
+        where: { productId },
+        skip,
+        take: safeLimit,
+        orderBy: [{ createdAt: 'desc' }, { version: 'desc' }],
+        include: {
+          uploadedBy: {
+            select: {
+              id: true,
+              fullName: true,
+              employeeId: true,
+              role: true,
+              department: true,
+            },
+          },
+        },
+      }),
+      prisma.productDocument.count({ where: { productId } }),
+    ]);
+
+    return {
+      data: documents,
+      total,
+      page: safePage,
+      limit: safeLimit,
+      totalPages: Math.max(1, Math.ceil(total / safeLimit)),
+    };
   }
 
   async getCurrentDocumentByProductId(productId: string) {
@@ -857,6 +1206,73 @@ export class ProductsService {
     return {
       success: true,
       message: `Deletion request for "${doc.fileName}" REJECTED by ${approverRoleLabel} (${approverName}). Document retained and deletion prevented.`,
+      document: updated,
+    };
+  }
+
+  async withdrawDeletion(id: string, user: any) {
+    const doc = await prisma.productDocument.findUnique({
+      where: { id },
+    });
+
+    if (!doc) {
+      throw new AppError('Document not found', 404);
+    }
+
+    if (!doc.deleteRequested && doc.deleteStatus !== 'PENDING') {
+      throw new AppError('Only pending deletion requests can be withdrawn.', 400);
+    }
+
+    const userRole = (user?.role || '').toUpperCase();
+    const isAdminOrApprover = ['SUPER_ADMIN', 'ADMIN', 'HOD'].includes(userRole);
+    if (
+      doc.deleteRequestedById &&
+      user?.id &&
+      doc.deleteRequestedById !== user.id &&
+      !isAdminOrApprover
+    ) {
+      throw new AppError('You can only withdraw your own pending deletion request.', 403);
+    }
+
+    const updated = await prisma.productDocument.update({
+      where: { id },
+      data: {
+        deleteRequested: false,
+        deleteStatus: null,
+        deleteReason: null,
+        deleteRequestedById: null,
+        deleteRequestedByName: null,
+        deleteRequestedAt: null,
+        deleteApprovedById: null,
+        deleteApprovedByName: null,
+        deleteApprovedAt: null,
+        deleteRejectionReason: null,
+      },
+    });
+
+    try {
+      await prisma.auditTrail.create({
+        data: {
+          entityName: 'ProductDocument',
+          entityId: id,
+          action: 'PRODUCT_DOCUMENT_DELETION_WITHDRAWN',
+          performedById: user?.id || null,
+          performedByName: user?.fullName || user?.username || 'Documentation Manager',
+          role: userRole || 'DOCUMENTATION_MANAGER',
+          reasonForChange: `Pending deletion request for "${doc.fileName}" (v${doc.version}.0) was withdrawn by ${user?.fullName || user?.username || 'requester'}. Document remains active.`,
+          diffPayload: JSON.stringify({
+            docId: id,
+            fileName: doc.fileName,
+            previousStatus: 'PENDING',
+            newStatus: 'WITHDRAWN',
+          }),
+        },
+      });
+    } catch (auditErr) {}
+
+    return {
+      success: true,
+      message: `Deletion request for "${doc.fileName}" has been withdrawn.`,
       document: updated,
     };
   }

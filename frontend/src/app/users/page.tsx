@@ -45,7 +45,7 @@ const ALL_ROLES: { value: Role; label: string; desc: string; badgeColor: string 
   { value: 'ADMIN' as Role, label: 'Admin', desc: 'Main system administrator (manages users & access)', badgeColor: 'bg-slate-100 text-slate-800 border-slate-300' },
   { value: 'MANAGER' as Role, label: 'Manager (QC Manager)', desc: 'All operational work across users (no HOD/Admin/Superadmin access)', badgeColor: 'bg-purple-50 text-purple-700 border-purple-200 font-bold' },
   { value: 'DEPUTY_MANAGER' as Role, label: 'Deputy Manager', desc: 'Supervisory management, test assignment & verification', badgeColor: 'bg-indigo-50/70 text-indigo-600 border-indigo-200 font-semibold' },
-  { value: 'SHIFT_INCHARGE' as Role, label: 'Assistant Manager', desc: 'All operational work across users (no HOD/Admin/Superadmin access)', badgeColor: 'bg-cyan-50 text-cyan-700 border-cyan-200 font-semibold' },
+  { value: 'ASSISTANT_MANAGER' as Role, label: 'Assistant Manager', desc: 'All operational work across users (no HOD/Admin/Superadmin access)', badgeColor: 'bg-cyan-50 text-cyan-700 border-cyan-200 font-semibold' },
   { value: 'DOCUMENTATION_MANAGER' as Role, label: 'Documentation Manager', desc: 'Uploads and synchronizes product documentation dossiers', badgeColor: 'bg-teal-50 text-teal-700 border-teal-200 font-semibold' },
   { value: 'DATA_ENTRY_OPERATOR' as Role, label: 'Data Entry Operator', desc: 'Document & product entry only (no testing, delete, or approval)', badgeColor: 'bg-teal-50 text-teal-700 border-teal-200 font-semibold' },
   { value: 'TESTING_ANALYST' as Role, label: 'Sr. Analyst (Senior Analyst)', desc: 'Assigned sample testing, result entry & submission only', badgeColor: 'bg-sky-50 text-sky-700 border-sky-200 font-semibold' },
@@ -68,7 +68,7 @@ function getUserRolePriority(u: { role?: string; username?: string; fullName?: s
   // 3. Deputy Manager
   if (r === 'DEPUTY_MANAGER' || un === 'deputy.manager' || fn.includes('deputy manager')) return 3;
   // 4. Assistant Manager
-  if (r === 'SHIFT_INCHARGE' || r === 'ASSISTANT_MANAGER' || un === 'shift.incharge' || fn.includes('assistant manager')) return 4;
+  if (r === 'SHIFT_INCHARGE' || r === 'ASSISTANT_MANAGER' || un === 'assistant.manager' || un === 'shift.incharge' || fn.includes('assistant manager')) return 4;
   // 5. Documentation Manager
   if (r === 'DOCUMENTATION_MANAGER' || un === 'doc.manager' || fn.includes('documentation manager') || fn.includes('documentation officer')) return 5;
   // 6. Sr Analyst
@@ -412,10 +412,10 @@ export default function UserManagementPage() {
         }
       );
     }
-    if (role === 'SHIFT_INCHARGE' || (role as string) === 'ASSISTANT_MANAGER' || un === 'shift.incharge') {
+    if (role === 'SHIFT_INCHARGE' || (role as string) === 'ASSISTANT_MANAGER' || un === 'assistant.manager' || un === 'shift.incharge') {
       return (
-        ALL_ROLES.find((r) => r.value === 'SHIFT_INCHARGE') || {
-          value: 'SHIFT_INCHARGE' as Role,
+        ALL_ROLES.find((r) => r.value === 'ASSISTANT_MANAGER') || {
+          value: 'ASSISTANT_MANAGER' as Role,
           label: 'Assistant Manager',
           desc: 'Shift operations & bench supervision',
           badgeColor: 'bg-cyan-50 text-cyan-700 border-cyan-200 font-semibold',

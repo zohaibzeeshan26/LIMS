@@ -24,7 +24,7 @@ export class CategoriesController {
   }
 
   @Post()
-  @Roles(Role.ADMIN, Role.QA_MANAGER)
+  @Roles(Role.ADMIN)
   @ApiOperation({ summary: 'Create a new test monograph / compendial specification' })
   create(@Body() dto: CreateSpecificationDto, @Request() req: any) {
     return this.categoriesService.create(dto, req.user);

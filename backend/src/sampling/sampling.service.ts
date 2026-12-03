@@ -2,7 +2,7 @@ import { Injectable, NotFoundException, ConflictException, BadRequestException, 
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateSampleDto } from './dto/create-sample.dto';
 import { UpdateSampleDto } from './dto/update-sample.dto';
-import { SubmissionDestination, SubmissionStatus, SampleStatus, Priority, Role } from '@prisma/client';
+import { Prisma, SubmissionDestination, SubmissionStatus, SampleStatus, Priority, Role } from '@prisma/client';
 import { SubmitSampleDto, UpdateSubmissionStatusDto } from './dto/submit-sample.dto';
 
 @Injectable()
@@ -179,7 +179,6 @@ export class SamplingService {
       role === 'ADMIN' ||
       role === 'SUPER_ADMIN' ||
       role === 'HOD' ||
-      role === 'AUDITOR' ||
       role === 'DEPUTY_MANAGER' ||
       role === 'DOCUMENTATION_MANAGER' ||
       role === 'LAB_TECHNICIAN' ||
@@ -402,7 +401,13 @@ export class SamplingService {
 
   async findAll(query: any, user?: any) {
     const where: any = {};
+    const andConditions: any[] = [];
     const userAssignedLab = this.getUserAssignedLab(user);
+
+    // Strict user-level isolation for QC_ANALYST: only samples explicitly assigned to them
+    if ((user?.role || '').toUpperCase() === 'QC_ANALYST') {
+      where.assignedToId = user.id;
+    }
 
     if (query.status) {
       if (typeof query.status === 'string' && query.status.includes(',')) {
@@ -415,7 +420,12 @@ export class SamplingService {
     if (query.sampleType || query.stage || query.stageType) {
       const s = (query.stageType || query.stage || query.sampleType)?.trim();
       if (s) {
-        where.stageType = { contains: s, mode: 'insensitive' };
+        andConditions.push({
+          OR: [
+            { stageType: { equals: s, mode: 'insensitive' } },
+            { stageType: { endsWith: `] ${s}`, mode: 'insensitive' } },
+          ],
+        });
       }
     }
     if (query.priority) {
@@ -454,29 +464,43 @@ export class SamplingService {
       }
     }
 
-    // Specific searches
+    // Specific searches (combined with strict AND logic)
     if (query.sampleId) {
-      where.sampleCode = { contains: query.sampleId.trim(), mode: 'insensitive' };
+      const sid = query.sampleId.trim();
+      if (sid) {
+        andConditions.push({
+          OR: [
+            { accessionNo: { contains: sid, mode: 'insensitive' } },
+            { sampleCode: { contains: sid, mode: 'insensitive' } },
+            { sampleId: { contains: sid, mode: 'insensitive' } },
+            { recordNumber: { contains: sid, mode: 'insensitive' } },
+          ],
+        });
+      }
     }
 
     if (query.nomenclature) {
-      where.OR = [
-        { nomenclature: { contains: query.nomenclature.trim(), mode: 'insensitive' } },
-        { materialName: { contains: query.nomenclature.trim(), mode: 'insensitive' } },
-      ];
+      const nom = query.nomenclature.trim();
+      if (nom) {
+        andConditions.push({
+          OR: [
+            { nomenclature: { contains: nom, mode: 'insensitive' } },
+            { materialName: { contains: nom, mode: 'insensitive' } },
+          ],
+        });
+      }
     }
 
     if (query.batchNumber) {
       const bTerm = query.batchNumber.trim();
-      const batchCond = [
-        { lotNumber: { contains: bTerm, mode: 'insensitive' } },
-        { batch: { batchNumber: { contains: bTerm, mode: 'insensitive' } } },
-      ];
-      if (where.OR) {
-        where.AND = [{ OR: where.OR }, { OR: batchCond }];
-        delete where.OR;
-      } else {
-        where.OR = batchCond;
+      if (bTerm) {
+        andConditions.push({
+          OR: [
+            { lotNumber: { contains: bTerm, mode: 'insensitive' } },
+            { batchLotNumber: { contains: bTerm, mode: 'insensitive' } },
+            { batch: { batchNumber: { contains: bTerm, mode: 'insensitive' } } },
+          ],
+        });
       }
     }
 
@@ -551,59 +575,68 @@ export class SamplingService {
       }
 
       if (sectionCond.length > 0) {
-        const fullSectionCriteria: any[] = [{ OR: sectionCond }];
+        andConditions.push({ OR: sectionCond });
         if (excludeCond.length > 0) {
-          fullSectionCriteria.push({ NOT: { OR: excludeCond } });
-        }
-
-        if (where.AND) {
-          where.AND.push(...fullSectionCriteria);
-        } else if (where.OR) {
-          where.AND = [{ OR: where.OR }, ...fullSectionCriteria];
-          delete where.OR;
-        } else {
-          where.AND = fullSectionCriteria;
+          andConditions.push({ NOT: { OR: excludeCond } });
         }
       }
     }
 
-    // Date range filter
+    // Date range filter (inclusive local lab time 00:00:00.000 to 23:59:59.999)
+    const parseLocalFilterDate = (raw: string, endOfDay: boolean): Date | null => {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((raw || '').trim());
+      if (m) {
+        const y = Number(m[1]);
+        const mo = Number(m[2]) - 1;
+        const d = Number(m[3]);
+        return endOfDay ? new Date(y, mo, d, 23, 59, 59, 999) : new Date(y, mo, d, 0, 0, 0, 0);
+      }
+      const dt = new Date(raw);
+      if (isNaN(dt.getTime())) return null;
+      if (endOfDay) dt.setHours(23, 59, 59, 999);
+      else dt.setHours(0, 0, 0, 0);
+      return dt;
+    };
+
     if (query.startDate || query.endDate) {
       const dateFilter: any = {};
       if (query.startDate) {
-        dateFilter.gte = new Date(query.startDate);
+        const startDt = parseLocalFilterDate(query.startDate, false);
+        if (startDt) dateFilter.gte = startDt;
       }
       if (query.endDate) {
-        const end = new Date(query.endDate);
-        end.setHours(23, 59, 59, 999);
-        dateFilter.lte = end;
+        const endDt = parseLocalFilterDate(query.endDate, true);
+        if (endDt) dateFilter.lte = endDt;
       }
-      where.samplingDate = dateFilter;
+      if (dateFilter.gte || dateFilter.lte) {
+        where.samplingDate = dateFilter;
+      }
     }
 
     // General multi-field search
     if (query.search) {
       const s = query.search.trim();
-      const searchConditions = [
-        { sampleCode: { contains: s, mode: 'insensitive' } },
-        { accessionNo: { contains: s, mode: 'insensitive' } },
-        { nomenclature: { contains: s, mode: 'insensitive' } },
-        { materialName: { contains: s, mode: 'insensitive' } },
-        { lotNumber: { contains: s, mode: 'insensitive' } },
-        { submittedBy: { contains: s, mode: 'insensitive' } },
-        { barcode: { contains: s, mode: 'insensitive' } },
-        { sourceSupplier: { contains: s, mode: 'insensitive' } },
-        { batch: { batchNumber: { contains: s, mode: 'insensitive' } } },
-      ];
-
-      if (where.AND) {
-        where.AND.push({ OR: searchConditions });
-      } else if (where.OR) {
-        where.AND = [{ OR: where.OR }, { OR: searchConditions }];
-        delete where.OR;
-      } else {
-        where.OR = searchConditions;
+      if (s) {
+        andConditions.push({
+          OR: [
+            { sampleCode: { contains: s, mode: 'insensitive' } },
+            { sampleId: { contains: s, mode: 'insensitive' } },
+            { accessionNo: { contains: s, mode: 'insensitive' } },
+            { nomenclature: { contains: s, mode: 'insensitive' } },
+            { materialName: { contains: s, mode: 'insensitive' } },
+            { lotNumber: { contains: s, mode: 'insensitive' } },
+            { batchLotNumber: { contains: s, mode: 'insensitive' } },
+            { submittedBy: { contains: s, mode: 'insensitive' } },
+            { barcode: { contains: s, mode: 'insensitive' } },
+            { sourceSupplier: { contains: s, mode: 'insensitive' } },
+            { batch: { batchNumber: { contains: s, mode: 'insensitive' } } },
+          ],
+        });
       }
+    }
+
+    if (andConditions.length > 0) {
+      where.AND = andConditions;
     }
 
     // Sorting
@@ -621,13 +654,13 @@ export class SamplingService {
       'createdAt',
       'status',
     ];
-    const sortBy = allowedSortFields.includes(query.sortBy) ? query.sortBy : 'accessionNo';
-    const sortOrder = query.sortOrder?.toLowerCase() === 'desc' ? 'desc' : 'asc';
+    const sortBy = allowedSortFields.includes(query.sortBy) ? query.sortBy : 'createdAt';
+    const sortOrder = query.sortOrder?.toLowerCase() === 'asc' ? 'asc' : 'desc';
     const orderBy: any = [{ [sortBy]: sortOrder }, { createdAt: sortOrder }];
 
     // Pagination
     const page = Math.max(1, parseInt(query.page || '1', 10));
-    const limit = Math.min(100, Math.max(1, parseInt(query.limit || '10', 10)));
+    const limit = Math.min(100, Math.max(1, parseInt(query.limit || '25', 10)));
     const skip = (page - 1) * limit;
 
     const [total, data] = await Promise.all([
@@ -721,6 +754,9 @@ export class SamplingService {
       throw new NotFoundException(`Sample with identifier '${idOrCode}' not found`);
     }
 
+    if ((user?.role || '').toUpperCase() === 'QC_ANALYST' && sample.assignedToId !== user.id) {
+      throw new ForbiddenException('Access Denied: You can only view samples assigned to you.');
+    }
 
     return sample;
   }
@@ -738,6 +774,10 @@ export class SamplingService {
     });
     if (!existing) {
       throw new NotFoundException(`Sample with ID or code ${id} not found`);
+    }
+
+    if ((user?.role || '').toUpperCase() === 'QC_ANALYST' && existing.assignedToId !== user.id) {
+      throw new ForbiddenException('Access Denied: You cannot modify a sample not assigned to you.');
     }
 
     const { reasonForChange, ...updateData } = updateSampleDto;
@@ -850,11 +890,47 @@ export class SamplingService {
       },
     });
 
-    const [generalCount, penicillinCount, cephalosporinCount] = await Promise.all([
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+
+    const [
+      generalCount,
+      penicillinCount,
+      cephalosporinCount,
+      generalMonthCount,
+      penicillinMonthCount,
+      cephalosporinMonthCount,
+      generalTodayCount,
+      penicillinTodayCount,
+      cephalosporinTodayCount,
+    ] = await Promise.all([
       this.prisma.sample.count({ where: { laboratoryType: 'GENERAL' } }),
       this.prisma.sample.count({ where: { laboratoryType: 'PENICILLIN' } }),
       this.prisma.sample.count({
         where: {
+          OR: [
+            { laboratoryType: 'CEPHALOSPORIN' },
+            { laboratoryType: 'SAF' },
+          ],
+        },
+      }),
+      this.prisma.sample.count({ where: { laboratoryType: 'GENERAL', samplingDate: { gte: monthStart } } }),
+      this.prisma.sample.count({ where: { laboratoryType: 'PENICILLIN', samplingDate: { gte: monthStart } } }),
+      this.prisma.sample.count({
+        where: {
+          samplingDate: { gte: monthStart },
+          OR: [
+            { laboratoryType: 'CEPHALOSPORIN' },
+            { laboratoryType: 'SAF' },
+          ],
+        },
+      }),
+      this.prisma.sample.count({ where: { laboratoryType: 'GENERAL', samplingDate: { gte: todayStart } } }),
+      this.prisma.sample.count({ where: { laboratoryType: 'PENICILLIN', samplingDate: { gte: todayStart } } }),
+      this.prisma.sample.count({
+        where: {
+          samplingDate: { gte: todayStart },
           OR: [
             { laboratoryType: 'CEPHALOSPORIN' },
             { laboratoryType: 'SAF' },
@@ -876,6 +952,18 @@ export class SamplingService {
       cephalosporin: cephalosporinCount,
     };
 
+    const byLabCurrentMonth = {
+      general: generalMonthCount,
+      penicillin: penicillinMonthCount,
+      cephalosporin: cephalosporinMonthCount,
+    };
+
+    const byLabToday = {
+      general: generalTodayCount,
+      penicillin: penicillinTodayCount,
+      cephalosporin: cephalosporinTodayCount,
+    };
+
     return {
       total,
       received,
@@ -887,7 +975,49 @@ export class SamplingService {
       activeBatches,
       totalBatches,
       byLab,
+      byLabCurrentMonth,
+      byLabToday,
     };
+  }
+
+  async getMonthlyCounts(laboratory?: string, user?: any) {
+    const userAssignedLab = this.getUserAssignedLab(user);
+    const targetLab = userAssignedLab !== 'ALL' ? userAssignedLab : laboratory;
+    const rawLab = targetLab?.toUpperCase();
+    const normalizedLab =
+      rawLab === 'SEF' || rawLab === 'SAF' || rawLab === 'CP' || rawLab?.includes('CEPH')
+        ? 'CEPHALOSPORIN'
+        : rawLab === 'PENICILLIN' || rawLab === 'PL' || rawLab === 'PEN'
+        ? 'PENICILLIN'
+        : rawLab === 'GENERAL' || rawLab === 'GL' || rawLab === 'GEN'
+        ? 'GENERAL'
+        : undefined;
+
+    const labFilter =
+      normalizedLab === 'CEPHALOSPORIN'
+        ? Prisma.sql`WHERE "laboratoryType"::text IN ('CEPHALOSPORIN', 'SAF')`
+        : normalizedLab
+        ? Prisma.sql`WHERE "laboratoryType"::text = ${normalizedLab}`
+        : Prisma.empty;
+
+    const rows = await this.prisma.$queryRaw<{ month_key: string; cnt: bigint }[]>(
+      Prisma.sql`
+        SELECT to_char(date_trunc('month', "samplingDate"), 'YYYY-MM') AS month_key,
+               COUNT(*)::bigint AS cnt
+        FROM "samples"
+        ${labFilter}
+        GROUP BY 1
+        ORDER BY 1 DESC
+      `
+    );
+
+    const months: Record<string, number> = {};
+    for (const row of rows) {
+      if (row.month_key) {
+        months[row.month_key] = Number(row.cnt || 0);
+      }
+    }
+    return { months };
   }
 
   async submitToWorkflow(sampleId: string, dto: SubmitSampleDto, user: any) {
@@ -897,6 +1027,10 @@ export class SamplingService {
     });
     if (!sample) {
       throw new NotFoundException(`Sample with ID ${sampleId} not found`);
+    }
+
+    if ((user?.role || '').toUpperCase() === 'QC_ANALYST' && sample.assignedToId !== user.id) {
+      throw new ForbiddenException('Access Denied: You cannot submit a sample not assigned to you.');
     }
 
     const userAssignedLab = this.getUserAssignedLab(user);
@@ -1046,6 +1180,10 @@ export class SamplingService {
     });
     if (!existing) {
       throw new NotFoundException(`Submission with ID ${submissionId} not found`);
+    }
+
+    if ((user?.role || '').toUpperCase() === 'QC_ANALYST' && existing.sample?.assignedToId !== user.id) {
+      throw new ForbiddenException('Access Denied: You cannot update a submission for a sample not assigned to you.');
     }
 
     // Valid status transitions
