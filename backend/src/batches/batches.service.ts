@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateBatchDto } from './dto/create-batch.dto';
 import { IssueCoaDto } from './dto/create-coa.dto';
@@ -8,8 +8,63 @@ import * as crypto from 'crypto';
 export class BatchesService {
   constructor(private prisma: PrismaService) {}
 
-  async findAll() {
+  private getUserAssignedLab(user?: any): 'GENERAL' | 'PENICILLIN' | 'CEPHALOSPORIN' | 'ALL' {
+    if (!user) return 'ALL';
+    const role = (user.role || '').toUpperCase();
+    if (
+      role === 'ADMIN' ||
+      role === 'SUPER_ADMIN' ||
+      role === 'HOD' ||
+      role === 'MANAGER' ||
+      role === 'QC_MANAGER' ||
+      role === 'DOCUMENTATION_MANAGER'
+    ) {
+      return 'ALL';
+    }
+    if (role === 'DEPUTY_MANAGER') {
+      const a = (user.assignedLab || '').toString().toUpperCase();
+      if (a.includes('PEN')) return 'PENICILLIN';
+      if (a.includes('CEPH') || a.includes('SAF')) return 'CEPHALOSPORIN';
+      if (a.includes('GEN')) return 'GENERAL';
+      return 'ALL';
+    }
+    if (
+      role === 'ASSISTANT_MANAGER' ||
+      role === 'SHIFT_INCHARGE' ||
+      role === 'LAB_TECHNICIAN' ||
+      role === 'SAMPLE_INTAKE' ||
+      role === 'SAMPLE_REGISTRATION' ||
+      role === 'SAMPLE_REGISTRATION_ANALYST' ||
+      role === 'QC_ANALYST' ||
+      role === 'ANALYST' ||
+      role === 'TESTING_ANALYST'
+    ) {
+      const a = (user.assignedLab || '').toString().toUpperCase();
+      if (a.includes('PEN')) return 'PENICILLIN';
+      if (a.includes('CEPH') || a.includes('SAF')) return 'CEPHALOSPORIN';
+      return 'GENERAL';
+    }
+    return 'ALL';
+  }
+
+  async findAll(user?: any) {
+    const userAssignedLab = this.getUserAssignedLab(user);
+    const where: any =
+      userAssignedLab !== 'ALL'
+        ? {
+            samples: {
+              some: {
+                laboratoryType:
+                  userAssignedLab === 'CEPHALOSPORIN'
+                    ? { in: ['CEPHALOSPORIN', 'SAF'] }
+                    : (userAssignedLab as any),
+              },
+            },
+          }
+        : {};
+
     return this.prisma.batch.findMany({
+      where,
       include: {
         samples: {
           select: {
@@ -17,6 +72,7 @@ export class BatchesService {
             sampleCode: true,
             materialName: true,
             sampleType: true,
+            laboratoryType: true,
             status: true,
             tests: { select: { id: true, status: true, resultStatus: true } },
           },
@@ -36,7 +92,7 @@ export class BatchesService {
     });
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, user?: any) {
     const batch = await this.prisma.batch.findUnique({
       where: { id },
       include: {
@@ -61,6 +117,16 @@ export class BatchesService {
     });
 
     if (!batch) throw new NotFoundException('Batch not found');
+
+    const userAssignedLab = this.getUserAssignedLab(user);
+    if (userAssignedLab !== 'ALL') {
+      const allowed = userAssignedLab === 'CEPHALOSPORIN' ? ['CEPHALOSPORIN', 'SAF'] : [userAssignedLab];
+      const matchesLab = batch.samples.some((s: any) => allowed.includes((s.laboratoryType || '').toUpperCase()));
+      if (!matchesLab) {
+        throw new ForbiddenException('Access Denied: This batch belongs to another laboratory.');
+      }
+    }
+
     return batch;
   }
 

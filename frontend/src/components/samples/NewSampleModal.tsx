@@ -165,7 +165,6 @@ export const sampleFormSchema = z
       .min(1, 'Expiry Date is required')
       .refine((v) => parseDateDDMMYYYY(v) !== null, 'Enter a valid date (dd/mm/yyyy)'),
     submittedBy: z.string().trim().min(1, 'Submitted By is required'),
-    sourceDepartment: z.string().trim().min(1, 'Please select a Source Department / Area'),
     materialCode: z.string().trim().optional(),
     batchSize: z
       .string()
@@ -181,7 +180,6 @@ export const sampleFormSchema = z
         },
         'Batch Size must be a positive number'
       ),
-    batchSizeUnit: z.string().trim().optional(),
     receivedBy: z.string().trim().min(1, 'Received By is required'),
     samplingLocation: z.string().optional(),
     storageCondition: z.string().optional(),
@@ -243,19 +241,6 @@ export const sampleFormSchema = z
           path: ['customUnit'],
         });
       }
-    }
-
-    // 4. Validate Batch Size Unit if Batch Size is entered
-    if (
-      data.batchSize &&
-      data.batchSize.trim().length > 0 &&
-      (!data.batchSizeUnit || data.batchSizeUnit.trim().length === 0)
-    ) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: 'Select a batch size unit',
-        path: ['batchSizeUnit'],
-      });
     }
   });
 
@@ -363,8 +348,8 @@ export function NewSampleModal({
   };
 
   const loggedInReceivedBy = useMemo(() => {
-    const raw = (user?.fullName || 'Hamza Farooq').replace(/\s*\([^)]*\)/g, '').trim();
-    return raw || 'Hamza Farooq';
+    const raw = (user?.fullName || 'Sami').replace(/\s*\([^)]*\)/g, '').trim();
+    return raw || 'Sami';
   }, [user?.fullName]);
 
   const initialSection: LabSection | '' =
@@ -387,10 +372,8 @@ export function NewSampleModal({
     mfgDate: '',
     expDate: '',
     submittedBy: '',
-    sourceDepartment: '',
     materialCode: '',
     batchSize: '',
-    batchSizeUnit: '',
     receivedBy: loggedInReceivedBy,
     samplingLocation: '',
     storageCondition: '',
@@ -454,10 +437,8 @@ export function NewSampleModal({
         mfgDate: '',
         expDate: '',
         submittedBy: '',
-        sourceDepartment: '',
         materialCode: '',
         batchSize: '',
-        batchSizeUnit: '',
         receivedBy: loggedInReceivedBy,
         samplingLocation: '',
         storageCondition: '',
@@ -480,7 +461,6 @@ export function NewSampleModal({
   const watchedSampleType = watch('sampleType');
   const watchedUnit = watch('unit');
   const watchedPriority = watch('priority');
-  const watchedSourceDepartment = watch('sourceDepartment');
   const watchedBatchId = watch('batchId');
   const debouncedManualId = useDebounce(watchedCustomId, 400);
 
@@ -710,7 +690,7 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
               ? { name: 'Cephalosporin Lab Analyst', id: 'EMP-004' }
               : labKey === 'PENICILLIN'
               ? { name: 'Penicillin Lab Analyst', id: 'EMP-005' }
-              : { name: 'Zubair Raza', id: 'EMP-003' };
+              : { name: 'Rizwan', id: 'EMP-003' };
 
           const defaultProtocol =
             sec === 'semi-base'
@@ -796,10 +776,8 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
         mfgDate: '',
         expDate: '',
         submittedBy: '',
-        sourceDepartment: '',
         materialCode: '',
         batchSize: '',
-        batchSizeUnit: '',
         receivedBy: loggedInReceivedBy,
       });
 
@@ -865,12 +843,9 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
     const activeSec = (selectedSection || data.section || 'semi-base') as LabSection;
     const sectionTagLocal = activeSec === 'formulation' ? '[Formulation]' : '[Semi Basics]';
     const stageWithSection = `${sectionTagLocal} ${finalStage}`;
-    const deptTag = data.sourceDepartment?.trim() ? `[Dept: ${data.sourceDepartment.trim()}]` : '';
     const codeTag = data.materialCode?.trim() ? `[Code: ${data.materialCode.trim()}]` : '';
-    const batchSizeWithUnit = data.batchSize?.trim()
-      ? `${data.batchSize.trim()} ${data.batchSizeUnit?.trim() || ''}`.trim()
-      : '';
-    const sizeTag = batchSizeWithUnit ? `[Batch Size: ${batchSizeWithUnit}]` : '';
+    const batchSizeText = data.batchSize?.trim() || '';
+    const sizeTag = batchSizeText ? `[Batch Size: ${batchSizeText}]` : '';
     const payload: any = {
       laboratory: labToSend,
       section: activeSec,
@@ -890,11 +865,10 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
       expDate: toISODateString(data.expDate.trim()),
       submittedBy: data.submittedBy.trim(),
       receivedBy: loggedInReceivedBy,
-      samplingLocation: data.sourceDepartment.trim(),
       storageCondition: data.storageCondition ? data.storageCondition.trim() : undefined,
       priority: data.priority,
       testSpecificationIds: data.testSpecificationIds || [],
-      remarks: [sectionTagLocal, deptTag, codeTag, sizeTag, data.remarks?.trim()].filter(Boolean).join(' '),
+      remarks: [sectionTagLocal, codeTag, sizeTag, data.remarks?.trim()].filter(Boolean).join(' '),
     };
 
     createMutation.mutate(payload);
@@ -925,10 +899,8 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
       mfgDate: '',
       expDate: '',
       submittedBy: '',
-      sourceDepartment: '',
       materialCode: '',
       batchSize: '',
-      batchSizeUnit: '',
       receivedBy: loggedInReceivedBy,
     });
     onClose();
@@ -1356,51 +1328,25 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
 
             <div id="batchSize-container" className="sm:col-span-3">
               <label className="block text-xs font-bold text-slate-800 mb-1">
-                Batch Size & Unit
+                Batch Size
               </label>
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  id="batchSize"
-                  autoComplete="off"
-                  {...register('batchSize')}
-                  className={cn(
-                    'w-full min-w-0 px-2.5 py-2 text-xs font-mono rounded-lg border outline-none transition-all',
-                    errors.batchSize
-                      ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20 text-slate-900'
-                      : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 bg-white text-slate-800'
-                  )}
-                />
-                <select
-                  id="batchSizeUnit"
-                  {...register('batchSizeUnit')}
-                  aria-label="Batch Size Unit"
-                  className={cn(
-                    'w-24 shrink-0 px-2 py-2 text-xs rounded-lg border outline-none bg-white font-medium transition-all',
-                    !watch('batchSizeUnit') ? 'text-slate-400' : 'text-slate-800',
-                    errors.batchSizeUnit
-                      ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20'
-                      : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900'
-                  )}
-                >
-                  <option value="" disabled>
-                    Unit...
-                  </option>
-                  <option value="Tablets" className="text-slate-800">Tablets</option>
-                  <option value="Capsules" className="text-slate-800">Capsules</option>
-                  <option value="kg" className="text-slate-800">kg</option>
-                  <option value="g" className="text-slate-800">g</option>
-                  <option value="L" className="text-slate-800">L</option>
-                  <option value="mL" className="text-slate-800">mL</option>
-                  <option value="Vials" className="text-slate-800">Vials</option>
-                  <option value="Bottles" className="text-slate-800">Bottles</option>
-                </select>
-              </div>
-              {(errors.batchSize || errors.batchSizeUnit) && (
+              <input
+                type="text"
+                inputMode="decimal"
+                id="batchSize"
+                autoComplete="off"
+                {...register('batchSize')}
+                className={cn(
+                  'w-full min-w-0 px-2.5 py-2 text-xs font-mono rounded-lg border outline-none transition-all',
+                  errors.batchSize
+                    ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20 text-slate-900'
+                    : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 bg-white text-slate-800'
+                )}
+              />
+              {errors.batchSize && (
                 <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1 font-medium">
                   <AlertCircle className="h-3 w-3 shrink-0" />
-                  <span>{errors.batchSize?.message || errors.batchSizeUnit?.message}</span>
+                  <span>{errors.batchSize.message}</span>
                 </p>
               )}
             </div>
@@ -1768,8 +1714,8 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
             </div>
           </div>
 
-          {/* Section 7: Personnel & Traceability (Submitted By, Source Department / Area & Locked Received By) */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          {/* Section 7: Personnel & Traceability (Submitted By & Locked Received By) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div id="submittedBy-container">
               <label className="block text-xs font-bold text-slate-800 mb-1 flex items-center gap-1.5">
                 <User className="h-3.5 w-3.5 text-navy-900" />
@@ -1791,52 +1737,6 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
                 <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1 font-medium">
                   <AlertCircle className="h-3 w-3 shrink-0" />
                   <span>{errors.submittedBy.message}</span>
-                </p>
-              )}
-            </div>
-
-            <div id="sourceDepartment-container">
-              <label className="block text-xs font-bold text-slate-800 mb-1 flex items-center gap-1.5">
-                <Building className="h-3.5 w-3.5 text-navy-900" />
-                <span>Source Department / Area <span className="text-red-500">*</span></span>
-              </label>
-              <select
-                id="sourceDepartment"
-                {...register('sourceDepartment')}
-                className={cn(
-                  'w-full px-2.5 py-2 text-xs rounded-lg border outline-none bg-white font-medium transition-all',
-                  !watchedSourceDepartment ? 'text-slate-400' : 'text-slate-800',
-                  errors.sourceDepartment
-                    ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20'
-                    : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900'
-                )}
-              >
-                <option value="" disabled>
-                  Select Department / Area...
-                </option>
-                <option value="Warehouse / Raw Material Store" className="text-slate-800">
-                  Warehouse / Raw Material Store
-                </option>
-                <option value="Production / Manufacturing" className="text-slate-800">
-                  Production / Manufacturing
-                </option>
-                <option value="Packaging" className="text-slate-800">
-                  Packaging
-                </option>
-                <option value="Quality Assurance (QA)" className="text-slate-800">
-                  Quality Assurance (QA)
-                </option>
-                <option value="Stability" className="text-slate-800">
-                  Stability
-                </option>
-                <option value="Vendor / External" className="text-slate-800">
-                  Vendor / External
-                </option>
-              </select>
-              {errors.sourceDepartment && (
-                <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1 font-medium">
-                  <AlertCircle className="h-3 w-3 shrink-0" />
-                  <span>{errors.sourceDepartment.message}</span>
                 </p>
               )}
             </div>
@@ -2096,10 +1996,6 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
                   <span className="font-mono text-slate-900">MFG: {pendingConfirmationData.mfgDate} | EXP: {pendingConfirmationData.expDate}</span>
                 </div>
                 <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-                  <span className="text-slate-500 font-medium">Source Department / Area:</span>
-                  <span className="font-semibold text-slate-900">{pendingConfirmationData.sourceDepartment}</span>
-                </div>
-                <div className="flex items-center justify-between border-b border-slate-200 pb-2">
                   <span className="text-slate-500 font-medium">Submitted By:</span>
                   <span className="font-semibold text-slate-900">{pendingConfirmationData.submittedBy}</span>
                 </div>
@@ -2122,7 +2018,7 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
                   <div className="flex items-center justify-between border-b border-slate-200 pb-2">
                     <span className="text-slate-500 font-medium">Batch Size:</span>
                     <span className="font-mono font-semibold text-slate-900">
-                      {pendingConfirmationData.batchSize} {pendingConfirmationData.batchSizeUnit || ''}
+                      {pendingConfirmationData.batchSize}
                     </span>
                   </div>
                 )}

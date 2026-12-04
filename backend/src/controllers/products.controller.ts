@@ -57,12 +57,73 @@ export const uploadPdfMiddleware = multer({
 // Alias for backwards compatibility
 export const uploadWordMiddleware = uploadPdfMiddleware;
 
+function getUserAssignedLab(user: any): string {
+  const role = String(user?.role || '').toUpperCase();
+  if (
+    role === 'ADMIN' ||
+    role === 'SUPER_ADMIN' ||
+    role === 'HOD' ||
+    role === 'MANAGER' ||
+    role === 'QC_MANAGER' ||
+    role === 'DOCUMENTATION_MANAGER'
+  ) {
+    return 'ALL';
+  }
+  const raw = String(user?.assignedLab || '').toUpperCase();
+  if (role === 'DEPUTY_MANAGER') {
+    if (raw.includes('PEN')) return 'PENICILLIN';
+    if (raw.includes('CEPH')) return 'CEPHALOSPORIN';
+    if (raw.includes('GEN')) return 'GENERAL';
+    return 'ALL';
+  }
+  const singleLabRoles = [
+    'ASSISTANT_MANAGER',
+    'SHIFT_INCHARGE',
+    'LAB_TECHNICIAN',
+    'SAMPLE_INTAKE',
+    'SAMPLE_REGISTRATION',
+    'SAMPLE_REGISTRATION_ANALYST',
+    'QC_ANALYST',
+    'ANALYST',
+    'TESTING_ANALYST',
+  ];
+  if (raw.includes('PEN')) return 'PENICILLIN';
+  if (raw.includes('CEPH')) return 'CEPHALOSPORIN';
+  if (raw.includes('GEN') || singleLabRoles.includes(role)) return 'GENERAL';
+  return 'ALL';
+}
+
+function assertLabAccess(user: any, targetLab?: string | null): void {
+  const assignedLab = getUserAssignedLab(user);
+  if (assignedLab === 'ALL') return;
+  const normalizedTarget = String(targetLab || 'GENERAL').toUpperCase();
+  if (normalizedTarget !== assignedLab) {
+    throw new AppError(
+      `Access denied: Your account is restricted to ${assignedLab} Lab only.`,
+      403
+    );
+  }
+}
+
 export class ProductsController {
   async getAllProducts(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const search = req.query.search as string | undefined;
       const searchBy = req.query.searchBy as string | undefined;
-      const laboratory = req.query.laboratory as string | undefined;
+      const requestedLab = req.query.laboratory as string | undefined;
+      const assignedLab = getUserAssignedLab(req.user);
+      if (
+        assignedLab !== 'ALL' &&
+        requestedLab &&
+        requestedLab.toUpperCase() !== 'ALL' &&
+        requestedLab.toUpperCase() !== assignedLab
+      ) {
+        throw new AppError(
+          `Access denied: Your account is restricted to ${assignedLab} Lab only.`,
+          403
+        );
+      }
+      const laboratory = assignedLab !== 'ALL' ? assignedLab : requestedLab;
       const category = req.query.category as string | undefined;
       const fileType = req.query.fileType as string | undefined;
       const recentlyUpdated = req.query.recentlyUpdated === 'true';
@@ -94,7 +155,20 @@ export class ProductsController {
   async searchProducts(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const q = String(req.query.q || '').trim();
-      const laboratory = req.query.laboratory ? String(req.query.laboratory) : undefined;
+      const requestedLab = req.query.laboratory ? String(req.query.laboratory) : undefined;
+      const assignedLab = getUserAssignedLab(req.user);
+      if (
+        assignedLab !== 'ALL' &&
+        requestedLab &&
+        requestedLab.toUpperCase() !== 'ALL' &&
+        requestedLab.toUpperCase() !== assignedLab
+      ) {
+        throw new AppError(
+          `Access denied: Your account is restricted to ${assignedLab} Lab only.`,
+          403
+        );
+      }
+      const laboratory = assignedLab !== 'ALL' ? assignedLab : requestedLab;
       const limit = req.query.limit ? parseInt(String(req.query.limit), 10) : 25;
       const results = await productsService.searchProducts(q, laboratory, isNaN(limit) ? 25 : limit);
       res.json(results);
@@ -107,6 +181,7 @@ export class ProductsController {
     try {
       const id = String(req.params.id);
       const product = await productsService.getProductById(id);
+      assertLabAccess(req.user, product.laboratory);
       res.json(product);
     } catch (err) {
       next(err);
@@ -115,6 +190,13 @@ export class ProductsController {
 
   async createProduct(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
+      const assignedLab = getUserAssignedLab(req.user);
+      if (assignedLab !== 'ALL') {
+        if (req.body?.laboratory) {
+          assertLabAccess(req.user, String(req.body.laboratory));
+        }
+        req.body = { ...req.body, laboratory: assignedLab };
+      }
       const product = await productsService.createProduct(req.body, req.user);
       res.status(201).json({
         success: true,
@@ -140,11 +222,17 @@ export class ProductsController {
         throw new AppError('Document file is required', 400);
       }
 
+      const assignedLab = getUserAssignedLab(req.user);
+      if (assignedLab !== 'ALL' && laboratory) {
+        assertLabAccess(req.user, String(laboratory));
+      }
+      const effectiveLab = assignedLab !== 'ALL' ? assignedLab : laboratory;
+
       const document = await productsService.uploadDocument({
         productId,
         title,
         versionNotes,
-        laboratory,
+        laboratory: effectiveLab,
         labName,
         docType: docType || category,
         documentNumber,
@@ -166,6 +254,8 @@ export class ProductsController {
   async getProductDocuments(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const id = String(req.params.id);
+      const product = await productsService.getProductById(id);
+      assertLabAccess(req.user, product.laboratory);
       const pageParam = req.query.page ? parseInt(String(req.query.page), 10) : undefined;
       const limitParam = req.query.limit ? parseInt(String(req.query.limit), 10) : undefined;
 
@@ -189,6 +279,8 @@ export class ProductsController {
   async getCurrentDocument(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const id = String(req.params.id);
+      const product = await productsService.getProductById(id);
+      assertLabAccess(req.user, product.laboratory);
       const doc = await productsService.getCurrentDocumentByProductId(id);
       if (!doc) {
         res.status(404).json({ message: 'No document found for this product' });
@@ -204,6 +296,7 @@ export class ProductsController {
     try {
       const id = String(req.params.id);
       const doc = await productsService.getDocumentById(id);
+      assertLabAccess(req.user, doc.product?.laboratory);
       res.json(doc);
     } catch (err) {
       next(err);
@@ -213,6 +306,8 @@ export class ProductsController {
   async streamDocumentFile(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const id = String(req.params.id);
+      const docDetails = await productsService.getDocumentById(id);
+      assertLabAccess(req.user, docDetails.product?.laboratory);
       const fileInfo = await productsService.getDocumentFileDetails(id);
 
       const isInline = req.query.inline === 'true' || req.query.view === 'true';
@@ -323,6 +418,8 @@ export class ProductsController {
   async deleteDocument(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const id = String(req.params.id);
+      const docDetails = await productsService.getDocumentById(id);
+      assertLabAccess(req.user, docDetails.product?.laboratory);
       const reason = req.body?.reason ? String(req.body.reason) : undefined;
       const result = await productsService.deleteDocument(id, req.user, reason);
       res.json(result);
@@ -334,6 +431,8 @@ export class ProductsController {
   async deleteProduct(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const id = String(req.params.id);
+      const product = await productsService.getProductById(id);
+      assertLabAccess(req.user, product.laboratory);
       const result = await productsService.deleteProduct(id, req.user);
       res.json(result);
     } catch (err) {

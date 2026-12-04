@@ -1,3 +1,5 @@
+import { canAccessDocumentationManagement } from './roleRouting';
+
 export interface PermissionMeta {
   key: string;
   label: string;
@@ -187,6 +189,8 @@ export function getAllowedLabs(user: RbacUserLike | null | undefined): string[] 
   const allLabs = ['GENERAL', 'PENICILLIN', 'CEPHALOSPORIN'];
   if (!user) return allLabs;
 
+  const role = (user.role || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
+
   const normalizeLab = (raw: string): string => {
     const up = raw.trim().toUpperCase();
     if (up === 'ALL' || up === 'ALL_LABS' || up === 'ALL LABS') return 'ALL';
@@ -195,6 +199,36 @@ export function getAllowedLabs(user: RbacUserLike | null | undefined): string[] 
     if (up === 'SAF' || up === 'SEF' || up === 'CP' || up.includes('CEPH')) return 'CEPHALOSPORIN';
     return up;
   };
+
+  if (role === 'DOCUMENTATION_MANAGER') {
+    return allLabs;
+  }
+
+  if (role === 'DEPUTY_MANAGER') {
+    if (user.assignedLab) {
+      const norm = normalizeLab(user.assignedLab);
+      if (allLabs.includes(norm)) return [norm];
+    }
+    return allLabs;
+  }
+
+  if (
+    role === 'ASSISTANT_MANAGER' ||
+    role === 'SHIFT_INCHARGE' ||
+    role === 'LAB_TECHNICIAN' ||
+    role === 'SAMPLE_INTAKE' ||
+    role === 'SAMPLE_REGISTRATION' ||
+    role === 'SAMPLE_REGISTRATION_ANALYST' ||
+    role === 'QC_ANALYST' ||
+    role === 'ANALYST' ||
+    role === 'TESTING_ANALYST'
+  ) {
+    if (user.assignedLab) {
+      const norm = normalizeLab(user.assignedLab);
+      if (allLabs.includes(norm)) return [norm];
+    }
+    return ['GENERAL'];
+  }
 
   if (Array.isArray(user.allowedLabs) && user.allowedLabs.length > 0) {
     const mapped = user.allowedLabs.map(normalizeLab);
@@ -250,8 +284,7 @@ export function canAccessPath(user: RbacUserLike | null | undefined, pathname: s
   if (pathname.startsWith('/tasks')) return hasAnyPermission(user, ['tasks.view', 'tasks.assign', 'tasks.edit']);
   if (pathname.startsWith('/testing')) return hasAnyPermission(user, ['testing.view', 'testing.execute', 'testing.edit', 'testing.verify']);
   if (pathname.startsWith('/documentation-manager') || pathname.startsWith('/product-documentation')) {
-    const r = (user.role || '').toUpperCase();
-    return r === 'SUPER_ADMIN' || r === 'ADMIN' || r === 'DOCUMENTATION_MANAGER';
+    return canAccessDocumentationManagement(user.role);
   }
   if (pathname.startsWith('/quality-review') || pathname.startsWith('/batches') || pathname.startsWith('/coa')) {
     return hasAnyPermission(user, ['batches.view', 'batches.create', 'batches.approve']);

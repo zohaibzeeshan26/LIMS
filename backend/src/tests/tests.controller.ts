@@ -54,7 +54,7 @@ export class TestsController {
   }
 
   @Patch(':id/verify')
-  @Roles(Role.ADMIN, Role.QA_MANAGER)
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.HOD, Role.MANAGER, Role.DEPUTY_MANAGER, Role.ASSISTANT_MANAGER, Role.SHIFT_INCHARGE, Role.QA_MANAGER)
   @ApiOperation({ summary: 'QA / Senior QC Verification of analytical test' })
   verifyTest(@Param('id') id: string, @Request() req: any) {
     return this.testsService.verifyTest(id, req.user);

@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { productService } from '@/services/product.service';
-import { Product, ProductDocument } from '@/types/lims';
+import { Product, ProductDocument, getUserLabAccess } from '@/types/lims';
+import { useAuth } from '@/context/AuthContext';
 import { RoleRouteGuard } from '@/components/auth/RoleRouteGuard';
 import { DOCUMENT_CATEGORIES } from '@/components/documentation/ProductFolderViewerModal';
 import { cn } from '@/lib/utils';
@@ -45,13 +46,23 @@ interface ExtendedDocItem extends ProductDocument {
 }
 
 export default function TestingDocumentationRepositoryPage() {
+  const { user } = useAuth();
+  const userLabAccess = getUserLabAccess(user);
+  const isLabRestricted = userLabAccess !== 'ALL';
+
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedLab, setSelectedLab] = useState<string>('ALL');
+  const [selectedLab, setSelectedLab] = useState<string>(isLabRestricted ? userLabAccess : 'ALL');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [selectedFileType, setSelectedFileType] = useState<string>('ALL');
   const [viewMode, setViewMode] = useState<'products' | 'flat'>('products');
   const [expandedProductIds, setExpandedProductIds] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    if (isLabRestricted) {
+      setSelectedLab(userLabAccess);
+    }
+  }, [isLabRestricted, userLabAccess]);
 
   // Active Document Reader Modal state
   const [activeViewingDoc, setActiveViewingDoc] = useState<ExtendedDocItem | null>(null);
@@ -366,23 +377,29 @@ export default function TestingDocumentationRepositoryPage() {
             <div className="text-[10px] text-slate-500 mt-0.5">STPs, FPS, Working Sheets</div>
           </div>
 
-          <div className="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-2xs">
-            <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">General Lab</div>
-            <div className="text-xl font-bold text-blue-700 mt-1">{stats.generalLabDocs}</div>
-            <div className="text-[10px] text-slate-500 mt-0.5">Available Documents</div>
-          </div>
+          {(!isLabRestricted || userLabAccess === 'GENERAL') && (
+            <div className="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-2xs">
+              <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">General Lab</div>
+              <div className="text-xl font-bold text-blue-700 mt-1">{stats.generalLabDocs}</div>
+              <div className="text-[10px] text-slate-500 mt-0.5">Available Documents</div>
+            </div>
+          )}
 
-          <div className="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-2xs">
-            <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Penicillin Lab</div>
-            <div className="text-xl font-bold text-amber-700 mt-1">{stats.penLabDocs}</div>
-            <div className="text-[10px] text-slate-500 mt-0.5">Available Documents</div>
-          </div>
+          {(!isLabRestricted || userLabAccess === 'PENICILLIN') && (
+            <div className="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-2xs">
+              <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Penicillin Lab</div>
+              <div className="text-xl font-bold text-amber-700 mt-1">{stats.penLabDocs}</div>
+              <div className="text-[10px] text-slate-500 mt-0.5">Available Documents</div>
+            </div>
+          )}
 
-          <div className="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-2xs">
-            <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Cephalosporin Lab</div>
-            <div className="text-xl font-bold text-purple-700 mt-1">{stats.cephLabDocs}</div>
-            <div className="text-[10px] text-slate-500 mt-0.5">Available Documents</div>
-          </div>
+          {(!isLabRestricted || userLabAccess === 'CEPHALOSPORIN') && (
+            <div className="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-2xs">
+              <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Cephalosporin Lab</div>
+              <div className="text-xl font-bold text-purple-700 mt-1">{stats.cephLabDocs}</div>
+              <div className="text-[10px] text-slate-500 mt-0.5">Available Documents</div>
+            </div>
+          )}
         </div>
 
         {/* Search & Filter Toolbar */}
@@ -447,13 +464,22 @@ export default function TestingDocumentationRepositoryPage() {
             {/* Laboratory select */}
             <select
               value={selectedLab}
-              onChange={(e) => setSelectedLab(e.target.value)}
-              className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 focus:outline-none focus:border-teal-600 cursor-pointer"
+              onChange={(e) => {
+                if (!isLabRestricted) setSelectedLab(e.target.value);
+              }}
+              disabled={isLabRestricted}
+              className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 focus:outline-none focus:border-teal-600 cursor-pointer disabled:opacity-80 disabled:cursor-not-allowed"
             >
-              <option value="ALL">All Laboratories</option>
-              <option value="GENERAL">General Lab</option>
-              <option value="PENICILLIN">Penicillin Lab</option>
-              <option value="CEPHALOSPORIN">Cephalosporin Lab</option>
+              {!isLabRestricted && <option value="ALL">All Laboratories</option>}
+              {(!isLabRestricted || userLabAccess === 'GENERAL') && (
+                <option value="GENERAL">General Lab</option>
+              )}
+              {(!isLabRestricted || userLabAccess === 'PENICILLIN') && (
+                <option value="PENICILLIN">Penicillin Lab</option>
+              )}
+              {(!isLabRestricted || userLabAccess === 'CEPHALOSPORIN') && (
+                <option value="CEPHALOSPORIN">Cephalosporin Lab</option>
+              )}
             </select>
 
             {/* Category select */}

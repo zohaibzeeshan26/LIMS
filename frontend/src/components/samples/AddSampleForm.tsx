@@ -324,7 +324,7 @@ export function AddSampleForm({
               ? { name: 'Cephalosporin Lab Analyst', id: 'EMP-004' }
               : labKey === 'PENICILLIN'
               ? { name: 'Penicillin Lab Analyst', id: 'EMP-005' }
-              : { name: 'Zubair Raza', id: 'EMP-003' };
+              : { name: 'Rizwan', id: 'EMP-003' };
 
           const defaultProtocol =
             sec === 'semi-base'

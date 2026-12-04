@@ -9,7 +9,7 @@ import { samplingService } from '@/services/sampling.service';
 import { userService } from '@/services/user.service';
 import { Modal } from '@/components/ui/Modal';
 import { cn } from '@/lib/utils';
-import { getSampleSection } from '@/types/lims';
+import { getSampleSection, getUserLabAccess } from '@/types/lims';
 import { formatDateTime } from '@/lib/date';
 import { AnalystUserOption, isAnalystRole } from '@/lib/analysts';
 import { auditService } from '@/services/audit.service';
@@ -222,7 +222,7 @@ const DEFAULT_INITIAL_TASKS: TaskItem[] = [
     sampleName: 'Paracetamol 500mg Coated Tablets',
     laboratory: 'GENERAL',
     section: 'formulation',
-    assignedAnalystName: 'Zubair Raza',
+    assignedAnalystName: 'Rizwan',
     assignedAnalystId: 'EMP-003',
     testProtocol: 'Uniformity of Dosage Units & Hardness Test',
     priority: 'ROUTINE',
@@ -240,7 +240,7 @@ const DEFAULT_INITIAL_TASKS: TaskItem[] = [
     mfgDate: '2026-10-01T00:00:00.000Z',
     expDate: '2028-10-01T00:00:00.000Z',
     submittedBy: 'Plant Production',
-    receivedBy: 'Zubair Raza',
+    receivedBy: 'Rizwan',
   },
   {
     id: 'tsk-005',
@@ -303,7 +303,7 @@ const DEFAULT_INITIAL_TASKS: TaskItem[] = [
     sampleName: 'Ibuprofen BP Active Raw Material',
     laboratory: 'GENERAL',
     section: 'semi-base',
-    assignedAnalystName: 'Zubair Raza',
+    assignedAnalystName: 'Rizwan',
     assignedAnalystId: 'EMP-003',
     testProtocol: 'Loss on Drying (LOD) & Water Content by KF',
     priority: 'URGENT',
@@ -321,7 +321,7 @@ const DEFAULT_INITIAL_TASKS: TaskItem[] = [
     mfgDate: '2026-09-10T00:00:00.000Z',
     expDate: '2028-09-10T00:00:00.000Z',
     submittedBy: 'Warehouse Intake',
-    receivedBy: 'Zubair Raza',
+    receivedBy: 'Rizwan',
   },
   {
     id: 'tsk-008',
@@ -357,7 +357,7 @@ const DEFAULT_INITIAL_TASKS: TaskItem[] = [
     sampleName: 'Magnesium Stearate BP (Compaction Excipient)',
     laboratory: 'GENERAL',
     section: 'semi-base',
-    assignedAnalystName: 'Zubair Raza',
+    assignedAnalystName: 'Rizwan',
     assignedAnalystId: 'EMP-003',
     testProtocol: 'Loss on Drying (LOD) & Heavy Metals Screen',
     priority: 'ROUTINE',
@@ -375,7 +375,7 @@ const DEFAULT_INITIAL_TASKS: TaskItem[] = [
     mfgDate: '2026-08-01T00:00:00.000Z',
     expDate: '2029-08-01T00:00:00.000Z',
     submittedBy: 'Warehouse Intake',
-    receivedBy: 'Zubair Raza',
+    receivedBy: 'Rizwan',
   },
   {
     id: 'tsk-010',
@@ -425,13 +425,27 @@ function TaskAssignmentPageInner() {
   const searchParams = useSearchParams();
   const labParam = searchParams.get('lab')?.toLowerCase();
   const sectionParam = searchParams.get('section')?.toLowerCase();
+  const userLabAccess = useMemo(() => getUserLabAccess(user), [user]);
+  const isRestrictedToLab = userLabAccess !== 'ALL';
 
-  // Strict Laboratory Identification from query parameter
+  // Strict Laboratory Identification from query parameter (enforced to assigned lab when restricted)
   const activeLabKey: 'GENERAL' | 'CEPHALOSPORIN' | 'PENICILLIN' = useMemo(() => {
+    if (isRestrictedToLab) return userLabAccess as 'GENERAL' | 'CEPHALOSPORIN' | 'PENICILLIN';
     if (labParam === 'cephalosporin' || labParam === 'ceph' || labParam === 'saf' || labParam === 'cp' || labParam === 'sef') return 'CEPHALOSPORIN';
     if (labParam === 'penicillin' || labParam === 'pen' || labParam === 'pl') return 'PENICILLIN';
     return 'GENERAL';
-  }, [labParam]);
+  }, [labParam, isRestrictedToLab, userLabAccess]);
+
+  useEffect(() => {
+    if (isRestrictedToLab) {
+      const targetLabId = userLabAccess.toLowerCase();
+      if (labParam && labParam !== targetLabId) {
+        const params = new URLSearchParams(searchParams.toString());
+        params.set('lab', targetLabId);
+        router.replace(`/tasks?${params.toString()}`);
+      }
+    }
+  }, [isRestrictedToLab, userLabAccess, labParam, searchParams, router]);
 
   const activeLabName = useMemo(() => {
     if (activeLabKey === 'CEPHALOSPORIN') return 'Cephalosporin Lab';
@@ -673,7 +687,7 @@ function TaskAssignmentPageInner() {
                 item.status === 'IN_PROGRESS' ||
                 item.status === 'COMPLETED' ||
                 (item.assignedAnalystName &&
-                  !item.assignedAnalystName.toLowerCase().includes('zubair raza') &&
+                  !item.assignedAnalystName.toLowerCase().includes('rizwan') &&
                   !item.assignedAnalystName.toLowerCase().includes('lab analyst'));
               return {
                 ...item,
@@ -803,7 +817,7 @@ function TaskAssignmentPageInner() {
               ? { name: 'Cephalosporin Lab Analyst', id: 'EMP-004' }
               : sampleLab === 'PENICILLIN'
                 ? { name: 'Penicillin Lab Analyst', id: 'EMP-005' }
-                : { name: 'Zubair Raza', id: 'EMP-003' };
+                : { name: 'Rizwan', id: 'EMP-003' };
 
           const defaultProtocol =
             sampleSec === 'semi-base'
@@ -898,7 +912,7 @@ function TaskAssignmentPageInner() {
                 item.status === 'IN_PROGRESS' ||
                 item.status === 'COMPLETED' ||
                 (item.assignedAnalystName &&
-                  !item.assignedAnalystName.toLowerCase().includes('zubair raza') &&
+                  !item.assignedAnalystName.toLowerCase().includes('rizwan') &&
                   !item.assignedAnalystName.toLowerCase().includes('lab analyst'));
               return {
                 ...item,
@@ -1152,16 +1166,21 @@ function TaskAssignmentPageInner() {
           <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b border-slate-200/70 px-1">
             <div className="flex items-center gap-2">
               <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
-                Select Analytical Facility (3 Laboratories)
+                {isRestrictedToLab
+                  ? `Assigned Analytical Facility (${activeLabName})`
+                  : 'Select Analytical Facility (3 Laboratories)'}
               </span>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
-                3 Units
+                {isRestrictedToLab ? '1 Unit' : '3 Units'}
               </span>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {LAB_FACILITIES.map((facility) => {
+          <div className={cn('grid gap-3', isRestrictedToLab ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-3')}>
+            {(isRestrictedToLab
+              ? LAB_FACILITIES.filter((f) => f.key === userLabAccess)
+              : LAB_FACILITIES
+            ).map((facility) => {
               const FacilityIcon = facility.icon;
               const isFacilityActive = activeLabKey === facility.key;
               const facilityTasksCount = tasks.filter(

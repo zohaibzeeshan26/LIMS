@@ -12,6 +12,7 @@ import { samplingService } from '@/services/sampling.service';
 import { productService } from '@/services/product.service';
 import { cn, formatCompactCount } from '@/lib/utils';
 import { getAllowedLabs, hasAnyPermission, hasPermission } from '@/lib/rbac';
+import { canAccessDocumentationManagement } from '@/lib/roleRouting';
 import {
   Home,
   LayoutDashboard,
@@ -172,10 +173,7 @@ function SidebarInner({ isOpen, onClose }: SidebarProps) {
   const userRole = (user?.role || 'QC_ANALYST').toUpperCase();
   const isSuperAdmin = userRole === 'SUPER_ADMIN';
 
-  const canSeeDocTabs =
-    isSuperAdmin ||
-    userRole === 'ADMIN' ||
-    userRole === 'DOCUMENTATION_MANAGER';
+  const canSeeDocTabs = canAccessDocumentationManagement(user?.role);
 
   const { data: docDeletionUpdates = [] } = useQuery({
     queryKey: ['doc-deletion-requests'],
@@ -249,17 +247,15 @@ function SidebarInner({ isOpen, onClose }: SidebarProps) {
       },
       {
         name: 'Sample Registration',
-        href: '/samples',
+        href: userAccess !== 'ALL' ? `/samples?lab=${userAccess.toLowerCase()}` : '/samples',
         icon: FileText,
         requiredAny: ['samples.view', 'samples.create', 'samples.edit'],
-        badge: labBadgeLabel,
       },
       {
         name: 'Sample Assignment',
         href: '/tasks',
         icon: UserCheck,
         requiredAny: ['tasks.view', 'tasks.assign', 'tasks.edit'],
-        badge: 'Tasks',
       },
       {
         name: 'Analyst Execution',
@@ -278,7 +274,6 @@ function SidebarInner({ isOpen, onClose }: SidebarProps) {
         href: '/quality-review',
         icon: FileCheck2,
         requiredAny: ['batches.view', 'batches.create', 'batches.approve'],
-        badge: 'CoA',
       },
     ];
 
@@ -292,6 +287,17 @@ function SidebarInner({ isOpen, onClose }: SidebarProps) {
   const visibleItems = React.useMemo(() => {
     return menuItems.filter((item) => {
       if (userRole === 'QC_ANALYST') return item.href === '/testing' || item.href === '/testing/documentation';
+      if (
+        (userRole === 'ASSISTANT_MANAGER' ||
+          userRole === 'SHIFT_INCHARGE' ||
+          userRole === 'DEPUTY_MANAGER') &&
+        (item.href === '/dashboard' ||
+          item.href === '/dashboard?tab=lab-operations' ||
+          item.href === '/daily-working-activity' ||
+          item.href === '/priority-notice')
+      ) {
+        return false;
+      }
       if ((item.href === '/' || item.href === '/portal') && (userRole === 'DOCUMENTATION_MANAGER' || isSampleIntake)) return false;
       if (isSuperAdmin) return true;
       if (!item.requiredAny || item.requiredAny.length === 0) return true;
@@ -359,78 +365,153 @@ function SidebarInner({ isOpen, onClose }: SidebarProps) {
           {/* Main Top Navigation Items */}
           {visibleItems.map((item) => {
             const Icon = item.icon;
-            const isDashboard = item.href === '/';
+            const itemBasePath = item.href.split('?')[0];
+            const isPortalItem = itemBasePath === '/' || itemBasePath === '/portal';
             const isLabOperationsItem = item.href === '/dashboard?tab=lab-operations';
             const isQcDashboardItem = item.href === '/dashboard';
             const currentTab = searchParams?.get('tab');
 
             let isActive = false;
-            if (isDashboard) {
-              isActive = pathname === '/';
+            if (isPortalItem) {
+              isActive = pathname === '/' || pathname === '/portal' || pathname.startsWith('/portal/');
             } else if (isLabOperationsItem) {
               isActive = (pathname === '/dashboard' && currentTab === 'lab-operations') || pathname === '/lab-operations';
             } else if (isQcDashboardItem) {
               isActive = pathname === '/dashboard' && currentTab !== 'lab-operations';
-            } else if (item.href === '/samples' && pathname === '/samples' && !searchParams?.get('lab')) {
-              isActive = true;
+            } else if (itemBasePath === '/testing') {
+              isActive = pathname === '/testing';
             } else {
-              isActive = pathname === item.href;
+              isActive = pathname === itemBasePath || pathname.startsWith(`${itemBasePath}/`);
             }
 
             return (
-              <Link
-                key={item.name}
-                href={item.href}
-                prefetch={true}
-                onClick={() => {
-                  if (typeof window !== 'undefined' && window.innerWidth < 1024) {
-                    onClose && onClose();
-                  }
-                }}
-                className={cn(
-                  'group flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all duration-150',
-                  isActive
-                    ? item.isPriority
-                      ? 'bg-rose-600 text-white shadow-md shadow-rose-600/30 font-bold ring-1 ring-white/20'
-                      : 'bg-[#0066FF] text-white shadow-md shadow-blue-500/25 font-bold'
-                    : item.isPriority
-                    ? 'text-rose-200 hover:text-white hover:bg-rose-950/40'
-                    : 'text-slate-300 hover:text-white hover:bg-white/10'
-                )}
-              >
-                <div className="flex items-center gap-3">
-                  <div className="relative flex items-center justify-center">
-                    <Icon
-                      className={cn(
-                        'h-4 w-4 transition-colors shrink-0',
-                        isActive
-                          ? 'text-white'
-                          : item.isPriority
-                          ? 'text-rose-400 group-hover:text-rose-300'
-                          : 'text-slate-300 group-hover:text-white'
+              <React.Fragment key={item.name}>
+                <Link
+                  href={item.href}
+                  prefetch={true}
+                  onClick={() => {
+                    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+                      onClose && onClose();
+                    }
+                  }}
+                  className={cn(
+                    'group flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all duration-150',
+                    isActive
+                      ? item.isPriority
+                        ? 'bg-rose-600 text-white shadow-md shadow-rose-600/30 font-bold ring-1 ring-white/20'
+                        : 'bg-[#0066FF] text-white shadow-md shadow-blue-500/25 font-bold'
+                      : item.isPriority
+                      ? 'text-rose-200 hover:text-white hover:bg-rose-950/40'
+                      : 'text-slate-300 hover:text-white hover:bg-white/10'
+                  )}
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="relative flex items-center justify-center">
+                      <Icon
+                        className={cn(
+                          'h-4 w-4 transition-colors shrink-0',
+                          isActive
+                            ? 'text-white'
+                            : item.isPriority
+                            ? 'text-rose-400 group-hover:text-rose-300'
+                            : 'text-slate-300 group-hover:text-white'
+                        )}
+                      />
+                      {item.isPriority && (
+                        <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-rose-500 animate-ping" />
                       )}
-                    />
-                    {item.isPriority && (
-                      <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-rose-500 animate-ping" />
-                    )}
+                    </div>
+                    <span>{item.name}</span>
                   </div>
-                  <span>{item.name}</span>
-                </div>
-                {item.badge && (
-                  <span
-                    className={cn(
-                      'text-[9px] font-bold px-1.5 py-0.5 rounded uppercase',
-                      item.isPriority
-                        ? 'bg-rose-600 text-white shadow-2xs font-mono font-bold'
-                        : isActive
-                        ? 'bg-white/20 text-white'
-                        : 'bg-white/10 text-slate-300'
-                    )}
-                  >
-                    {item.badge}
-                  </span>
-                )}
-              </Link>
+                  {item.badge && (
+                    <span
+                      className={cn(
+                        'text-[9px] font-bold px-1.5 py-0.5 rounded uppercase',
+                        item.isPriority
+                          ? 'bg-rose-600 text-white shadow-2xs font-mono font-bold'
+                          : isActive
+                          ? 'bg-white/20 text-white'
+                          : 'bg-white/10 text-slate-300'
+                      )}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </Link>
+
+                {/* Consolidated Laboratory Sub-Items directly under Sample Registration */}
+                {item.href === '/samples' &&
+                  userRole !== 'DOCUMENTATION_MANAGER' &&
+                  userRole !== 'QC_ANALYST' &&
+                  userRole !== 'ANALYST' &&
+                  userRole !== 'TESTING_ANALYST' &&
+                  userRole !== 'DEPUTY_MANAGER' && (
+                    <div className="pl-3 ml-3.5 border-l border-white/10 space-y-1 py-0.5">
+                      {visibleLaboratories.map((lab) => {
+                        const LabIcon = lab.icon;
+                        const currentSection = searchParams?.get('section');
+                        const isThisLabActive =
+                          (isOnSamples || isOnTasks) &&
+                          (activeLabParam === lab.id ||
+                            (lab.id === 'cephalosporin' && (activeLabParam === 'ceph' || activeLabParam === 'cp' || activeLabParam === 'saf')) ||
+                            (lab.id === 'penicillin' && (activeLabParam === 'pen' || activeLabParam === 'pl')) ||
+                            (lab.id === 'general' && (activeLabParam === 'gen' || activeLabParam === 'gl' || (!searchParams?.get('lab') && (pathname === '/samples' || pathname === '/tasks')))));
+
+                        const labHref = isOnTasks
+                          ? `/tasks?lab=${lab.id}${currentSection ? `&section=${currentSection}` : ''}`
+                          : lab.href;
+
+                        const totalByLab = metricsData?.byLab;
+                        const count =
+                          lab.id === 'general'
+                            ? (totalByLab?.general ?? 0)
+                            : lab.id === 'cephalosporin'
+                            ? (totalByLab?.cephalosporin ?? 0)
+                            : (totalByLab?.penicillin ?? 0);
+
+                        return (
+                          <Link
+                            key={lab.id}
+                            href={labHref}
+                            prefetch={true}
+                            onClick={() => {
+                              if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+                                onClose && onClose();
+                              }
+                            }}
+                            className={cn(
+                              'group flex items-center justify-between px-2.5 py-2 rounded-lg text-[11px] font-semibold transition-all duration-150',
+                              isThisLabActive
+                                ? 'bg-blue-600/90 text-white shadow-sm font-bold ring-1 ring-white/20'
+                                : 'text-slate-300 hover:text-white hover:bg-white/10'
+                            )}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <LabIcon
+                                className={cn(
+                                  'h-3.5 w-3.5 shrink-0 transition-colors',
+                                  isThisLabActive ? 'text-white' : 'text-slate-400 group-hover:text-blue-300'
+                                )}
+                              />
+                              <span className="truncate">{lab.name}</span>
+                            </div>
+                            <span
+                              className={cn(
+                                'text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-full whitespace-nowrap shrink-0 transition-all duration-150',
+                                isThisLabActive
+                                  ? 'bg-white text-blue-700 shadow-xs'
+                                  : 'bg-white/10 text-slate-200 group-hover:bg-white/20'
+                              )}
+                              title={`${count.toLocaleString('en-US')} Total Sample${count === 1 ? '' : 's'}`}
+                            >
+                              {formatCompactCount(count)}
+                            </span>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  )}
+              </React.Fragment>
             );
           })}
 
@@ -505,91 +586,7 @@ function SidebarInner({ isOpen, onClose }: SidebarProps) {
             </div>
           )}
 
-          {/* Dedicated Analytical Laboratories Section (Hidden for Documentation Manager, Testing Analysts, and Deputy Manager) */}
-          {userRole !== 'DOCUMENTATION_MANAGER' &&
-            userRole !== 'QC_ANALYST' &&
-            userRole !== 'ANALYST' &&
-            userRole !== 'TESTING_ANALYST' &&
-            userRole !== 'DEPUTY_MANAGER' && (
-            <>
-              <div className="pt-4 pb-1.5 px-3">
-                <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 flex items-center justify-between">
-                  <span>Analytical Laboratories</span>
-                  <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 font-bold">
-                    {visibleLaboratories.length} {visibleLaboratories.length === 1 ? 'Unit' : 'Units'}
-                  </span>
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                {visibleLaboratories.map((lab) => {
-                  const LabIcon = lab.icon;
-                  const currentSection = searchParams?.get('section');
-                  const isThisLabActive =
-                    (isOnSamples || isOnTasks) &&
-                    (activeLabParam === lab.id ||
-                      (lab.id === 'cephalosporin' && (activeLabParam === 'ceph' || activeLabParam === 'cp' || activeLabParam === 'saf')) ||
-                      (lab.id === 'penicillin' && (activeLabParam === 'pen' || activeLabParam === 'pl')) ||
-                      (lab.id === 'general' && (activeLabParam === 'gen' || activeLabParam === 'gl' || (!searchParams?.get('lab') && (pathname === '/samples' || pathname === '/tasks')))));
-
-                  const labHref = isOnTasks
-                    ? `/tasks?lab=${lab.id}${currentSection ? `&section=${currentSection}` : ''}`
-                    : lab.href;
-
-                  return (
-                    <Link
-                      key={lab.id}
-                      href={labHref}
-                      prefetch={true}
-                      onClick={() => {
-                        if (typeof window !== 'undefined' && window.innerWidth < 1024) {
-                          onClose && onClose();
-                        }
-                      }}
-                      className={cn(
-                        'group flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all duration-150',
-                        isThisLabActive
-                          ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25 font-bold ring-1 ring-white/20'
-                          : 'text-slate-300 hover:text-white hover:bg-white/10'
-                      )}
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <LabIcon
-                          className={cn(
-                            'h-4 w-4 shrink-0 transition-colors',
-                            isThisLabActive ? 'text-white' : 'text-slate-400 group-hover:text-blue-300'
-                          )}
-                        />
-                        <span className="truncate">{lab.name}</span>
-                      </div>
-                      {(() => {
-                        const totalByLab = metricsData?.byLab;
-                        const count =
-                          lab.id === 'general'
-                            ? (totalByLab?.general ?? 0)
-                            : lab.id === 'cephalosporin'
-                            ? (totalByLab?.cephalosporin ?? 0)
-                            : (totalByLab?.penicillin ?? 0);
-                        return (
-                          <span
-                            className={cn(
-                              'text-[10px] font-mono font-bold px-2 py-0.5 rounded-full whitespace-nowrap shrink-0 transition-all duration-150',
-                              isThisLabActive
-                                ? 'bg-white text-blue-700 shadow-xs ring-1 ring-white/30'
-                                : 'bg-white/10 text-slate-200 group-hover:bg-white/20'
-                            )}
-                            title={`${count.toLocaleString('en-US')} Total Sample${count === 1 ? '' : 's'}`}
-                          >
-                            {formatCompactCount(count)}
-                          </span>
-                        );
-                      })()}
-                    </Link>
-                  );
-                })}
-              </div>
-            </>
-          )}
+          {/* Labs are consolidated directly under Sample Registration above */}
         </div>
 
         {/* User Account & Sign Out footer */}

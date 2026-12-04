@@ -43,16 +43,41 @@ export function getUserLabAccess(
     role === 'ADMIN' ||
     role === 'SUPER_ADMIN' ||
     role === 'HOD' ||
-    role === 'ANALYST' ||
-    role === 'QC_ANALYST' ||
-    role === 'QC_OFFICER' ||
-    role === 'LAB_TECHNICIAN' ||
     role === 'MANAGER' ||
-    role === 'DEPUTY_MANAGER' ||
-    role === 'SHIFT_INCHARGE' ||
+    role === 'QC_MANAGER' ||
     role === 'DOCUMENTATION_MANAGER'
   ) {
     return 'ALL';
+  }
+
+  if (role === 'DEPUTY_MANAGER') {
+    if (user.assignedLab) {
+      const a = user.assignedLab.toUpperCase();
+      if (a.includes('PEN')) return 'PENICILLIN';
+      if (a.includes('CEPH') || a.includes('SAF')) return 'CEPHALOSPORIN';
+      if (a.includes('GEN')) return 'GENERAL';
+    }
+    return 'ALL';
+  }
+
+  if (
+    role === 'ASSISTANT_MANAGER' ||
+    role === 'SHIFT_INCHARGE' ||
+    role === 'LAB_TECHNICIAN' ||
+    role === 'SAMPLE_INTAKE' ||
+    role === 'SAMPLE_REGISTRATION' ||
+    role === 'SAMPLE_REGISTRATION_ANALYST' ||
+    role === 'QC_ANALYST' ||
+    role === 'ANALYST' ||
+    role === 'TESTING_ANALYST' ||
+    role === 'QC_OFFICER'
+  ) {
+    if (user.assignedLab) {
+      const a = user.assignedLab.toUpperCase();
+      if (a.includes('PEN')) return 'PENICILLIN';
+      if (a.includes('CEPH') || a.includes('SAF')) return 'CEPHALOSPORIN';
+    }
+    return 'GENERAL';
   }
 
   const dept = (user.department || '').toLowerCase();

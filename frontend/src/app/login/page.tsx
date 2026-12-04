@@ -19,13 +19,28 @@ import { getRoleDashboardPath } from '@/lib/roleRouting';
 const DEMO_ACCOUNTS = [
   { role: 'Super Admin', name: 'Zohaib Zeeshan', id: 'admin', pass: 'admin', color: 'border-blue-300 text-blue-700 bg-blue-50' },
   { role: 'HOD (Executive)', name: 'Dr. Muhammad Jamil', id: 'hod', pass: 'admin123', color: 'border-purple-300 text-purple-700 bg-purple-50' },
-  { role: 'HOD Office / Dr Jamil', name: 'Dr Muhammad Jamil', id: '002', pass: 'admin123', color: 'border-purple-300 text-purple-700 bg-purple-50' },
   { role: 'QC Manager', name: 'Raza', id: 'qc.manager', pass: 'admin123', color: 'border-indigo-300 text-indigo-700 bg-indigo-50' },
   { role: 'Deputy Manager QC', name: 'Azaz', id: 'deputy.manager', pass: 'admin123', color: 'border-sky-300 text-sky-700 bg-sky-50' },
   { role: 'Assistant Manager', name: 'Amir', id: 'assistant.manager', pass: 'admin123', color: 'border-cyan-300 text-cyan-700 bg-cyan-50' },
-  { role: 'QC Analyst', name: 'Zubair Raza', id: 'qc.analyst', pass: 'admin123', color: 'border-emerald-300 text-emerald-700 bg-emerald-50' },
-  { role: 'Sample Intake / Tech', name: 'Hamza Farooq', id: 'reg.analyst', pass: 'admin123', color: 'border-amber-300 text-amber-700 bg-amber-50' },
   { role: 'Documentation Manager', name: 'Asim', id: 'doc.manager', pass: 'admin123', color: 'border-emerald-300 text-emerald-700 bg-emerald-50' },
+  { role: 'Sample Intake / Tech', name: 'Sami', id: 'reg.analyst', pass: 'admin123', color: 'border-amber-300 text-amber-700 bg-amber-50' },
+  { role: 'QC Analyst', name: 'Rizwan', id: 'qc.analyst', pass: 'admin123', color: 'border-emerald-300 text-emerald-700 bg-emerald-50' },
+];
+
+const PENICILLIN_DEMO_ACCOUNTS = [
+  { role: 'Deputy Manager (Penicillin)', name: 'Muqadas', id: 'muqadas.pen', pass: 'admin123', color: 'border-sky-300 text-sky-700 bg-sky-50' },
+  { role: 'Deputy Manager (Penicillin)', name: 'Ahsan', id: 'ahsan.pen', pass: 'admin123', color: 'border-sky-300 text-sky-700 bg-sky-50' },
+  { role: 'Sample Intake / Tech (Penicillin)', name: 'Waleed', id: 'waleed.pen', pass: 'admin123', color: 'border-amber-300 text-amber-700 bg-amber-50' },
+  { role: 'QC Analyst (Penicillin)', name: 'Tahir', id: 'tahir.pen', pass: 'admin123', color: 'border-emerald-300 text-emerald-700 bg-emerald-50' },
+  { role: 'QC Analyst (Penicillin)', name: 'Saba', id: 'saba.pen', pass: 'admin123', color: 'border-emerald-300 text-emerald-700 bg-emerald-50' },
+];
+
+const CEPHALOSPORIN_DEMO_ACCOUNTS = [
+  { role: 'Deputy Manager (Cephalosporin)', name: 'Shahbaz', id: 'shahbaz.ceph', pass: 'admin123', color: 'border-sky-300 text-sky-700 bg-sky-50' },
+  { role: 'Sample Intake / Tech (Cephalosporin)', name: 'Nadeem', id: 'nadeem.ceph', pass: 'admin123', color: 'border-amber-300 text-amber-700 bg-amber-50' },
+  { role: 'QC Analyst (Cephalosporin)', name: 'Ehsan', id: 'ehsan.ceph', pass: 'admin123', color: 'border-emerald-300 text-emerald-700 bg-emerald-50' },
+  { role: 'QC Analyst (Cephalosporin)', name: 'Aqsa', id: 'aqsa.ceph', pass: 'admin123', color: 'border-emerald-300 text-emerald-700 bg-emerald-50' },
+  { role: 'QC Analyst (Cephalosporin)', name: 'Bushra', id: 'bushra.ceph', pass: 'admin123', color: 'border-emerald-300 text-emerald-700 bg-emerald-50' },
 ];
 
 interface LoginCardFormProps {
@@ -204,6 +219,7 @@ export default function LoginPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showQuickDemo, setShowQuickDemo] = useState(false);
+  const [quickDemoTab, setQuickDemoTab] = useState<'click1' | 'click2' | 'click3'>('click1');
 
   useEffect(() => {
     setIdentifier('');
@@ -407,8 +423,48 @@ export default function LoginPage() {
                 <X className="h-3.5 w-3.5" />
               </button>
             </div>
+            <div className="grid grid-cols-3 gap-1.5 mt-2 p-1 bg-slate-100 rounded-xl">
+              <button
+                type="button"
+                onClick={() => setQuickDemoTab('click1')}
+                className={`py-1 px-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                  quickDemoTab === 'click1'
+                    ? 'bg-white text-[#0B3D91] shadow-xs'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                Click 1
+              </button>
+              <button
+                type="button"
+                onClick={() => setQuickDemoTab('click2')}
+                className={`py-1 px-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                  quickDemoTab === 'click2'
+                    ? 'bg-amber-500 text-white shadow-xs'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                Click 2
+              </button>
+              <button
+                type="button"
+                onClick={() => setQuickDemoTab('click3')}
+                className={`py-1 px-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                  quickDemoTab === 'click3'
+                    ? 'bg-purple-600 text-white shadow-xs'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                Click 3
+              </button>
+            </div>
             <div className="space-y-1.5 mt-2 max-h-60 overflow-y-auto">
-              {DEMO_ACCOUNTS.map((acc) => (
+              {(quickDemoTab === 'click1'
+                ? DEMO_ACCOUNTS
+                : quickDemoTab === 'click2'
+                ? PENICILLIN_DEMO_ACCOUNTS
+                : CEPHALOSPORIN_DEMO_ACCOUNTS
+              ).map((acc) => (
                 <button
                   key={acc.id}
                   type="button"

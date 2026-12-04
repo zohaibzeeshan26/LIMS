@@ -8,7 +8,7 @@ import { Sidebar } from '@/components/layout/Sidebar';
 import { NewSampleModal } from '@/components/samples/NewSampleModal';
 import { cn } from '@/lib/utils';
 import { canAccessPath, getEffectiveUserPermissions, getPermittedWorkAreas } from '@/lib/rbac';
-import { getRoleDashboardPath } from '@/lib/roleRouting';
+import { canAccessDocumentationManagement, getRoleDashboardPath } from '@/lib/roleRouting';
 import {
   FlaskConical,
   Loader2,
@@ -181,6 +181,44 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   ) {
     if (typeof window !== 'undefined') {
       window.location.replace('/testing');
+    }
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+        <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
+      </div>
+    );
+  }
+
+  // Enforce direct route restriction: Assistant Manager & Deputy Manager cannot access Dashboard, Lab Operations, Daily Working Activity, or Priority Notice
+  if (
+    (normalizedRole === 'ASSISTANT_MANAGER' ||
+      normalizedRole === 'SHIFT_INCHARGE' ||
+      normalizedRole === 'DEPUTY_MANAGER') &&
+    (pathname.startsWith('/daily-working-activity') ||
+      pathname.startsWith('/daily-activity') ||
+      pathname.startsWith('/priority-notice') ||
+      pathname.startsWith('/lab-operations') ||
+      pathname.startsWith('/dashboard'))
+  ) {
+    if (typeof window !== 'undefined') {
+      window.location.replace('/portal');
+    }
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+        <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
+      </div>
+    );
+  }
+
+  // Enforce direct route restriction: Documentation Management is restricted to HOD, QC_MANAGER, ADMIN, SUPER_ADMIN, and DOCUMENTATION_MANAGER
+  if (
+    !canAccessDocumentationManagement(user.role) &&
+    (pathname.startsWith('/documentation-manager') ||
+      pathname.startsWith('/product-documentation'))
+  ) {
+    const fallbackRoute = getRoleDashboardPath(user as any);
+    if (typeof window !== 'undefined') {
+      window.location.replace(fallbackRoute);
     }
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">

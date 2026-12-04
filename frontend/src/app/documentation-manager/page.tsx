@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { productService } from '@/services/product.service';
-import { Product } from '@/types/lims';
+import { Product, getUserLabAccess } from '@/types/lims';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/lib/utils';
 import { hasPermission } from '@/lib/rbac';
@@ -56,6 +56,8 @@ function DocumentationManagerContent() {
     rawTab === 'approvals' ? 'approvals' : 'master-files';
 
   const canApproveDeletion = hasPermission(user, 'documents.approve_deletion');
+  const userLabAccess = getUserLabAccess(user);
+  const isLabRestricted = userLabAccess !== 'ALL';
 
   const { data: deletionRequests = [], isLoading: isLoadingDeletions } = useQuery({
     queryKey: ['doc-deletion-requests'],
@@ -95,7 +97,7 @@ function DocumentationManagerContent() {
   const resetUploadForm = () => {
     setProductInput('');
     setSelectedProductId('');
-    setSelectedLab('GENERAL');
+    setSelectedLab(isLabRestricted ? userLabAccess : 'GENERAL');
     setSelectedCategory('');
     setCustomCategory('');
     setDocumentNumber('');
@@ -112,11 +114,18 @@ function DocumentationManagerContent() {
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [searchBy, setSearchBy] = useState<'ALL' | 'NAME' | 'DOC_NUMBER' | 'VERSION'>('ALL');
-  const [labFilter, setLabFilter] = useState('ALL');
+  const [labFilter, setLabFilter] = useState(isLabRestricted ? userLabAccess : 'ALL');
   const [docTypeFilter, setDocTypeFilter] = useState<string>('ALL');
   const [recentlyUpdatedOnly, setRecentlyUpdatedOnly] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const ITEMS_PER_PAGE = 25;
+
+  useEffect(() => {
+    if (isLabRestricted) {
+      setLabFilter(userLabAccess);
+      setSelectedLab(userLabAccess);
+    }
+  }, [isLabRestricted, userLabAccess]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -532,7 +541,7 @@ function DocumentationManagerContent() {
 
   return (
     <RoleRouteGuard
-      allowedRoles={['SUPER_ADMIN', 'ADMIN', 'DOCUMENTATION_MANAGER']}
+      allowedRoles={['SUPER_ADMIN', 'ADMIN', 'HOD', 'MANAGER', 'QC_MANAGER' as any, 'DOCUMENTATION_MANAGER']}
       moduleName="Product Documentation Repository"
     >
       <div className="space-y-6 pb-16">
@@ -724,7 +733,9 @@ function DocumentationManagerContent() {
                       icon: '🧬',
                       activeClass: 'bg-purple-700 text-white border-purple-700 shadow-sm',
                     },
-                  ].map((tab) => {
+                  ]
+                    .filter((tab) => !isLabRestricted || tab.key === userLabAccess)
+                    .map((tab) => {
                     const isActive = labFilter === tab.key;
                     return (
                       <button
@@ -1394,7 +1405,9 @@ function DocumentationManagerContent() {
                       icon: '🧬',
                       activeStyle: 'bg-purple-50 border-purple-500 text-purple-900 ring-2 ring-purple-500/20 font-bold',
                     },
-                  ].map((l) => (
+                  ]
+                    .filter((l) => !isLabRestricted || l.key === userLabAccess)
+                    .map((l) => (
                     <button
                       key={l.key}
                       type="button"

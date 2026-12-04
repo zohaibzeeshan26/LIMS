@@ -30,6 +30,19 @@ export function isPortalLandingRole(role?: string | null): boolean {
   return PORTAL_LANDING_ROLES.has(normalizeRoleKey(role));
 }
 
+export const DOC_MANAGEMENT_ALLOWED_ROLES = new Set([
+  'SUPER_ADMIN',
+  'ADMIN',
+  'HOD',
+  'MANAGER',
+  'QC_MANAGER',
+  'DOCUMENTATION_MANAGER',
+]);
+
+export function canAccessDocumentationManagement(role?: string | null): boolean {
+  return DOC_MANAGEMENT_ALLOWED_ROLES.has(normalizeRoleKey(role));
+}
+
 /**
  * Maps an authenticated user to their role-based / permission-based landing page.
  */

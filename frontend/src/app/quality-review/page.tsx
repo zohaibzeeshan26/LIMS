@@ -9,6 +9,7 @@ import { StatusBadge, Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { RoleRouteGuard } from '@/components/auth/RoleRouteGuard';
+import { getUserLabAccess } from '@/types/lims';
 import { formatDateTime, formatDateOnly } from '@/lib/date';
 import { cn } from '@/lib/utils';
 import {
@@ -41,9 +42,17 @@ export default function QualityReviewAndCoaPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
+  const userLabAccess = getUserLabAccess(user);
+  const normalizedRole = (user?.role || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
   const isQaOrAdmin =
-    user?.role === 'ADMIN' ||
-    (user?.role as string) === 'SUPER_ADMIN';
+    normalizedRole === 'ADMIN' ||
+    normalizedRole === 'SUPER_ADMIN' ||
+    normalizedRole === 'HOD' ||
+    normalizedRole === 'MANAGER' ||
+    normalizedRole === 'QC_MANAGER' ||
+    normalizedRole === 'DEPUTY_MANAGER' ||
+    normalizedRole === 'ASSISTANT_MANAGER' ||
+    normalizedRole === 'SHIFT_INCHARGE';
 
   // Navigation tab
   const [activeTab, setActiveTab] = useState<'REVIEW_QUEUE' | 'COA_ARCHIVE'>('REVIEW_QUEUE');
@@ -68,10 +77,20 @@ export default function QualityReviewAndCoaPage() {
   });
 
   const batches: any[] = useMemo(() => {
-    if (Array.isArray(batchesData)) return batchesData;
-    if (Array.isArray((batchesData as any)?.data)) return (batchesData as any).data;
-    return [];
-  }, [batchesData]);
+    const raw = Array.isArray(batchesData)
+      ? batchesData
+      : Array.isArray((batchesData as any)?.data)
+      ? (batchesData as any).data
+      : [];
+    if (userLabAccess === 'ALL') return raw;
+    return raw.filter((b: any) =>
+      Array.isArray(b.samples) &&
+      b.samples.some((s: any) => {
+        const lt = (s.laboratoryType || s.laboratory?.code || '').toString().toUpperCase();
+        return userLabAccess === 'CEPHALOSPORIN' ? lt === 'CEPHALOSPORIN' || lt === 'SAF' : lt === userLabAccess;
+      })
+    );
+  }, [batchesData, userLabAccess]);
 
   // Fetch all issued CoAs
   const { data: coasData = [], isLoading: isCoasLoading, refetch: refetchCoas } = useQuery({
@@ -80,10 +99,21 @@ export default function QualityReviewAndCoaPage() {
   });
 
   const coas: any[] = useMemo(() => {
-    if (Array.isArray(coasData)) return coasData;
-    if (Array.isArray((coasData as any)?.data)) return (coasData as any).data;
-    return [];
-  }, [coasData]);
+    const raw = Array.isArray(coasData)
+      ? coasData
+      : Array.isArray((coasData as any)?.data)
+      ? (coasData as any).data
+      : [];
+    if (userLabAccess === 'ALL') return raw;
+    return raw.filter((c: any) => {
+      const samples = c.batch?.samples || [];
+      if (samples.length === 0) return true;
+      return samples.some((s: any) => {
+        const lt = (s.laboratoryType || '').toString().toUpperCase();
+        return userLabAccess === 'CEPHALOSPORIN' ? lt === 'CEPHALOSPORIN' || lt === 'SAF' : lt === userLabAccess;
+      });
+    });
+  }, [coasData, userLabAccess]);
 
   // Release batch mutation
   const releaseMutation = useMutation({
@@ -170,7 +200,16 @@ export default function QualityReviewAndCoaPage() {
 
   return (
     <RoleRouteGuard
-      allowedRoles={['SUPER_ADMIN', 'ADMIN']}
+      allowedRoles={[
+        'SUPER_ADMIN',
+        'ADMIN',
+        'HOD',
+        'MANAGER',
+        'QC_MANAGER' as any,
+        'DEPUTY_MANAGER',
+        'ASSISTANT_MANAGER',
+        'SHIFT_INCHARGE',
+      ]}
       moduleName="Quality Review & Certificate of Analysis (CoA)"
     >
       <div className="space-y-6 pb-16 animate-in fade-in duration-300">

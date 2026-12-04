@@ -29,7 +29,7 @@ export class SamplingController {
   constructor(private readonly samplingService: SamplingService) {}
 
   @Post()
-  @Roles(Role.ADMIN, Role.QC_ANALYST, Role.LAB_TECHNICIAN, Role.ANALYST)
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.HOD, Role.MANAGER, Role.DEPUTY_MANAGER, Role.ASSISTANT_MANAGER, Role.SHIFT_INCHARGE, Role.LAB_TECHNICIAN, Role.QC_ANALYST, Role.ANALYST)
   @ApiOperation({ summary: 'Accession / intake a new pharmaceutical sample' })
   create(@Body() createSampleDto: CreateSampleDto, @Request() req: any) {
     return this.samplingService.create(createSampleDto, req.user);

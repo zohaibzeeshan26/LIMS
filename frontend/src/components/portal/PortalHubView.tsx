@@ -8,6 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import { samplingService } from '@/services/sampling.service';
 import { getUserLabAccess } from '@/types/lims';
 import { getAllowedLabs, hasAnyPermission } from '@/lib/rbac';
+import { canAccessDocumentationManagement } from '@/lib/roleRouting';
 import { Modal } from '@/components/ui/Modal';
 import { cn } from '@/lib/utils';
 import {
@@ -99,9 +100,18 @@ export function PortalHubView() {
       id: 'samples',
       title: 'Sample Registration',
       description: 'Manage samples, scan barcodes and track sample status across laboratories.',
-      href: '/samples',
+      href: userAccess !== 'ALL' ? `/samples?lab=${userAccess.toLowerCase()}` : '/samples',
       icon: TestTube2,
-      badgeText: metrics?.totalSamples ? `${metrics.totalSamples} Active` : 'All Labs',
+      badgeText:
+        userAccess === 'GENERAL'
+          ? 'General Lab'
+          : userAccess === 'PENICILLIN'
+          ? 'Penicillin Lab'
+          : userAccess === 'CEPHALOSPORIN'
+          ? 'Cephalosporin Lab'
+          : metrics?.totalSamples
+          ? `${metrics.totalSamples} Active`
+          : 'All Labs',
       // Pastel purple theme matching mockup Card 1
       cardBg: 'bg-[#f8f7ff] border-[#e7e3fc] hover:border-[#c5bcf8] hover:shadow-md',
       iconBg: 'bg-[#ede9fe] text-[#7c3aed]',
@@ -111,7 +121,7 @@ export function PortalHubView() {
       id: 'tasks',
       title: 'Sample Assignment',
       description: 'Allocate samples, test protocols and analytical worksheets to designated laboratory analysts.',
-      href: '/tasks',
+      href: userAccess !== 'ALL' ? `/tasks?lab=${userAccess.toLowerCase()}` : '/tasks',
       icon: UserCheck,
       badgeText: 'Duty Allocation',
       // Pastel indigo theme
@@ -197,6 +207,17 @@ export function PortalHubView() {
     };
 
     return portalCards.filter((card) => {
+      if (
+        card.id === 'dashboard' &&
+        (userRole === 'ASSISTANT_MANAGER' ||
+          userRole === 'SHIFT_INCHARGE' ||
+          userRole === 'DEPUTY_MANAGER')
+      ) {
+        return false;
+      }
+      if (card.id === 'documentation-manager') {
+        return canAccessDocumentationManagement(user?.role);
+      }
       if (userRole === 'SUPER_ADMIN') return true;
       const reqs = cardPerms[card.id];
       if (!reqs) return true;
@@ -256,10 +277,24 @@ export function PortalHubView() {
         {/* User Info & Sign Out Action */}
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           {user && (
-            <div className="hidden md:flex items-center gap-2 px-2.5 py-1 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold">
-              <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+            <div className="hidden md:flex items-center gap-2 px-3 py-1 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold">
+              <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
               <span className="truncate max-w-[120px] lg:max-w-[160px]">
                 {(user.fullName || 'Staff').replace(/\s*\([^)]*\)/g, '').trim()}
+              </span>
+              <span className="text-slate-400">•</span>
+              <span className="text-[11px] font-bold text-blue-700 whitespace-nowrap">
+                {(() => {
+                  const r = (user.role || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
+                  if (r === 'SUPER_ADMIN') return 'Super Admin';
+                  if (r === 'ADMIN') return 'Admin';
+                  if (r === 'HOD') return 'HOD';
+                  if (r === 'MANAGER' || r === 'QC_MANAGER') return 'QC Manager';
+                  if (r === 'DEPUTY_MANAGER') return 'Deputy Manager';
+                  if (r === 'ASSISTANT_MANAGER' || r === 'SHIFT_INCHARGE') return 'Assistant Manager';
+                  if (r === 'DOCUMENTATION_MANAGER') return 'Documentation Manager';
+                  return (user.role || 'Staff').replace(/_/g, ' ');
+                })()}
               </span>
             </div>
           )}
@@ -310,10 +345,22 @@ export function PortalHubView() {
       </div>
 
       {/* ================= 2. PROFESSIONAL PORTAL CARDS GRID ================= */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+      <div
+        className={cn(
+          visiblePortalCards.length === 5
+            ? 'flex flex-wrap justify-center gap-4 sm:gap-6'
+            : visiblePortalCards.length === 4
+            ? 'grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6'
+            : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6'
+        )}
+      >
         {visiblePortalCards.map((card) => {
           const IconComponent = card.icon;
           const isSamplesCard = card.id === 'samples';
+          const spanClass =
+            visiblePortalCards.length === 5
+              ? 'w-full sm:w-[calc((100%-1.5rem)/2)] lg:w-[calc((100%-3rem)/3)]'
+              : 'w-full';
 
           const cardContent = (
             <>
@@ -352,16 +399,21 @@ export function PortalHubView() {
               {/* Bottom Subtle Highlight Bar on Hover */}
               <div className="mt-5 pt-3 border-t border-slate-200/50 flex items-center justify-between text-[11px] text-slate-400 font-medium">
                 <span>
-                  {isSamplesCard && !isAdminOrSuperAdmin ? 'Select Laboratory' : 'Access Portal Module'}
+                  {isSamplesCard && !isAdminOrSuperAdmin && userAccess === 'ALL' ? 'Select Laboratory' : 'Access Portal Module'}
                 </span>
                 <span className="font-semibold group-hover:text-blue-600 transition-colors flex items-center gap-1">
-                  {isSamplesCard && !isAdminOrSuperAdmin ? 'Choose Lab' : 'Open'} <span>&rarr;</span>
+                  {isSamplesCard && !isAdminOrSuperAdmin && userAccess === 'ALL'
+                    ? 'Choose Lab'
+                    : isSamplesCard && userAccess !== 'ALL'
+                    ? `Open ${userAccess === 'GENERAL' ? 'General Lab' : userAccess === 'PENICILLIN' ? 'Penicillin Lab' : 'Cephalosporin Lab'}`
+                    : 'Open'}{' '}
+                  <span>&rarr;</span>
                 </span>
               </div>
             </>
           );
 
-          if (isSamplesCard && !isAdminOrSuperAdmin) {
+          if (isSamplesCard && !isAdminOrSuperAdmin && userAccess === 'ALL') {
             return (
               <button
                 key={card.id}
@@ -370,14 +422,14 @@ export function PortalHubView() {
                   setLabModalTarget('samples');
                   setIsLabModalOpen(true);
                 }}
-                className={`group relative rounded-2xl border p-6 sm:p-7 flex flex-col justify-between transition-all duration-200 cursor-pointer shadow-2xs hover:-translate-y-1 text-left w-full ${card.cardBg}`}
+                className={`group relative rounded-2xl border p-6 sm:p-7 flex flex-col justify-between transition-all duration-200 cursor-pointer shadow-2xs hover:-translate-y-1 text-left w-full ${spanClass} ${card.cardBg}`}
               >
                 {cardContent}
               </button>
             );
           }
 
-          if (card.id === 'tasks' && !isAdminOrSuperAdmin) {
+          if (card.id === 'tasks' && !isAdminOrSuperAdmin && userAccess === 'ALL') {
             return (
               <button
                 key={card.id}
@@ -386,7 +438,7 @@ export function PortalHubView() {
                   setLabModalTarget('tasks');
                   setIsLabModalOpen(true);
                 }}
-                className={`group relative rounded-2xl border p-6 sm:p-7 flex flex-col justify-between transition-all duration-200 cursor-pointer shadow-2xs hover:-translate-y-1 text-left w-full ${card.cardBg}`}
+                className={`group relative rounded-2xl border p-6 sm:p-7 flex flex-col justify-between transition-all duration-200 cursor-pointer shadow-2xs hover:-translate-y-1 text-left w-full ${spanClass} ${card.cardBg}`}
               >
                 {cardContent}
               </button>
@@ -397,7 +449,7 @@ export function PortalHubView() {
             <Link
               key={card.id}
               href={card.href}
-              className={`group relative rounded-2xl border p-6 sm:p-7 flex flex-col justify-between transition-all duration-200 cursor-pointer shadow-2xs hover:-translate-y-1 ${card.cardBg}`}
+              className={`group relative rounded-2xl border p-6 sm:p-7 flex flex-col justify-between transition-all duration-200 cursor-pointer shadow-2xs hover:-translate-y-1 ${spanClass} ${card.cardBg}`}
             >
               {cardContent}
             </Link>

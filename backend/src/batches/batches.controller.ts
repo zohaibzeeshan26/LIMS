@@ -24,26 +24,28 @@ export class BatchesController {
   constructor(private readonly batchesService: BatchesService) {}
 
   @Get()
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.HOD, Role.MANAGER, Role.DEPUTY_MANAGER, Role.ASSISTANT_MANAGER, Role.SHIFT_INCHARGE)
   @ApiOperation({ summary: 'List all pharmaceutical batches with QA status and CoA state' })
-  findAll() {
-    return this.batchesService.findAll();
+  findAll(@Request() req: any) {
+    return this.batchesService.findAll(req.user);
   }
 
   @Get(':id')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.HOD, Role.MANAGER, Role.DEPUTY_MANAGER, Role.ASSISTANT_MANAGER, Role.SHIFT_INCHARGE)
   @ApiOperation({ summary: 'Get batch details with all linked samples and testing results' })
-  findOne(@Param('id') id: string) {
-    return this.batchesService.findOne(id);
+  findOne(@Param('id') id: string, @Request() req: any) {
+    return this.batchesService.findOne(id, req.user);
   }
 
   @Post()
-  @Roles(Role.ADMIN, Role.QC_ANALYST)
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.HOD, Role.MANAGER, Role.DEPUTY_MANAGER, Role.ASSISTANT_MANAGER, Role.SHIFT_INCHARGE)
   @ApiOperation({ summary: 'Create a new pharmaceutical production batch / lot' })
   create(@Body() dto: CreateBatchDto, @Request() req: any) {
     return this.batchesService.create(dto, req.user);
   }
 
   @Patch(':id/release')
-  @Roles(Role.ADMIN)
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.HOD, Role.MANAGER, Role.DEPUTY_MANAGER, Role.ASSISTANT_MANAGER, Role.SHIFT_INCHARGE)
   @ApiOperation({ summary: 'QA Manager decision: RELEASE or REJECT batch' })
   releaseBatch(
     @Param('id') id: string,
@@ -54,7 +56,7 @@ export class BatchesController {
   }
 
   @Post('coa')
-  @Roles(Role.ADMIN)
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.HOD, Role.MANAGER, Role.DEPUTY_MANAGER, Role.ASSISTANT_MANAGER, Role.SHIFT_INCHARGE)
   @ApiOperation({ summary: 'Generate and issue official Certificate of Analysis (CoA) with digital seal' })
   issueCoa(@Body() dto: IssueCoaDto, @Request() req: any) {
     return this.batchesService.issueCoa(dto, req.user);

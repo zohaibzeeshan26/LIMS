@@ -29,7 +29,7 @@ export class SamplesController {
   constructor(private readonly samplesService: SamplesService) {}
 
   @Post()
-  @Roles(Role.ADMIN, Role.QC_ANALYST, Role.LAB_TECHNICIAN, Role.ANALYST)
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.HOD, Role.MANAGER, Role.DEPUTY_MANAGER, Role.ASSISTANT_MANAGER, Role.SHIFT_INCHARGE, Role.LAB_TECHNICIAN, Role.QC_ANALYST, Role.ANALYST)
   @ApiOperation({ summary: 'Accession / intake a new pharmaceutical sample (Transactional with AuditLog)' })
   @ApiResponse({ status: 201, description: 'Sample created successfully with unique sampleId and recordNumber' })
   @ApiResponse({ status: 409, description: 'Sample ID violates uniqueness policy' })
@@ -110,7 +110,7 @@ export class SamplesController {
   }
 
   @Post(':id/submissions')
-  @Roles(Role.ADMIN, Role.QC_ANALYST, Role.LAB_TECHNICIAN)
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.HOD, Role.MANAGER, Role.DEPUTY_MANAGER, Role.ASSISTANT_MANAGER, Role.SHIFT_INCHARGE, Role.QC_ANALYST, Role.LAB_TECHNICIAN)
   @ApiOperation({ summary: 'Submit sample to destination laboratory (Microbiology, Chemical, Physical, SAF, etc.)' })
   createSubmission(
     @Param('id') id: string,
@@ -127,7 +127,7 @@ export class SamplesController {
   }
 
   @Post(':id/tests')
-  @Roles(Role.ADMIN, Role.QC_ANALYST)
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.HOD, Role.MANAGER, Role.DEPUTY_MANAGER, Role.ASSISTANT_MANAGER, Role.SHIFT_INCHARGE, Role.QC_ANALYST)
   @ApiOperation({ summary: 'Assign an analytical test specification to a sample' })
   assignTest(
     @Param('id') id: string,

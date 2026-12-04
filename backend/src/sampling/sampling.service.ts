@@ -174,17 +174,45 @@ export class SamplingService {
 
   getUserAssignedLab(user?: any): 'GENERAL' | 'PENICILLIN' | 'CEPHALOSPORIN' | 'ALL' {
     if (!user) return 'ALL';
-    const role = user.role || '';
+    const role = (user.role || '').toUpperCase();
     if (
       role === 'ADMIN' ||
       role === 'SUPER_ADMIN' ||
       role === 'HOD' ||
-      role === 'DEPUTY_MANAGER' ||
-      role === 'DOCUMENTATION_MANAGER' ||
-      role === 'LAB_TECHNICIAN' ||
-      role === 'SAMPLE_REGISTRATION'
+      role === 'MANAGER' ||
+      role === 'QC_MANAGER' ||
+      role === 'DOCUMENTATION_MANAGER'
     ) {
       return 'ALL';
+    }
+    if (role === 'DEPUTY_MANAGER') {
+      const a = (user.assignedLab || '').toString().toUpperCase();
+      if (a.includes('PEN')) return 'PENICILLIN';
+      if (a.includes('CEPH') || a.includes('SAF')) return 'CEPHALOSPORIN';
+      if (a.includes('GEN')) return 'GENERAL';
+      return 'ALL';
+    }
+    if (
+      role === 'ASSISTANT_MANAGER' ||
+      role === 'SHIFT_INCHARGE' ||
+      role === 'LAB_TECHNICIAN' ||
+      role === 'SAMPLE_INTAKE' ||
+      role === 'SAMPLE_REGISTRATION' ||
+      role === 'SAMPLE_REGISTRATION_ANALYST' ||
+      role === 'QC_ANALYST' ||
+      role === 'ANALYST' ||
+      role === 'TESTING_ANALYST'
+    ) {
+      const a = (user.assignedLab || '').toString().toUpperCase();
+      if (a.includes('PEN')) return 'PENICILLIN';
+      if (a.includes('CEPH') || a.includes('SAF')) return 'CEPHALOSPORIN';
+      return 'GENERAL';
+    }
+    if (user.assignedLab) {
+      const a = user.assignedLab.toString().toUpperCase();
+      if (a.includes('PEN')) return 'PENICILLIN';
+      if (a.includes('CEPH') || a.includes('SAF')) return 'CEPHALOSPORIN';
+      if (a.includes('GEN')) return 'GENERAL';
     }
     const dept = (user.department || '').toLowerCase();
     const email = (user.email || '').toLowerCase();
@@ -758,6 +786,15 @@ export class SamplingService {
       throw new ForbiddenException('Access Denied: You can only view samples assigned to you.');
     }
 
+    const userAssignedLab = this.getUserAssignedLab(user);
+    if (userAssignedLab !== 'ALL') {
+      const sampleLab = (sample.laboratoryType || '').toString().toUpperCase();
+      const allowed = userAssignedLab === 'CEPHALOSPORIN' ? ['CEPHALOSPORIN', 'SAF'] : [userAssignedLab];
+      if (!allowed.includes(sampleLab)) {
+        throw new ForbiddenException('Access Denied: This record belongs to another laboratory.');
+      }
+    }
+
     return sample;
   }
 
@@ -778,6 +815,15 @@ export class SamplingService {
 
     if ((user?.role || '').toUpperCase() === 'QC_ANALYST' && existing.assignedToId !== user.id) {
       throw new ForbiddenException('Access Denied: You cannot modify a sample not assigned to you.');
+    }
+
+    const userAssignedLab = this.getUserAssignedLab(user);
+    if (userAssignedLab !== 'ALL') {
+      const existingLab = (existing.laboratoryType || '').toString().toUpperCase();
+      const allowed = userAssignedLab === 'CEPHALOSPORIN' ? ['CEPHALOSPORIN', 'SAF'] : [userAssignedLab];
+      if (!allowed.includes(existingLab)) {
+        throw new ForbiddenException('Access Denied: You cannot modify a sample in another laboratory.');
+      }
     }
 
     const { reasonForChange, ...updateData } = updateSampleDto;

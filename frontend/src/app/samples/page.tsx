@@ -757,6 +757,14 @@ function SamplesPageInner() {
         'SUPER_ADMIN',
         'ADMIN',
         'HOD',
+        'MANAGER',
+        'QC_MANAGER' as any,
+        'DEPUTY_MANAGER',
+        'ASSISTANT_MANAGER',
+        'SHIFT_INCHARGE',
+        'SAMPLE_INTAKE' as any,
+        'SAMPLE_REGISTRATION' as any,
+        'SAMPLE_REGISTRATION_ANALYST' as any,
         'LAB_TECHNICIAN',
       ]}
       moduleName="Sample Registration & Accessioning"
@@ -1326,7 +1334,7 @@ function SamplesPageInner() {
                 {/* 1. A. No. */}
                 <th
                   onClick={() => handleSort('accessionNo')}
-                  className="py-2 px-3 w-[95px] min-w-[95px] cursor-pointer hover:bg-slate-100/80 transition-colors group"
+                  className="py-2 px-2 min-w-[140px] whitespace-nowrap cursor-pointer hover:bg-slate-100/80 transition-colors group"
                 >
                   <div className="flex items-center gap-1">
                     <span>A. No.</span>
@@ -1337,7 +1345,7 @@ function SamplesPageInner() {
                 {/* 2. Date & Time */}
                 <th
                   onClick={() => handleSort('samplingDate')}
-                  className="py-2 px-3 w-[140px] min-w-[140px] cursor-pointer hover:bg-slate-100/80 transition-colors group"
+                  className="py-2 px-2 whitespace-nowrap cursor-pointer hover:bg-slate-100/80 transition-colors group"
                 >
                   <div className="flex items-center gap-1">
                     <span>Date & Time</span>
@@ -1348,7 +1356,7 @@ function SamplesPageInner() {
                 {/* 3. Product Title */}
                 <th
                   onClick={() => handleSort('nomenclature')}
-                  className="py-2 px-3 min-w-[220px] max-w-xs cursor-pointer hover:bg-slate-100/80 transition-colors group"
+                  className="py-2 px-2 min-w-[160px] max-w-[205px] cursor-pointer hover:bg-slate-100/80 transition-colors group"
                 >
                   <div className="flex items-center gap-1">
                     <span>Product Title</span>
@@ -1359,7 +1367,7 @@ function SamplesPageInner() {
                 {/* 4. Sample ID */}
                 <th
                   onClick={() => handleSort('sampleCode')}
-                  className="py-2 px-3 w-[130px] min-w-[130px] cursor-pointer hover:bg-slate-100/80 transition-colors group"
+                  className="py-2 px-2 whitespace-nowrap cursor-pointer hover:bg-slate-100/80 transition-colors group"
                 >
                   <div className="flex items-center gap-1">
                     <span>Sample ID</span>
@@ -1370,7 +1378,7 @@ function SamplesPageInner() {
                 {/* 5. Stage / Type */}
                 <th
                   onClick={() => handleSort('sampleType')}
-                  className="py-2 px-3 w-[135px] min-w-[135px] cursor-pointer hover:bg-slate-100/80 transition-colors group"
+                  className="py-2 px-2 whitespace-nowrap cursor-pointer hover:bg-slate-100/80 transition-colors group"
                 >
                   <div className="flex items-center gap-1">
                     <span>Stage / Type</span>
@@ -1381,7 +1389,7 @@ function SamplesPageInner() {
                 {/* 6. Qty. of Sample */}
                 <th
                   onClick={() => handleSort('sampleQty')}
-                  className="py-2 px-3 w-[110px] min-w-[110px] cursor-pointer hover:bg-slate-100/80 transition-colors group"
+                  className="py-2 px-2 whitespace-nowrap cursor-pointer hover:bg-slate-100/80 transition-colors group"
                 >
                   <div className="flex items-center gap-1">
                     <span>Qty. of Sample</span>
@@ -1392,7 +1400,7 @@ function SamplesPageInner() {
                 {/* 7. Batch No. / Lot No. */}
                 <th
                   onClick={() => handleSort('lotNumber')}
-                  className="py-2 px-3 w-[135px] min-w-[135px] cursor-pointer hover:bg-slate-100/80 transition-colors group"
+                  className="py-2 px-2 whitespace-nowrap cursor-pointer hover:bg-slate-100/80 transition-colors group"
                 >
                   <div className="flex items-center gap-1">
                     <span>Batch No. / Lot No.</span>
@@ -1403,7 +1411,7 @@ function SamplesPageInner() {
                 {/* 8. MFG Date */}
                 <th
                   onClick={() => handleSort('mfgDate')}
-                  className="py-2 px-3 w-[105px] min-w-[105px] cursor-pointer hover:bg-slate-100/80 transition-colors group"
+                  className="py-2 px-2 whitespace-nowrap cursor-pointer hover:bg-slate-100/80 transition-colors group"
                 >
                   <div className="flex items-center gap-1">
                     <span>MFG Date</span>
@@ -1414,7 +1422,7 @@ function SamplesPageInner() {
                 {/* 9. EXP Date */}
                 <th
                   onClick={() => handleSort('expDate')}
-                  className="py-2 px-3 w-[105px] min-w-[105px] cursor-pointer hover:bg-slate-100/80 transition-colors group"
+                  className="py-2 px-2 whitespace-nowrap cursor-pointer hover:bg-slate-100/80 transition-colors group"
                 >
                   <div className="flex items-center gap-1">
                     <span>EXP Date</span>
@@ -1425,7 +1433,7 @@ function SamplesPageInner() {
                 {/* 10. Submitted By */}
                 <th
                   onClick={() => handleSort('submittedBy')}
-                  className="py-2 px-3 min-w-[150px] cursor-pointer hover:bg-slate-100/80 transition-colors group"
+                  className="py-2 px-2 whitespace-nowrap cursor-pointer hover:bg-slate-100/80 transition-colors group"
                 >
                   <div className="flex items-center gap-1">
                     <span>Submitted By</span>
@@ -1434,8 +1442,13 @@ function SamplesPageInner() {
                 </th>
 
                 {/* 11. Received By */}
-                <th className="py-2 px-3 min-w-[140px]">
+                <th className="py-2 px-2 whitespace-nowrap">
                   <span>Received By</span>
+                </th>
+
+                {/* 12. Dossier */}
+                <th className="py-2 px-2 text-right whitespace-nowrap">
+                  <span>Dossier</span>
                 </th>
               </tr>
             </thead>
@@ -1456,12 +1469,13 @@ function SamplesPageInner() {
                     <td className="py-3.5 px-3.5"><div className="h-4 bg-slate-200 rounded w-16" /></td>
                     <td className="py-3.5 px-3.5"><div className="h-4 bg-slate-200 rounded w-24" /></td>
                     <td className="py-3.5 px-3.5"><div className="h-4 bg-slate-200 rounded w-20" /></td>
+                    <td className="py-3.5 px-3.5 text-right"><div className="h-6 bg-slate-200 rounded w-20 ml-auto" /></td>
                   </tr>
                 ))
               ) : isError ? (
                 /* State B: Error State */
                 <tr>
-                  <td colSpan={11} className="py-12 px-4 text-center">
+                  <td colSpan={12} className="py-12 px-4 text-center">
                     <div className="max-w-md mx-auto p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 space-y-2">
                       <div className="flex items-center justify-center gap-2 font-bold text-sm">
                         <AlertTriangle className="h-5 w-5 text-rose-600" />
@@ -1485,7 +1499,7 @@ function SamplesPageInner() {
               ) : samplesList.length === 0 ? (
                 /* State C: Empty State */
                 <tr>
-                  <td colSpan={11} className="py-14 px-4 text-center">
+                  <td colSpan={12} className="py-14 px-4 text-center">
                     <div className="max-w-sm mx-auto space-y-3">
                       <div className="h-12 w-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto shadow-2xs">
                         <FlaskConical className="h-6 w-6 text-slate-400" />
@@ -1541,12 +1555,10 @@ function SamplesPageInner() {
                   const submittedText = sample.submittedBy || 'Plant Production';
                   const rawReceived = sample.accessionedBy?.fullName || sample.assignedTo?.fullName || 'Sample Intake';
                   const receivedName = rawReceived.replace(/\s*\([^)]*\)/g, '').trim() || 'Sample Intake';
-                  const receivedRoleLabel =
-                    ((sample.accessionedBy as { role?: string } | undefined)?.role || '').toUpperCase() === 'LAB_TECHNICIAN' ||
-                    rawReceived.toLowerCase().includes('sample intake') ||
-                    rawReceived.toLowerCase().includes('lab analyst')
-                      ? 'Sample Intake'
-                      : null;
+                  const receivedRoleLabel = formatReceiverRoleLabel(
+                    rawReceived,
+                    (sample.accessionedBy as { role?: string } | undefined)?.role
+                  );
 
                   return (
                     <tr
@@ -1555,17 +1567,17 @@ function SamplesPageInner() {
                       className="hover:bg-slate-50/90 transition-colors cursor-pointer group"
                     >
                       {/* 1. A. No. (Readable serial number, not primary key) */}
-                      <td className="py-1.5 px-3 font-mono font-bold text-navy-950 group-hover:text-teal-700 text-xs">
+                      <td className="py-1.5 px-2 font-mono font-bold text-navy-950 group-hover:text-teal-700 text-xs whitespace-nowrap">
                         {sample.accessionNo || 'A-0001'}
                       </td>
 
                       {/* 2. Date & Time */}
-                      <td className="py-1.5 px-3 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                      <td className="py-1.5 px-2 font-mono text-[11px] text-slate-600 whitespace-nowrap">
                         {formatDateTime(sample.samplingDate, 'dd/MM/yyyy HH:mm')}
                       </td>
 
                       {/* 3. Nomenclature */}
-                      <td className="py-1.5 px-3 min-w-[220px] max-w-xs">
+                      <td className="py-1.5 px-2 min-w-[160px] max-w-[205px]">
                         <div className="font-semibold text-slate-900 line-clamp-1 group-hover:text-navy-950 leading-tight">
                           {sample.nomenclature || sample.materialName}
                         </div>
@@ -1638,18 +1650,34 @@ function SamplesPageInner() {
                       </td>
 
                       {/* 10. Submitted By */}
-                      <td className="py-1.5 px-3 text-slate-700 text-xs max-w-[160px] truncate" title={submittedText}>
+                      <td className="py-1.5 px-2 text-slate-700 text-xs max-w-[115px] truncate" title={submittedText}>
                         {submittedText}
                       </td>
 
                       {/* 11. Received By */}
-                      <td className="py-1.5 px-3 text-slate-700 text-xs whitespace-nowrap">
+                      <td className="py-1.5 px-2 text-slate-700 text-xs whitespace-nowrap">
                         <div className="font-medium text-slate-800 leading-tight">{receivedName}</div>
                         {receivedRoleLabel && (
                           <div className="text-[10px] text-slate-400 font-medium leading-tight mt-0.5">
                             {receivedRoleLabel}
                           </div>
                         )}
+                      </td>
+
+                      {/* 12. Dossier */}
+                      <td className="py-1.5 px-2 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedSampleId(sample.id);
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border border-slate-200 bg-white hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 text-slate-600 transition-colors cursor-pointer shadow-2xs"
+                          title="Open Sample Record Dossier & QR Label"
+                        >
+                          <Eye className="h-3 w-3" />
+                          <span>Dossier</span>
+                        </button>
                       </td>
                     </tr>
                   );
@@ -1705,12 +1733,10 @@ function SamplesPageInner() {
 
             const rawDossierReceived = activeDossier.accessionedBy?.fullName || activeDossier.assignedTo?.fullName || 'Sample Intake';
             const cleanDossierReceivedName = rawDossierReceived.replace(/\s*\([^)]*\)/g, '').trim() || 'Sample Intake';
-            const dossierReceivedRole =
-              ((activeDossier.accessionedBy as { role?: string } | undefined)?.role || '').toUpperCase() === 'LAB_TECHNICIAN' ||
-              rawDossierReceived.toLowerCase().includes('sample intake') ||
-              rawDossierReceived.toLowerCase().includes('lab analyst')
-                ? 'Sample Intake'
-                : null;
+            const dossierReceivedRole = formatReceiverRoleLabel(
+              rawDossierReceived,
+              (activeDossier.accessionedBy as { role?: string } | undefined)?.role
+            );
 
             const remarksStr = activeDossier.remarks || '';
             const deptFromRemarks = /\[Dept:\s*([^\]]+)\]/i.exec(remarksStr)?.[1]?.trim();
@@ -1848,17 +1874,12 @@ function SamplesPageInner() {
                   </div>
 
                   <div className="p-2.5 rounded-lg bg-white border border-slate-200">
-                    <span className="text-slate-400 block text-[10px] uppercase font-semibold">Source Department / Area</span>
-                    <span className="text-slate-800 font-medium break-words block">{sourceDepartmentText}</span>
-                  </div>
-
-                  <div className="p-2.5 rounded-lg bg-white border border-slate-200">
                     <span className="text-slate-400 block text-[10px] uppercase font-semibold">Material / Product Code</span>
                     <span className="font-mono font-semibold text-slate-800">{materialCodeText}</span>
                   </div>
 
                   <div className="p-2.5 rounded-lg bg-white border border-slate-200">
-                    <span className="text-slate-400 block text-[10px] uppercase font-semibold">Batch Size & Unit</span>
+                    <span className="text-slate-400 block text-[10px] uppercase font-semibold">Batch Size</span>
                     <span className="font-mono font-semibold text-slate-800">{batchSizeText}</span>
                   </div>
 
@@ -2021,6 +2042,32 @@ function SamplesPageInner() {
       </div>
     </RoleRouteGuard>
   );
+}
+
+function formatReceiverRoleLabel(rawName: string, role?: string | null): string | null {
+  const r = (role || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
+  if (r === 'LAB_TECHNICIAN' || r === 'SAMPLE_INTAKE' || r === 'SAMPLE_REGISTRATION' || r === 'SAMPLE_REGISTRATION_ANALYST') return 'Sample Intake';
+  if (r === 'ASSISTANT_MANAGER' || r === 'SHIFT_INCHARGE') return 'Assistant Manager';
+  if (r === 'DEPUTY_MANAGER') return 'Deputy Manager';
+  if (r === 'MANAGER' || r === 'QC_MANAGER') return 'QC Manager';
+  if (r === 'HOD') return 'HOD';
+  if (r === 'ADMIN') return 'Admin';
+  if (r === 'SUPER_ADMIN') return 'Super Admin';
+  if (r === 'QC_ANALYST' || r === 'ANALYST' || r === 'TESTING_ANALYST') return 'QC Analyst';
+  if (r) return r.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+
+  const parenMatch = /\(([^)]+)\)/.exec(rawName);
+  if (parenMatch && parenMatch[1]) {
+    return parenMatch[1].trim();
+  }
+  const lower = rawName.toLowerCase();
+  if (lower.includes('sample intake') || lower.includes('lab analyst') || lower.includes('sami') || lower.includes('hamza')) return 'Sample Intake';
+  if (lower.includes('amir')) return 'Assistant Manager';
+  if (lower.includes('azaz')) return 'Deputy Manager';
+  if (lower.includes('raza')) return 'QC Manager';
+  if (lower.includes('jamil')) return 'HOD';
+  if (lower.includes('zohaib')) return 'Super Admin';
+  return null;
 }
 
 export default function SamplesPage() {

@@ -389,12 +389,59 @@ export class SamplesService {
     });
   }
 
+  private getUserAssignedLab(user?: any): 'GENERAL' | 'PENICILLIN' | 'CEPHALOSPORIN' | 'ALL' {
+    if (!user) return 'ALL';
+    const role = (user.role || '').toUpperCase();
+    if (
+      role === 'ADMIN' ||
+      role === 'SUPER_ADMIN' ||
+      role === 'HOD' ||
+      role === 'MANAGER' ||
+      role === 'QC_MANAGER' ||
+      role === 'DOCUMENTATION_MANAGER'
+    ) {
+      return 'ALL';
+    }
+    if (role === 'DEPUTY_MANAGER') {
+      const a = (user.assignedLab || '').toString().toUpperCase();
+      if (a.includes('PEN')) return 'PENICILLIN';
+      if (a.includes('CEPH') || a.includes('SAF')) return 'CEPHALOSPORIN';
+      if (a.includes('GEN')) return 'GENERAL';
+      return 'ALL';
+    }
+    if (
+      role === 'ASSISTANT_MANAGER' ||
+      role === 'SHIFT_INCHARGE' ||
+      role === 'LAB_TECHNICIAN' ||
+      role === 'SAMPLE_INTAKE' ||
+      role === 'SAMPLE_REGISTRATION' ||
+      role === 'SAMPLE_REGISTRATION_ANALYST' ||
+      role === 'QC_ANALYST' ||
+      role === 'ANALYST' ||
+      role === 'TESTING_ANALYST'
+    ) {
+      const a = (user.assignedLab || '').toString().toUpperCase();
+      if (a.includes('PEN')) return 'PENICILLIN';
+      if (a.includes('CEPH') || a.includes('SAF')) return 'CEPHALOSPORIN';
+      return 'GENERAL';
+    }
+    return 'ALL';
+  }
+
   async findAll(query: SampleQueryDto, user?: any) {
     const where: any = {};
 
     // Strict user-level isolation for QC_ANALYST: only samples explicitly assigned to them
     if ((user?.role || '').toUpperCase() === 'QC_ANALYST') {
       where.assignedToId = user.id;
+    }
+
+    const userAssignedLab = this.getUserAssignedLab(user);
+    if (userAssignedLab !== 'ALL') {
+      where.laboratoryType =
+        userAssignedLab === 'CEPHALOSPORIN'
+          ? { in: ['CEPHALOSPORIN', 'SAF'] }
+          : (userAssignedLab as any);
     }
 
     // Filter by Archival Status
