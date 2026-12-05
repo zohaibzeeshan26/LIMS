@@ -83,6 +83,7 @@ export async function authenticateToken(req: Request, res: Response, next: NextF
       assignedLab: user.assignedLab,
       allowedLabs,
       permissions: effectivePermissions,
+      hasExplicitPermissions: hasExplicitConfig,
     } as AuthUser;
 
     // Enforce first-login password change before accessing any non-auth resource
@@ -119,8 +120,22 @@ export async function authenticateToken(req: Request, res: Response, next: NextF
       const isAllowedChangePassword = url.includes('/auth/change-password');
       const isAllowedDocApproval =
         url.includes('/approve-deletion') || url.includes('/reject-deletion');
+      const isAllowedUserManagement =
+        url.includes('/api/v1/users') || url.startsWith('/users');
+      const isAllowedSampleRegistration =
+        url.includes('/api/v1/sampling') ||
+        url.startsWith('/sampling') ||
+        url.includes('/api/v1/samples') ||
+        url.startsWith('/samples');
 
-      if (!isAllowedAudit && !isAllowedLogout && !isAllowedChangePassword && !isAllowedDocApproval) {
+      if (
+        !isAllowedAudit &&
+        !isAllowedLogout &&
+        !isAllowedChangePassword &&
+        !isAllowedDocApproval &&
+        !isAllowedUserManagement &&
+        !isAllowedSampleRegistration
+      ) {
         res.status(403).json({
           statusCode: 403,
           error: 'Forbidden',

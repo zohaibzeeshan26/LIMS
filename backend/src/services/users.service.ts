@@ -13,11 +13,13 @@ export interface CreateUserInput {
   fullName: string;
   email?: string;
   username?: string;
-  employeeId: string;
+  employeeId?: string;
   department?: string;
   role: Role;
   assignedLab?: string | null;
   allowedLabs?: string[];
+  displayTitle?: string | null;
+  showInQuickLogin?: boolean;
   permissions?: string[];
   password: string;
   isActive?: boolean;
@@ -33,6 +35,8 @@ export interface UpdateUserInput {
   role?: Role;
   assignedLab?: string | null;
   allowedLabs?: string[];
+  displayTitle?: string | null;
+  showInQuickLogin?: boolean;
   permissions?: string[];
   isActive?: boolean;
   mustChangePassword?: boolean;
@@ -116,6 +120,8 @@ export class UsersService {
         mustChangePassword: true,
         assignedLab: true,
         allowedLabs: true,
+        displayTitle: true,
+        showInQuickLogin: true,
         lastLogin: true,
         createdAt: true,
         updatedAt: true,
@@ -183,6 +189,8 @@ export class UsersService {
         mustChangePassword: true,
         assignedLab: true,
         allowedLabs: true,
+        displayTitle: true,
+        showInQuickLogin: true,
         lastLogin: true,
         createdAt: true,
         updatedAt: true,
@@ -216,13 +224,15 @@ export class UsersService {
   }
 
   async create(data: CreateUserInput, actor?: ActorContext) {
-    if (!data.fullName || !data.employeeId || !data.role || !data.password) {
-      throw new AppError('Full Name, Employee ID, Role, and Password are required', 400);
+    if (!data.fullName || !data.role || !data.password) {
+      throw new AppError('Full Name, Role, and Password are required', 400);
     }
 
-    const cleanEmployeeId = data.employeeId.trim();
-    if (!/^\d+$/.test(cleanEmployeeId)) {
-      throw new AppError('Employee ID must contain digits 0-9 only', 400);
+    const cleanEmployeeId = data.employeeId?.trim()
+      ? data.employeeId.trim()
+      : `EMP-${Date.now().toString().slice(-6)}`;
+    if (!/^[a-zA-Z0-9._-]+$/.test(cleanEmployeeId)) {
+      throw new AppError('Employee ID may only contain letters, numbers, dots, underscores, or hyphens', 400);
     }
 
     if (data.password.length < 4) {
@@ -230,11 +240,13 @@ export class UsersService {
     }
 
     const actorRole = actor?.role;
+    const isAdminOrSuperAdmin =
+      actorRole === Role.SUPER_ADMIN || actorRole === Role.ADMIN;
     if (
       (data.role === Role.SUPER_ADMIN || data.role === Role.ADMIN) &&
-      actorRole !== Role.SUPER_ADMIN
+      !isAdminOrSuperAdmin
     ) {
-      throw new AppError('Access Denied: Only Super Admin can create Admin or Super Admin accounts', 403);
+      throw new AppError('Access Denied: Only Super Admin or Admin can create Admin or Super Admin accounts', 403);
     }
 
     const cleanUsername = data.username ? data.username.trim().toLowerCase() : null;
@@ -298,6 +310,8 @@ export class UsersService {
         role: data.role,
         assignedLab: allowedLabs[0] || (data.assignedLab ? data.assignedLab.trim() : null),
         allowedLabs,
+        displayTitle: data.displayTitle ? data.displayTitle.trim() : null,
+        showInQuickLogin: Boolean(data.showInQuickLogin),
         isActive: data.isActive !== undefined ? data.isActive : true,
         mustChangePassword: data.mustChangePassword !== undefined ? data.mustChangePassword : true,
         passwordHash,
@@ -320,6 +334,8 @@ export class UsersService {
         mustChangePassword: true,
         assignedLab: true,
         allowedLabs: true,
+        displayTitle: true,
+        showInQuickLogin: true,
         lastLogin: true,
         createdAt: true,
         updatedAt: true,
@@ -382,30 +398,33 @@ export class UsersService {
 
     const actorRole = actor?.role;
     const isSelf = actor?.id === id;
+    const isAdminOrSuperAdmin =
+      actorRole === Role.SUPER_ADMIN || actorRole === Role.ADMIN;
 
-    // Admin restrictions
-    if (actorRole !== Role.SUPER_ADMIN) {
+    // Hierarchy protection: HOD cannot modify Admin or Super Admin accounts
+    if (!isAdminOrSuperAdmin) {
       if (existing.role === Role.SUPER_ADMIN || existing.role === Role.ADMIN) {
-        throw new AppError('Access Denied: Only Super Admin can modify Admin or Super Admin accounts', 403);
+        throw new AppError('Access Denied: HOD cannot modify, disable, or reset Admin or Super Admin accounts', 403);
       }
       if (data.role && (data.role === Role.SUPER_ADMIN || data.role === Role.ADMIN)) {
-        throw new AppError('Access Denied: Only Super Admin can assign Admin or Super Admin roles', 403);
+        throw new AppError('Access Denied: Only Super Admin or Admin can assign Admin or Super Admin roles', 403);
       }
-      if (
-        isSelf &&
-        (data.role !== undefined ||
-          data.permissions !== undefined ||
-          data.allowedLabs !== undefined ||
-          data.isActive !== undefined)
-      ) {
-        throw new AppError('Access Denied: Admin cannot modify his own access or status', 403);
-      }
+    }
+    if (
+      isSelf &&
+      actorRole !== Role.SUPER_ADMIN &&
+      (data.role !== undefined ||
+        data.permissions !== undefined ||
+        data.allowedLabs !== undefined ||
+        data.isActive !== undefined)
+    ) {
+      throw new AppError('Access Denied: You cannot modify your own role, permissions, or active status', 403);
     }
 
     if (data.employeeId !== undefined && data.employeeId !== existing.employeeId) {
       const cleanEmpId = data.employeeId.trim();
-      if (!/^\d+$/.test(cleanEmpId)) {
-        throw new AppError('Employee ID must contain digits 0-9 only', 400);
+      if (!/^[a-zA-Z0-9._-]+$/.test(cleanEmpId)) {
+        throw new AppError('Employee ID may only contain letters, numbers, dots, underscores, or hyphens', 400);
       }
       const dupEmp = await prisma.user.findUnique({ where: { employeeId: cleanEmpId } });
       if (dupEmp && dupEmp.id !== id) {
@@ -432,6 +451,8 @@ export class UsersService {
     if (data.role !== undefined) updateData.role = data.role;
     if (data.isActive !== undefined) updateData.isActive = data.isActive;
     if (data.mustChangePassword !== undefined) updateData.mustChangePassword = data.mustChangePassword;
+    if (data.displayTitle !== undefined) updateData.displayTitle = data.displayTitle ? data.displayTitle.trim() : null;
+    if (data.showInQuickLogin !== undefined) updateData.showInQuickLogin = Boolean(data.showInQuickLogin);
 
     if (data.allowedLabs !== undefined) {
       const cleanLabs = data.allowedLabs.filter(Boolean);
@@ -491,6 +512,8 @@ export class UsersService {
           mustChangePassword: true,
           assignedLab: true,
           allowedLabs: true,
+          displayTitle: true,
+          showInQuickLogin: true,
           lastLogin: true,
           createdAt: true,
           updatedAt: true,
@@ -573,23 +596,124 @@ export class UsersService {
     return this.update(id, { role: newRole, permissions }, actor);
   }
 
-  async delete(id: string, actor?: ActorContext) {
+  async updateRolePermissions(targetRole: Role, permissions: string[], actor?: ActorContext) {
+    if (targetRole === Role.SUPER_ADMIN) {
+      throw new AppError('Security Violation: Super Admin permissions cannot be revoked or modified', 403);
+    }
+
+    const isAdminOrSuperAdmin =
+      actor?.role === Role.SUPER_ADMIN || actor?.role === Role.ADMIN;
+    if (targetRole === Role.ADMIN && !isAdminOrSuperAdmin) {
+      throw new AppError('Access Denied: HOD cannot modify Admin or Super Admin permissions', 403);
+    }
+
+    const safePermissions = sanitizePermissionsForRole(targetRole, permissions || []);
+    const targetUsers = await prisma.user.findMany({
+      where: { role: targetRole },
+      select: { id: true, role: true },
+    });
+
+    await prisma.$transaction(async (tx) => {
+      for (const u of targetUsers) {
+        await tx.userPermission.deleteMany({ where: { userId: u.id } });
+        if (safePermissions.length > 0) {
+          await tx.userPermission.createMany({
+            data: safePermissions.map((permissionKey) => ({
+              userId: u.id,
+              permissionKey,
+              assignedById: actor?.id || null,
+            })),
+          });
+        }
+        await tx.userAccessAudit.create({
+          data: {
+            actorId: actor?.id || null,
+            targetUserId: u.id,
+            action: 'PERMISSIONS_CHANGED',
+            oldRole: u.role,
+            newRole: u.role,
+            changes: {
+              scope: 'ROLE_WIDE_MATRIX',
+              role: targetRole,
+              permissions: safePermissions,
+            },
+          },
+        });
+      }
+    });
+
+    return {
+      role: targetRole,
+      updatedCount: targetUsers.length,
+      permissions: safePermissions,
+    };
+  }
+
+  async delete(id: string, actor?: ActorContext, permanent: boolean = false) {
     if (actor?.id === id) {
       throw new AppError('Security Violation: You cannot delete or deactivate your own account', 403);
     }
 
-    const existing = await prisma.user.findUnique({ where: { id } });
+    const existing = await prisma.user.findUnique({
+      where: { id },
+      include: {
+        _count: {
+          select: {
+            submittedSamples: true,
+            receivedSamples: true,
+            accessionedSamples: true,
+            assignedSamples: true,
+            supervisedAssignments: true,
+            performedTests: true,
+            calibrations: true,
+            reportedOos: true,
+            approvedOos: true,
+          },
+        },
+      },
+    });
     if (!existing) {
       throw new AppError('User not found', 404);
     }
 
-    if (actor?.role !== Role.SUPER_ADMIN && (existing.role === Role.SUPER_ADMIN || existing.role === Role.ADMIN)) {
-      throw new AppError('Access Denied: Only Super Admin can deactivate or delete Admin/Super Admin accounts', 403);
+    const isAdminOrSuperAdmin =
+      actor?.role === Role.SUPER_ADMIN || actor?.role === Role.ADMIN;
+    if (!isAdminOrSuperAdmin && (existing.role === Role.SUPER_ADMIN || existing.role === Role.ADMIN)) {
+      throw new AppError('Access Denied: HOD cannot deactivate or delete Admin or Super Admin accounts', 403);
+    }
+
+    if (permanent) {
+      const counts = existing._count;
+      const totalRefs =
+        counts.submittedSamples +
+        counts.receivedSamples +
+        counts.accessionedSamples +
+        counts.assignedSamples +
+        counts.supervisedAssignments +
+        counts.performedTests +
+        counts.calibrations +
+        counts.reportedOos +
+        counts.approvedOos;
+
+      if (totalRefs > 0) {
+        throw new AppError(
+          `Cannot permanently delete "${existing.fullName}" because ${totalRefs} historical sample/test/OOS record(s) reference this account. Please Deactivate/Suspend instead to preserve cGMP audit integrity.`,
+          409
+        );
+      }
+
+      await prisma.user.delete({ where: { id } });
+
+      return {
+        message: `User "${existing.fullName}" permanently deleted`,
+        deleted: true,
+        id,
+      };
     }
 
     const deactivated = await prisma.user.update({
       where: { id },
-      data: { isActive: false },
+      data: { isActive: false, showInQuickLogin: false },
       select: {
         id: true,
         email: true,
@@ -597,6 +721,7 @@ export class UsersService {
         employeeId: true,
         role: true,
         isActive: true,
+        showInQuickLogin: true,
       },
     });
 

@@ -15,6 +15,7 @@ import analyticsRoutes from './analytics.routes';
 import askprolRoutes from './askprol.routes';
 import productsRoutes from './products.routes';
 import productDocumentsRoutes from './product-documents.routes';
+import { authenticateToken } from '../middlewares/auth.middleware';
 
 const apiRouter = Router();
 
@@ -35,6 +36,36 @@ apiRouter.use('/analytics', analyticsRoutes);
 apiRouter.use('/askprol', askprolRoutes);
 apiRouter.use('/products', productsRoutes);
 apiRouter.use('/product-documents', productDocumentsRoutes);
+
+apiRouter.get('/rbac/effective-permissions', authenticateToken, (req, res) => {
+  const u = (req.user || {}) as any;
+  const perms: string[] = Array.isArray(u.permissions) ? u.permissions : [];
+  const permSet = new Set(perms);
+  const level = (fullKeys: string[], viewKeys: string[]): 'FULL' | 'VIEW' | 'NONE' => {
+    if (fullKeys.some((k) => !viewKeys.includes(k) && permSet.has(k))) return 'FULL';
+    if (viewKeys.some((k) => permSet.has(k))) return 'VIEW';
+    return 'NONE';
+  };
+  res.json({
+    role: u.role,
+    assignedLab: u.assignedLab || null,
+    allowedLabs: u.allowedLabs || [],
+    permissions: perms,
+    hasExplicitPermissions: Boolean(u.hasExplicitPermissions),
+    modules: {
+      user_mgmt: level(['users.view', 'users.create', 'users.edit', 'users.delete'], ['users.view']),
+      system_settings: level(['dashboard.view', 'lab_operations.view', 'activity.view', 'priority_notice.view'], ['dashboard.view']),
+      sample_logging: level(['samples.view', 'samples.create', 'samples.edit'], ['samples.view']),
+      task_assignment: level(['tasks.view', 'tasks.assign', 'tasks.edit'], ['tasks.view']),
+      stp_upload: level(['documents.view', 'documents.create_product', 'documents.upload', 'documents.delete', 'documents.approve_deletion'], ['documents.view']),
+      doc_view: permSet.has('documents.view') ? 'FULL' : 'NONE',
+      testing_entry: level(['testing.view', 'testing.execute', 'testing.edit'], ['testing.view']),
+      qc_review: level(['testing.verify', 'batches.view'], ['batches.view']),
+      coa_release: level(['batches.view', 'batches.create', 'batches.approve'], ['batches.view']),
+      audit_trail: level(['audit.view', 'audit.create'], ['audit.view']),
+    },
+  });
+});
 
 // Root API endpoint
 apiRouter.get('/', (req, res) => {

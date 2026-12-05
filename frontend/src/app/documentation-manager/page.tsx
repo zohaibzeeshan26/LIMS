@@ -56,6 +56,8 @@ function DocumentationManagerContent() {
     rawTab === 'approvals' ? 'approvals' : 'master-files';
 
   const canApproveDeletion = hasPermission(user, 'documents.approve_deletion');
+  const canUploadDocs =
+    hasPermission(user, 'documents.upload') || hasPermission(user, 'documents.create_product');
   const userLabAccess = getUserLabAccess(user);
   const isLabRestricted = userLabAccess !== 'ALL';
 
@@ -687,17 +689,19 @@ function DocumentationManagerContent() {
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStatusMessage(null);
-                      resetUploadForm();
-                      setUploadModalOpen(true);
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
-                  >
-                    <span>+ Upload Master Document</span>
-                  </button>
+                  {canUploadDocs && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStatusMessage(null);
+                        resetUploadForm();
+                        setUploadModalOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                    >
+                      <span>+ Upload Master Document</span>
+                    </button>
+                  )}
                 </div>
               </div>
 

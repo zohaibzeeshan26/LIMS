@@ -515,27 +515,48 @@ export class SamplingService {
     }
 
     // 10. Date Range Filter (From Date / To Date for sampling intake)
-    if (query.startDate || query.endDate) {
+    const rawStartDate = query.startDate || query.fromDate;
+    const rawEndDate = query.endDate || query.toDate;
+    if (rawStartDate || rawEndDate) {
+      const parseLocalDate = (raw: unknown, endOfDay: boolean): Date | null => {
+        const str = String(raw || '').trim();
+        if (!str) return null;
+        // Match YYYY-MM-DD
+        const isoMatch = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(str);
+        if (isoMatch) {
+          const y = Number(isoMatch[1]);
+          const m = Number(isoMatch[2]) - 1;
+          const d = Number(isoMatch[3]);
+          const dt = endOfDay ? new Date(y, m, d, 23, 59, 59, 999) : new Date(y, m, d, 0, 0, 0, 0);
+          return isNaN(dt.getTime()) ? null : dt;
+        }
+        // Match DD/MM/YYYY
+        const dmyMatch = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(str);
+        if (dmyMatch) {
+          const d = Number(dmyMatch[1]);
+          const m = Number(dmyMatch[2]) - 1;
+          const y = Number(dmyMatch[3]);
+          const dt = endOfDay ? new Date(y, m, d, 23, 59, 59, 999) : new Date(y, m, d, 0, 0, 0, 0);
+          return isNaN(dt.getTime()) ? null : dt;
+        }
+        const dt = new Date(str);
+        if (isNaN(dt.getTime())) return null;
+        if (endOfDay) dt.setHours(23, 59, 59, 999);
+        else dt.setHours(0, 0, 0, 0);
+        return dt;
+      };
+
       const dateRangeCond: any = {};
-      if (query.startDate) {
-        const sDate = new Date(query.startDate.toString().trim());
-        if (!isNaN(sDate.getTime())) {
-          sDate.setHours(0, 0, 0, 0);
-          dateRangeCond.gte = sDate;
-        }
+      if (rawStartDate) {
+        const sDate = parseLocalDate(rawStartDate, false);
+        if (sDate) dateRangeCond.gte = sDate;
       }
-      if (query.endDate) {
-        const eDate = new Date(query.endDate.toString().trim());
-        if (!isNaN(eDate.getTime())) {
-          eDate.setHours(23, 59, 59, 999);
-          dateRangeCond.lte = eDate;
-        }
+      if (rawEndDate) {
+        const eDate = parseLocalDate(rawEndDate, true);
+        if (eDate) dateRangeCond.lte = eDate;
       }
       if (dateRangeCond.gte || dateRangeCond.lte) {
-        const samplingCond = [
-          { samplingDate: dateRangeCond },
-          { sampledAt: dateRangeCond },
-        ];
+        const samplingCond = [{ samplingDate: dateRangeCond }];
         if (where.AND) {
           where.AND.push({ OR: samplingCond });
         } else if (where.OR) {
@@ -650,7 +671,7 @@ export class SamplingService {
           batch: { select: { id: true, batchNumber: true, drugProduct: true, status: true } },
           laboratory: { select: { id: true, name: true, code: true } },
           accessionedBy: { select: { id: true, fullName: true, employeeId: true, department: true } },
-          assignedTo: { select: { id: true, fullName: true, employeeId: true, department: true } },
+          assignedTo: { select: { id: true, fullName: true, employeeId: true, username: true, department: true } },
           tests: {
             include: {
               testSpecification: true,
@@ -883,7 +904,21 @@ export class SamplingService {
       throw new AppError(`Sample with ID or code ${id} not found`, 404);
     }
 
-    const { reasonForChange, ...data } = updateDto;
+    const { reasonForChange, assignedAnalystId, ...data } = updateDto;
+
+    if (!data.assignedToId && assignedAnalystId) {
+      data.assignedToId = assignedAnalystId;
+    }
+
+    // Normalize legacy status aliases to valid Prisma SampleStatus enum values
+    if (data.status) {
+      const st = String(data.status).toUpperCase();
+      if (st === 'IN_PROGRESS' || st === 'IN_TESTING') {
+        data.status = 'TESTING_IN_PROGRESS';
+      } else if (st === 'ASSIGNED') {
+        data.status = 'ASSIGNED_FOR_TESTING';
+      }
+    }
 
     // Resolve assignedToId if it was provided as employeeId, username, or id
     if (data.assignedToId) {
@@ -898,8 +933,10 @@ export class SamplingService {
       });
       if (userRecord) {
         data.assignedToId = userRecord.id;
+        data.assignedById = user.id;
+        data.assignedAt = new Date();
       } else {
-        delete data.assignedToId;
+        throw new AppError(`Assigned user "${data.assignedToId}" not found`, 404);
       }
     }
 
@@ -918,7 +955,7 @@ export class SamplingService {
         include: {
           batch: true,
           accessionedBy: { select: { id: true, fullName: true, employeeId: true } },
-          assignedTo: { select: { id: true, fullName: true, employeeId: true } },
+          assignedTo: { select: { id: true, fullName: true, employeeId: true, username: true } },
           tests: true,
         },
       });

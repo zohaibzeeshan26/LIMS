@@ -290,10 +290,20 @@ export class LaboratoriesService {
       end.setHours(23, 59, 59, 999);
       label = 'Last 30 Days';
     } else if (filterType === 'custom' && customStart && customEnd) {
-      start = new Date(customStart);
-      start.setHours(0, 0, 0, 0);
-      end = new Date(customEnd);
-      end.setHours(23, 59, 59, 999);
+      const parseYmd = (s: string, endOfDay: boolean) => {
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s.trim());
+        if (m) {
+          return endOfDay
+            ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 23, 59, 59, 999)
+            : new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 0, 0, 0, 0);
+        }
+        const dt = new Date(s);
+        if (endOfDay) dt.setHours(23, 59, 59, 999);
+        else dt.setHours(0, 0, 0, 0);
+        return dt;
+      };
+      start = parseYmd(customStart, false);
+      end = parseYmd(customEnd, true);
       label = `${customStart} to ${customEnd}`;
     } else {
       filterType = 'today';
@@ -303,6 +313,103 @@ export class LaboratoriesService {
     }
 
     return { filterType, start, end, label };
+  }
+
+  private async computeLabMetrics(
+    labKey: 'GENERAL' | 'CEPHALOSPORIN' | 'PENICILLIN',
+    start: Date,
+    end: Date
+  ) {
+    const whereLab = this.getLabWhereClause(labKey);
+    const scopedWhere = { AND: [whereLab, { samplingDate: { gte: start, lte: end } }] };
+
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+    const todayEnd = new Date();
+    todayEnd.setHours(23, 59, 59, 999);
+
+    const [
+      totalSamples,
+      receivedToday,
+      assigned,
+      underTesting,
+      completed,
+      pending,
+      passed,
+      failed,
+    ] = await Promise.all([
+      prisma.sample.count({ where: scopedWhere }),
+      prisma.sample.count({
+        where: {
+          AND: [whereLab, { samplingDate: { gte: todayStart, lte: todayEnd } }],
+        },
+      }),
+      prisma.sample.count({
+        where: {
+          AND: [
+            scopedWhere,
+            {
+              OR: [
+                { status: { in: ['ASSIGNED', 'ASSIGNED_FOR_TESTING', 'TESTING_IN_PROGRESS'] as any } },
+                { assignedToId: { not: null } },
+              ],
+            },
+          ],
+        },
+      }),
+      prisma.sample.count({
+        where: {
+          AND: [scopedWhere, { status: 'TESTING_IN_PROGRESS' }],
+        },
+      }),
+      prisma.sample.count({
+        where: {
+          AND: [scopedWhere, { status: { in: ['APPROVED', 'REJECTED', 'REVIEW_PENDING'] as any } }],
+        },
+      }),
+      prisma.sample.count({
+        where: {
+          AND: [
+            scopedWhere,
+            { assignedToId: null },
+            { status: { in: ['RECEIVED', 'LOGGED', 'PENDING_SUPERVISOR_ASSIGNMENT'] as any } },
+          ],
+        },
+      }),
+      prisma.sample.count({
+        where: {
+          AND: [scopedWhere, { status: 'APPROVED' }],
+        },
+      }),
+      prisma.sample.count({
+        where: {
+          AND: [
+            scopedWhere,
+            {
+              OR: [
+                { status: 'REJECTED' },
+                { oosIncidents: { some: {} } },
+              ],
+            },
+          ],
+        },
+      }),
+    ]);
+
+    const finishedTotal = passed + failed;
+    const passRate = finishedTotal > 0 ? ((passed / finishedTotal) * 100).toFixed(1) + '%' : '100.0%';
+
+    return {
+      totalSamples,
+      receivedToday,
+      assigned,
+      underTesting,
+      completed,
+      pending,
+      passed,
+      failed,
+      passRate,
+    };
   }
 
   // Lab Operations Dashboard Summary across all 3 labs
@@ -317,85 +424,12 @@ export class LaboratoriesService {
 
     const labsData = await Promise.all(
       labsConfig.map(async (lab) => {
-        const whereLab = this.getLabWhereClause(lab.key);
-
-        const [
-          totalSamples,
-          receivedToday,
-          assigned,
-          underTesting,
-          completed,
-          pending,
-          passed,
-          failed,
-        ] = await Promise.all([
-          prisma.sample.count({ where: whereLab }),
-          prisma.sample.count({
-            where: {
-              ...whereLab,
-              createdAt: { gte: start, lte: end },
-            },
-          }),
-          prisma.sample.count({
-            where: {
-              ...whereLab,
-              OR: [
-                { status: { in: ['ASSIGNED', 'ASSIGNED_FOR_TESTING'] as any } },
-                { assignedToId: { not: null } },
-              ],
-            },
-          }),
-          prisma.sample.count({
-            where: {
-              ...whereLab,
-              status: 'TESTING_IN_PROGRESS',
-            },
-          }),
-          prisma.sample.count({
-            where: {
-              ...whereLab,
-              status: { in: ['APPROVED', 'REJECTED', 'REVIEW_PENDING'] as any },
-            },
-          }),
-          prisma.sample.count({
-            where: {
-              ...whereLab,
-              status: { in: ['RECEIVED', 'LOGGED', 'PENDING_SUPERVISOR_ASSIGNMENT', 'ASSIGNED'] as any },
-            },
-          }),
-          prisma.sample.count({
-            where: {
-              ...whereLab,
-              status: 'APPROVED',
-            },
-          }),
-          prisma.sample.count({
-            where: {
-              ...whereLab,
-              OR: [
-                { status: 'REJECTED' },
-                { oosIncidents: { some: {} } },
-              ],
-            },
-          }),
-        ]);
-
-        const finishedTotal = passed + failed;
-        const passRate = finishedTotal > 0 ? ((passed / finishedTotal) * 100).toFixed(1) + '%' : '100.0%';
-
+        const metrics = await this.computeLabMetrics(lab.key, start, end);
         return {
           id: lab.id,
           name: lab.name,
           code: lab.code,
-          totalSamples,
-          receivedToday,
-          assigned,
-          underTesting,
-          completed,
-          pending,
-          passed,
-          failed,
-          passRate,
+          ...metrics,
         };
       })
     );
@@ -517,7 +551,7 @@ export class LaboratoriesService {
     const { filterType, start, end, label } = this.parseDateFilter(query.filter, query.startDate, query.endDate);
     const whereLab = this.getLabWhereClause(labKey);
 
-    const [
+    const {
       totalSamples,
       receivedToday,
       assigned,
@@ -526,60 +560,8 @@ export class LaboratoriesService {
       pending,
       passed,
       failed,
-    ] = await Promise.all([
-      prisma.sample.count({ where: whereLab }),
-      prisma.sample.count({
-        where: {
-          ...whereLab,
-          createdAt: { gte: start, lte: end },
-        },
-      }),
-      prisma.sample.count({
-        where: {
-          ...whereLab,
-          OR: [
-            { status: { in: ['ASSIGNED', 'ASSIGNED_FOR_TESTING'] as any } },
-            { assignedToId: { not: null } },
-          ],
-        },
-      }),
-      prisma.sample.count({
-        where: {
-          ...whereLab,
-          status: 'TESTING_IN_PROGRESS',
-        },
-      }),
-      prisma.sample.count({
-        where: {
-          ...whereLab,
-          status: { in: ['APPROVED', 'REJECTED', 'REVIEW_PENDING'] as any },
-        },
-      }),
-      prisma.sample.count({
-        where: {
-          ...whereLab,
-          status: { in: ['RECEIVED', 'LOGGED', 'PENDING_SUPERVISOR_ASSIGNMENT', 'ASSIGNED'] as any },
-        },
-      }),
-      prisma.sample.count({
-        where: {
-          ...whereLab,
-          status: 'APPROVED',
-        },
-      }),
-      prisma.sample.count({
-        where: {
-          ...whereLab,
-          OR: [
-            { status: 'REJECTED' },
-            { oosIncidents: { some: {} } },
-          ],
-        },
-      }),
-    ]);
-
-    const finishedTotal = passed + failed;
-    const passRate = finishedTotal > 0 ? ((passed / finishedTotal) * 100).toFixed(1) + '%' : '100.0%';
+      passRate,
+    } = await this.computeLabMetrics(labKey, start, end);
 
     // Analyst-wise assigned work
     const usersInLab = await prisma.user.findMany({

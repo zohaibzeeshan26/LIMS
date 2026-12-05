@@ -136,8 +136,8 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<string, string[]> = {
   ADMIN: ALL_PERMISSION_KEYS.filter((k) => k !== 'documents.approve_deletion'),
   HOD: [
     'dashboard.view', 'lab_operations.view', 'activity.view', 'priority_notice.view',
-    'samples.view', 'tasks.view', 'testing.view', 'documents.view', 'documents.approve_deletion',
-    'batches.view', 'oos.view', 'instruments.view', 'askprol.view', 'audit.view', 'audit.create', 'users.view',
+    'samples.view', 'samples.create', 'samples.edit', 'tasks.view', 'testing.view', 'documents.view', 'documents.approve_deletion',
+    'batches.view', 'oos.view', 'instruments.view', 'askprol.view', 'audit.view', 'audit.create', 'users.view', 'users.create', 'users.edit', 'users.delete',
   ],
   MANAGER: [...OPERATIONAL_ALL],
   DEPUTY_MANAGER: [...OPERATIONAL_ALL],

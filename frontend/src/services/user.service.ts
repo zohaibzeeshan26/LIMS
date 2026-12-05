@@ -5,11 +5,13 @@ export interface CreateUserData {
   fullName: string;
   email?: string;
   username?: string;
-  employeeId: string;
-  department: string;
+  employeeId?: string;
+  department?: string;
   role: Role;
   assignedLab?: string | null;
   allowedLabs?: string[];
+  displayTitle?: string | null;
+  showInQuickLogin?: boolean;
   permissions?: string[];
   password: string;
   isActive?: boolean;
@@ -25,6 +27,8 @@ export interface UpdateUserData {
   role?: Role;
   assignedLab?: string | null;
   allowedLabs?: string[];
+  displayTitle?: string | null;
+  showInQuickLogin?: boolean;
   permissions?: string[];
   isActive?: boolean;
   mustChangePassword?: boolean;
@@ -66,5 +70,12 @@ export const userService = {
   updateRole: (id: string, role: Role, permissions?: string[]) =>
     api.patch<User>(`/users/${id}/role`, { role, permissions }),
 
-  delete: (id: string) => api.delete<DeleteUserResponse>(`/users/${id}`),
+  updateRolePermissions: (role: string, permissions: string[]) =>
+    api.put<{ role: string; updatedCount: number; permissions: string[] }>(
+      `/users/role-permissions/${encodeURIComponent(role)}`,
+      { permissions }
+    ),
+
+  delete: (id: string, permanent = false) =>
+    api.delete<DeleteUserResponse>(`/users/${id}${permanent ? '?permanent=true' : ''}`),
 };

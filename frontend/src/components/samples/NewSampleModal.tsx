@@ -165,7 +165,6 @@ export const sampleFormSchema = z
       .min(1, 'Expiry Date is required')
       .refine((v) => parseDateDDMMYYYY(v) !== null, 'Enter a valid date (dd/mm/yyyy)'),
     submittedBy: z.string().trim().min(1, 'Submitted By is required'),
-    materialCode: z.string().trim().optional(),
     batchSize: z
       .string()
       .trim()
@@ -372,7 +371,6 @@ export function NewSampleModal({
     mfgDate: '',
     expDate: '',
     submittedBy: '',
-    materialCode: '',
     batchSize: '',
     receivedBy: loggedInReceivedBy,
     samplingLocation: '',
@@ -437,7 +435,6 @@ export function NewSampleModal({
         mfgDate: '',
         expDate: '',
         submittedBy: '',
-        materialCode: '',
         batchSize: '',
         receivedBy: loggedInReceivedBy,
         samplingLocation: '',
@@ -776,7 +773,6 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
         mfgDate: '',
         expDate: '',
         submittedBy: '',
-        materialCode: '',
         batchSize: '',
         receivedBy: loggedInReceivedBy,
       });
@@ -843,7 +839,6 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
     const activeSec = (selectedSection || data.section || 'semi-base') as LabSection;
     const sectionTagLocal = activeSec === 'formulation' ? '[Formulation]' : '[Semi Basics]';
     const stageWithSection = `${sectionTagLocal} ${finalStage}`;
-    const codeTag = data.materialCode?.trim() ? `[Code: ${data.materialCode.trim()}]` : '';
     const batchSizeText = data.batchSize?.trim() || '';
     const sizeTag = batchSizeText ? `[Batch Size: ${batchSizeText}]` : '';
     const payload: any = {
@@ -868,7 +863,7 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
       storageCondition: data.storageCondition ? data.storageCondition.trim() : undefined,
       priority: data.priority,
       testSpecificationIds: data.testSpecificationIds || [],
-      remarks: [sectionTagLocal, codeTag, sizeTag, data.remarks?.trim()].filter(Boolean).join(' '),
+      remarks: [sectionTagLocal, sizeTag, data.remarks?.trim()].filter(Boolean).join(' '),
     };
 
     createMutation.mutate(payload);
@@ -899,7 +894,6 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
       mfgDate: '',
       expDate: '',
       submittedBy: '',
-      materialCode: '',
       batchSize: '',
       receivedBy: loggedInReceivedBy,
     });
@@ -1279,9 +1273,9 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
             </div>
           </div>
 
-          {/* Section 3: Context-Aware Product / Material Name + Optional Code & Batch Size */}
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
-            <div id="nomenclature-container" className="sm:col-span-6">
+          {/* Section 3: Context-Aware Product / Material Name & Batch Size */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div id="nomenclature-container">
               <label className="block text-xs font-bold text-slate-800 mb-1">
                 {selectedSection === 'semi-base'
                   ? 'Material / Bulk Name'
@@ -1310,23 +1304,7 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
               )}
             </div>
 
-            <div id="materialCode-container" className="sm:col-span-3">
-              <label className="block text-xs font-bold text-slate-800 mb-1">
-                Material / Product Code
-              </label>
-              <input
-                type="text"
-                id="materialCode"
-                autoComplete="off"
-                {...register('materialCode')}
-                onChange={(e) => {
-                  setValue('materialCode', e.target.value.toUpperCase(), { shouldValidate: true, shouldDirty: true });
-                }}
-                className="w-full px-3 py-2 text-xs font-mono uppercase rounded-lg border border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 bg-white text-slate-800 outline-none transition-all"
-              />
-            </div>
-
-            <div id="batchSize-container" className="sm:col-span-3">
+            <div id="batchSize-container">
               <label className="block text-xs font-bold text-slate-800 mb-1">
                 Batch Size
               </label>
@@ -2008,12 +1986,6 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
                     </span>
                   </span>
                 </div>
-                {pendingConfirmationData.materialCode && (
-                  <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-                    <span className="text-slate-500 font-medium">Material / Product Code:</span>
-                    <span className="font-mono font-semibold text-slate-900">{pendingConfirmationData.materialCode}</span>
-                  </div>
-                )}
                 {pendingConfirmationData.batchSize && (
                   <div className="flex items-center justify-between border-b border-slate-200 pb-2">
                     <span className="text-slate-500 font-medium">Batch Size:</span>

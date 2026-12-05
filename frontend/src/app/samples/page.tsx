@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { hasPermission } from '@/lib/rbac';
 import { useAuth } from '@/context/AuthContext';
 import { samplingService, SamplingFilters } from '@/services/sampling.service';
 import { useDebounce } from '@/hooks/useDebounce';
@@ -246,11 +247,20 @@ function SamplesPageInner() {
     setIsTodayFilterActive(false);
     setSelectedMonthFilter('');
     if (digits.length === 8) {
-      const dd = digits.slice(0, 2);
-      const mm = digits.slice(2, 4);
-      const yyyy = digits.slice(4, 8);
-      setIso(`${yyyy}-${mm}-${dd}`);
-      setPage(1);
+      const dd = Number(digits.slice(0, 2));
+      const mm = Number(digits.slice(2, 4));
+      const yyyy = Number(digits.slice(4, 8));
+      const candidate = new Date(yyyy, mm - 1, dd);
+      if (
+        candidate.getFullYear() === yyyy &&
+        candidate.getMonth() === mm - 1 &&
+        candidate.getDate() === dd
+      ) {
+        setIso(`${digits.slice(4, 8)}-${digits.slice(2, 4)}-${digits.slice(0, 2)}`);
+        setPage(1);
+      } else {
+        setIso('');
+      }
     } else {
       setIso('');
       if (digits.length === 0) setPage(1);
@@ -649,6 +659,31 @@ function SamplesPageInner() {
         if (s.status?.toUpperCase() !== statusFilter.toUpperCase()) return false;
       }
 
+      // 11. Strict Sampling Date Range Filter (From Date / To Date inclusive)
+      if (effectiveDateRange.startDate || effectiveDateRange.endDate) {
+        const rawSampleDate = s.samplingDate || s.sampledAt || s.createdAt;
+        if (!rawSampleDate) return false;
+        const sampleDt = new Date(rawSampleDate);
+        if (isNaN(sampleDt.getTime())) return false;
+
+        const parseIsoBoundary = (iso: string, endOfDay: boolean): Date | null => {
+          const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+          if (!m) return null;
+          return endOfDay
+            ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 23, 59, 59, 999)
+            : new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 0, 0, 0, 0);
+        };
+
+        if (effectiveDateRange.startDate) {
+          const startDt = parseIsoBoundary(effectiveDateRange.startDate, false);
+          if (startDt && sampleDt.getTime() < startDt.getTime()) return false;
+        }
+        if (effectiveDateRange.endDate) {
+          const endDt = parseIsoBoundary(effectiveDateRange.endDate, true);
+          if (endDt && sampleDt.getTime() > endDt.getTime()) return false;
+        }
+      }
+
       return true;
     });
   }, [
@@ -658,6 +693,12 @@ function SamplesPageInner() {
     batchSearch,
     sampleIdSearch,
     nomenclatureSearch,
+    stageFilter,
+    mfgDateFilter,
+    expDateFilter,
+    statusFilter,
+    effectiveDateRange.startDate,
+    effectiveDateRange.endDate,
     stageFilter,
     mfgDateFilter,
     expDateFilter,
@@ -1084,14 +1125,9 @@ function SamplesPageInner() {
           </h1>
         </div>
 
-        {/* Action Buttons (Strictly View-Only for HOD) */}
-        <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
-          {isHOD ? (
-            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold shadow-2xs">
-              <Lock className="w-3.5 h-3.5 text-amber-600" />
-              <span>HOD Read-Only Mode &bull; Accessioning Restricted</span>
-            </div>
-          ) : (
+        {/* Action Buttons */}
+        {hasPermission(user, 'samples.create') && (
+          <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
             <Button
               onClick={() => setIsAccessionModalOpen(true)}
               variant="primary"
@@ -1108,8 +1144,8 @@ function SamplesPageInner() {
                 )
               </span>
             </Button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* 3. Clean 2-Row Search & Filter Toolbar */}
@@ -1745,7 +1781,6 @@ function SamplesPageInner() {
               (activeDossier.samplingLocation && activeDossier.samplingLocation !== 'Laboratory Receiving Bay'
                 ? activeDossier.samplingLocation
                 : activeDossier.samplingLocation || '—');
-            const materialCodeText = /\[Code:\s*([^\]]+)\]/i.exec(remarksStr)?.[1]?.trim() || '—';
             const batchSizeText = /\[Batch Size:\s*([^\]]+)\]/i.exec(remarksStr)?.[1]?.trim() || '—';
             const dossierPriority = (activeDossier.priority || 'ROUTINE').toUpperCase();
             const isDossierUrgent = dossierPriority === 'URGENT' || dossierPriority === 'STAT';
@@ -1753,8 +1788,8 @@ function SamplesPageInner() {
             return (
             <div className="space-y-5">
               {/* Top Banner with Barcode, Laboratory Assignment & Actions */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-xl bg-slate-50 border border-slate-200/80 gap-3">
-                <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap min-w-0">
+              <div className="flex flex-wrap items-center justify-between p-4 rounded-xl bg-slate-50 border border-slate-200/80 gap-3">
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
                   <span className="text-sm font-bold font-mono px-2 py-0.5 rounded bg-navy-900 text-white whitespace-nowrap shrink-0">
                     {activeDossier.accessionNo || 'A-0001'}
                   </span>
@@ -1775,7 +1810,7 @@ function SamplesPageInner() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <Button
                     size="sm"
                     variant="outline"
@@ -1871,11 +1906,6 @@ function SamplesPageInner() {
                         {dossierReceivedRole}
                       </div>
                     )}
-                  </div>
-
-                  <div className="p-2.5 rounded-lg bg-white border border-slate-200">
-                    <span className="text-slate-400 block text-[10px] uppercase font-semibold">Material / Product Code</span>
-                    <span className="font-mono font-semibold text-slate-800">{materialCodeText}</span>
                   </div>
 
                   <div className="p-2.5 rounded-lg bg-white border border-slate-200">
@@ -2062,7 +2092,7 @@ function formatReceiverRoleLabel(rawName: string, role?: string | null): string 
   }
   const lower = rawName.toLowerCase();
   if (lower.includes('sample intake') || lower.includes('lab analyst') || lower.includes('sami') || lower.includes('hamza')) return 'Sample Intake';
-  if (lower.includes('amir')) return 'Assistant Manager';
+  if (lower.includes('amir') || lower.includes('mehwish') || lower.includes('numra')) return 'Assistant Manager';
   if (lower.includes('azaz')) return 'Deputy Manager';
   if (lower.includes('raza')) return 'QC Manager';
   if (lower.includes('jamil')) return 'HOD';

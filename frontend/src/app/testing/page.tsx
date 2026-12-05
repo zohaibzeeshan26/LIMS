@@ -15,7 +15,7 @@ import { Modal } from '@/components/ui/Modal';
 import { formatDateTime } from '@/lib/date';
 import { cn } from '@/lib/utils';
 import { isAssignedToUser, useAllAnalysts } from '@/lib/analysts';
-import { getAllowedLabs } from '@/lib/rbac';
+import { getAllowedLabs, hasPermission } from '@/lib/rbac';
 import { auditService } from '@/services/audit.service';
 import { productService } from '@/services/product.service';
 import {
@@ -153,14 +153,17 @@ function TestingPageContent() {
   const isManager = isSuperAdmin || user?.role === 'DEPUTY_MANAGER' || user?.role === 'MANAGER' || user?.role === 'SHIFT_INCHARGE' || (user?.role as string) === 'ASSISTANT_MANAGER';
   const isAnalyst = !isManager;
   const isQcAnalyst = (user?.role || '').toUpperCase() === 'QC_ANALYST';
+  const canExecuteTesting = hasPermission(user, 'testing.execute') || hasPermission(user, 'testing.edit');
+  const canViewDocs = hasPermission(user, 'documents.view');
 
-  // Restrict laboratory tabs for QC_ANALYST to their assigned lab(s)
+  // Restrict laboratory tabs for single-lab users (QC_ANALYST, lab-scoped DEPUTY_MANAGER / ASSISTANT_MANAGER)
   const visibleLabTabs = useMemo(() => {
-    if (!isQcAnalyst) return LAB_TABS;
     const allowed = getAllowedLabs(user);
+    const hasAll = allowed.includes('GENERAL') && allowed.includes('PENICILLIN') && allowed.includes('CEPHALOSPORIN');
+    if (hasAll && !isQcAnalyst) return LAB_TABS;
     const assignedLabStr = ((user as any)?.assignedLab || '').toString().toUpperCase();
     const specificLabs = allowed.filter((l) => l !== 'ALL');
-    if (specificLabs.length > 0) {
+    if (specificLabs.length > 0 && specificLabs.length < LAB_TABS.length) {
       const matched = LAB_TABS.filter((t) =>
         specificLabs.some((al) => al.toUpperCase() === t.key || al.toUpperCase() === t.id.toUpperCase())
       );
@@ -1234,7 +1237,7 @@ function TestingPageContent() {
                             {/* 12. Analyst Execution Actions */}
                             <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
                               <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                                {(() => {
+                                {canViewDocs && (() => {
                                   const statusStr = String(sample.status || '');
                                   const isDone = isSampleCompletedStatus(statusStr);
                                   const isInProgress = isSampleInProgressStatus(statusStr);
@@ -1255,16 +1258,26 @@ function TestingPageContent() {
                                           <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
                                           <span>In Progress</span>
                                         </span>
-                                        <Button
-                                          size="sm"
-                                          variant="primary"
-                                          onClick={() => handleOpenWorksheetModal(sample)}
-                                          className="h-7 text-xs bg-navy-900 hover:bg-navy-800 text-white font-semibold inline-flex items-center gap-1 cursor-pointer shadow-2xs"
-                                        >
-                                          <FileSpreadsheet className="h-3 w-3 text-teal-400" />
-                                          <span>Execute Test</span>
-                                        </Button>
+                                        {canExecuteTesting && (
+                                          <Button
+                                            size="sm"
+                                            variant="primary"
+                                            onClick={() => handleOpenWorksheetModal(sample)}
+                                            className="h-7 text-xs bg-navy-900 hover:bg-navy-800 text-white font-semibold inline-flex items-center gap-1 cursor-pointer shadow-2xs"
+                                          >
+                                            <FileSpreadsheet className="h-3 w-3 text-teal-400" />
+                                            <span>Execute Test</span>
+                                          </Button>
+                                        )}
                                       </>
+                                    );
+                                  }
+
+                                  if (!canExecuteTesting) {
+                                    return (
+                                      <span className="h-7 px-2 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200 inline-flex items-center">
+                                        View Only
+                                      </span>
                                     );
                                   }
 
@@ -1289,7 +1302,7 @@ function TestingPageContent() {
                                   );
                                 })()}
 
-                                {(() => {
+                                {canViewDocs && (() => {
                                   const rowProd = getProductForTest(sample);
                                   const rowDocs = rowProd?.documents || [];
                                   return (

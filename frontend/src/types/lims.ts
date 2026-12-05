@@ -307,6 +307,10 @@ export interface User {
   isActive?: boolean;
   mustChangePassword?: boolean;
   assignedLab?: string | null;
+  allowedLabs?: string[];
+  permissions?: string[];
+  displayTitle?: string | null;
+  showInQuickLogin?: boolean;
   lastLogin?: string | null;
   createdAt?: string;
   updatedAt?: string;

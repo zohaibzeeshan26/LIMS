@@ -84,9 +84,29 @@ export class UsersController {
     }
   }
 
+  async updateRolePermissions(req: Request, res: Response, next: NextFunction) {
+    try {
+      const roleParam = String(req.params.role || '').toUpperCase();
+      const { permissions } = req.body;
+      if (!Array.isArray(permissions)) {
+        res.status(400).json({ message: 'permissions array is required' });
+        return;
+      }
+      const result = await usersService.updateRolePermissions(
+        roleParam as any,
+        permissions,
+        this.getActor(req)
+      );
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+
   async delete(req: Request, res: Response, next: NextFunction) {
     try {
-      const result = await usersService.delete(req.params.id as string, this.getActor(req));
+      const permanent = req.query.permanent === 'true' || req.body?.permanent === true;
+      const result = await usersService.delete(req.params.id as string, this.getActor(req), permanent);
       res.json(result);
     } catch (err) {
       next(err);

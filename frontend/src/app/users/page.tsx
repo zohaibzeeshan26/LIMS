@@ -110,8 +110,7 @@ export default function UserManagementPage() {
   const [selectedNewRole, setSelectedNewRole] = useState<Role | ''>('');
   const [actionNotice, setActionNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
-  // Form states for Add User
-  const [addForm, setAddForm] = useState<CreateUserData>({
+  const emptyAddForm: CreateUserData = {
     fullName: '',
     email: '',
     username: '',
@@ -120,11 +119,16 @@ export default function UserManagementPage() {
     role: 'USER',
     assignedLab: null,
     allowedLabs: [],
+    displayTitle: '',
+    showInQuickLogin: false,
     permissions: [],
     password: '',
     isActive: true,
     mustChangePassword: true,
-  });
+  };
+
+  // Form states for Add User
+  const [addForm, setAddForm] = useState<CreateUserData>(emptyAddForm);
   const [addFormError, setAddFormError] = useState<string | null>(null);
 
   // Form states for Edit User
@@ -137,6 +141,8 @@ export default function UserManagementPage() {
     role: 'USER',
     assignedLab: '',
     allowedLabs: [],
+    displayTitle: '',
+    showInQuickLogin: false,
     permissions: [],
     isActive: true,
     mustChangePassword: false,
@@ -151,8 +157,8 @@ export default function UserManagementPage() {
   });
 
   // Check role authorization
-  const isSuperAdminOnly = currentUser?.role === 'SUPER_ADMIN';
-  const isHOD = currentUser?.role === 'ADMIN' || (currentUser?.role as string) === 'HOD';
+  const isSuperAdminOnly = currentUser?.role === 'SUPER_ADMIN' || currentUser?.role === 'ADMIN';
+  const isHOD = (currentUser?.role as string) === 'HOD';
   const isSuperAdmin = isSuperAdminOnly || isHOD;
 
   // Base visible users: Super Admin and HOD can view all users across all roles (Requirement 1 & 2)
@@ -230,16 +236,17 @@ export default function UserManagementPage() {
     },
   });
 
-  // Delete User Mutation
+  // Delete / Deactivate User Mutation
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => userService.delete(id),
+    mutationFn: ({ id, permanent }: { id: string; permanent?: boolean }) =>
+      userService.delete(id, Boolean(permanent)),
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ['users-list'] });
       setDeletingUser(null);
       showNotice('success', res.message);
     },
     onError: (err: any) => {
-      showNotice('error', err?.message || 'Failed to delete user.');
+      showNotice('error', err?.message || 'Failed to delete or deactivate user.');
     },
   });
 
@@ -374,6 +381,8 @@ export default function UserManagementPage() {
       role: userToEdit.role,
       assignedLab: userToEdit.assignedLab || '',
       allowedLabs: existingLabs,
+      displayTitle: userToEdit.displayTitle || '',
+      showInQuickLogin: Boolean(userToEdit.showInQuickLogin),
       permissions: existingPerms,
       isActive: userToEdit.isActive !== false,
       mustChangePassword: userToEdit.mustChangePassword || false,
@@ -511,8 +520,9 @@ export default function UserManagementPage() {
           ) : (
             <button
               onClick={() => {
-                setIsAddModalOpen(true);
+                setAddForm(emptyAddForm);
                 setAddFormError(null);
+                setIsAddModalOpen(true);
               }}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs hover:shadow-sm transition-all cursor-pointer"
             >
@@ -1537,32 +1547,37 @@ export default function UserManagementPage() {
       {isAddModalOpen && (
         <Modal
           isOpen={isAddModalOpen}
-          onClose={() => setIsAddModalOpen(false)}
+          onClose={() => {
+            setIsAddModalOpen(false);
+            setAddForm(emptyAddForm);
+            setAddFormError(null);
+          }}
           title="Add New Laboratory User"
           subtitle="Provision analytical credentials, assign laboratory department, and configure cGMP role"
           maxWidth="2xl"
         >
           <form
+            autoComplete="off"
             onSubmit={(e) => {
               e.preventDefault();
               setAddFormError(null);
-              if (!addForm.fullName.trim() || !addForm.employeeId.trim() || !addForm.password) {
-                setAddFormError('Please fill in all required fields marked with *.');
+              if (!addForm.fullName.trim() || !addForm.password) {
+                setAddFormError('Please fill in Full Name and Password.');
                 return;
               }
               if (addForm.password.length < 6) {
                 setAddFormError('Password must be at least 6 characters long.');
                 return;
               }
-              const cleanEmpId = addForm.employeeId.trim();
-              if (!/^\d+$/.test(cleanEmpId)) {
-                setAddFormError('Employee ID must contain digits 0-9 only.');
+              const cleanEmpId = (addForm.employeeId || '').trim();
+              if (cleanEmpId && !/^[a-zA-Z0-9._-]+$/.test(cleanEmpId)) {
+                setAddFormError('Employee ID may only contain letters, numbers, dots, underscores, or hyphens.');
                 return;
               }
-              const autoEmail = addForm.email?.trim() || `${(addForm.username || cleanEmpId).toLowerCase().replace(/[^a-z0-9]/g, '')}@citypharma.local`;
+              const autoEmail = addForm.email?.trim() || `${(addForm.username || cleanEmpId || addForm.fullName).toLowerCase().replace(/[^a-z0-9]/g, '')}@citypharma.local`;
               addMutation.mutate({
                 ...addForm,
-                employeeId: cleanEmpId,
+                employeeId: cleanEmpId || undefined,
                 email: autoEmail,
                 permissions: addForm.permissions || [],
                 allowedLabs: addForm.allowedLabs || [],
@@ -1682,6 +1697,21 @@ export default function UserManagementPage() {
                 </select>
               </div>
 
+              {/* Custom Display Title (Optional) */}
+              <div className="sm:col-span-2">
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Custom Display Title <span className="text-[10px] text-slate-400 font-normal">(Optional — e.g. Sr. Executive Analyst)</span>
+                </label>
+                <input
+                  type="text"
+                  autoComplete="off"
+                  value={addForm.displayTitle || ''}
+                  onChange={(e) => setAddForm({ ...addForm, displayTitle: e.target.value })}
+                  placeholder="Leave blank to use default role label"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                />
+              </div>
+
               {/* Granular Module Permissions & Labs */}
               <div className="sm:col-span-2">
                 <PermissionsSelector
@@ -1731,13 +1761,27 @@ export default function UserManagementPage() {
                 />
                 <span>Account active immediately</span>
               </label>
+
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(addForm.showInQuickLogin)}
+                  onChange={(e) => setAddForm({ ...addForm, showInQuickLogin: e.target.checked })}
+                  className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                />
+                <span className="font-semibold text-blue-700">Show in Quick 1-Click Login</span>
+              </label>
             </div>
 
             {/* Actions */}
             <div className="flex justify-end items-center gap-2.5 pt-3 border-t border-slate-100">
               <button
                 type="button"
-                onClick={() => setIsAddModalOpen(false)}
+                onClick={() => {
+                  setIsAddModalOpen(false);
+                  setAddForm(emptyAddForm);
+                  setAddFormError(null);
+                }}
                 className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
               >
                 Cancel
@@ -1891,6 +1935,21 @@ export default function UserManagementPage() {
                 </select>
               </div>
 
+              {/* Custom Display Title (Optional) */}
+              <div className="sm:col-span-2">
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Custom Display Title <span className="text-[10px] text-slate-400 font-normal">(Optional — e.g. Sr. Executive Analyst)</span>
+                </label>
+                <input
+                  type="text"
+                  autoComplete="off"
+                  value={addForm.displayTitle || ''}
+                  onChange={(e) => setAddForm({ ...addForm, displayTitle: e.target.value })}
+                  placeholder="Leave blank to use default role label"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                />
+              </div>
+
               {/* Granular Module Permissions & Labs */}
               <div className="sm:col-span-2">
                 <PermissionsSelector
@@ -1899,6 +1958,21 @@ export default function UserManagementPage() {
                   selectedLabs={editForm.allowedLabs || []}
                   onChangePermissions={(permissions) => setEditForm({ ...editForm, permissions })}
                   onChangeLabs={(allowedLabs) => setEditForm({ ...editForm, allowedLabs })}
+                />
+              </div>
+
+              {/* Custom Display Title (Optional) */}
+              <div className="sm:col-span-2">
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Custom Display Title <span className="text-[10px] text-slate-400 font-normal">(Optional — e.g. Sr. Executive Analyst)</span>
+                </label>
+                <input
+                  type="text"
+                  autoComplete="off"
+                  value={editForm.displayTitle || ''}
+                  onChange={(e) => setEditForm({ ...editForm, displayTitle: e.target.value })}
+                  placeholder="Leave blank to use default role label"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium focus:outline-hidden focus:border-blue-500 bg-white"
                 />
               </div>
 
@@ -1937,6 +2011,16 @@ export default function UserManagementPage() {
                   className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
                 />
                 <span>Require password change on next login</span>
+              </label>
+
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(editForm.showInQuickLogin)}
+                  onChange={(e) => setEditForm({ ...editForm, showInQuickLogin: e.target.checked })}
+                  className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                />
+                <span className="font-semibold text-blue-700">Show in Quick 1-Click Login</span>
               </label>
             </div>
 
@@ -2002,7 +2086,7 @@ export default function UserManagementPage() {
               </p>
             </div>
 
-            <div className="flex justify-end items-center gap-2.5 pt-3 border-t border-slate-100">
+            <div className="flex flex-wrap justify-end items-center gap-2.5 pt-3 border-t border-slate-100">
               <button
                 type="button"
                 onClick={() => setDeletingUser(null)}
@@ -2013,10 +2097,18 @@ export default function UserManagementPage() {
               <button
                 type="button"
                 disabled={deleteMutation.isPending}
-                onClick={() => deleteMutation.mutate(deletingUser.id)}
+                onClick={() => deleteMutation.mutate({ id: deletingUser.id, permanent: false })}
+                className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+              >
+                {deleteMutation.isPending ? 'Processing...' : 'Deactivate / Suspend'}
+              </button>
+              <button
+                type="button"
+                disabled={deleteMutation.isPending}
+                onClick={() => deleteMutation.mutate({ id: deletingUser.id, permanent: true })}
                 className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
               >
-                {deleteMutation.isPending ? 'Processing...' : 'Confirm Deletion / Deactivation'}
+                {deleteMutation.isPending ? 'Processing...' : 'Delete Permanently'}
               </button>
             </div>
           </div>

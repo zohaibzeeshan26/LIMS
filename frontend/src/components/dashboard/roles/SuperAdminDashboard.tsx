@@ -9,6 +9,7 @@ import { productService } from '@/services/product.service';
 import { auditService } from '@/services/audit.service';
 import { userService, CreateUserData, UpdateUserData } from '@/services/user.service';
 import { useAuth } from '@/context/AuthContext';
+import { ROLE_DEFAULT_PERMISSIONS } from '@/lib/rbac';
 import {
   ShieldCheck,
   Users,
@@ -83,7 +84,7 @@ export interface SuperAdminDashboardProps {
 }
 
 export function SuperAdminDashboard({ dateFilter = 'ALL', onSelectDateFilter }: SuperAdminDashboardProps = {}) {
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
   const queryClient = useQueryClient();
 
   // Active Sub-Tab
@@ -241,18 +242,43 @@ export function SuperAdminDashboard({ dateFilter = 'ALL', onSelectDateFilter }: 
 
   // Handle Toggle Active/Inactive
   const handleToggleUserStatus = async (targetUser: User) => {
+    if (targetUser.id === user?.id) {
+      showActionMsg('error', 'Security Violation: You cannot disable your own logged-in account.');
+      return;
+    }
     const nextStatus = !targetUser.isActive;
     const confirmMsg = nextStatus
       ? `Reactivate account for ${targetUser.fullName}?`
-      : `Deactivate account for ${targetUser.fullName}? User will not be able to log in.`;
+      : `Deactivate account for ${targetUser.fullName}? User will not be able to log in and will be hidden from Quick 1-Click Login.`;
     if (!window.confirm(confirmMsg)) return;
 
     try {
-      await userService.update(targetUser.id, { isActive: nextStatus });
+      await userService.update(targetUser.id, {
+        isActive: nextStatus,
+        ...(nextStatus ? {} : { showInQuickLogin: false }),
+      });
       refetchUsers();
       showActionMsg('success', `Account for ${targetUser.fullName} is now ${nextStatus ? 'ACTIVE' : 'DEACTIVATED'}.`);
     } catch (err: any) {
       showActionMsg('error', err.message || 'Failed to toggle account status');
+    }
+  };
+
+  // Handle Permanent Delete User
+  const handleDeleteUser = async (targetUser: User) => {
+    if (targetUser.id === user?.id) {
+      showActionMsg('error', 'Security Violation: You cannot delete your own logged-in account.');
+      return;
+    }
+    const confirmMsg = `Permanently delete user "${targetUser.fullName}" (@${targetUser.username || targetUser.employeeId})? This removes them from login, Quick 1-Click Login, and assignment dropdowns.`;
+    if (!window.confirm(confirmMsg)) return;
+
+    try {
+      const res = await userService.delete(targetUser.id, true);
+      refetchUsers();
+      showActionMsg('success', res.message || `User "${targetUser.fullName}" permanently deleted.`);
+    } catch (err: any) {
+      showActionMsg('error', err.message || 'Failed to delete user.');
     }
   };
 
@@ -277,6 +303,8 @@ export function SuperAdminDashboard({ dateFilter = 'ALL', onSelectDateFilter }: 
     setActionMessage({ type, text });
     setTimeout(() => setActionMessage(null), 4000);
   };
+
+  const isAdminOrSuperAdmin = ['SUPER_ADMIN', 'ADMIN'].includes((user?.role || '').toUpperCase());
 
   // Filtered Users
   const filteredUsers = useMemo(() => {
@@ -307,107 +335,247 @@ export function SuperAdminDashboard({ dateFilter = 'ALL', onSelectDateFilter }: 
     return { glUsers, penUsers, cephUsers };
   }, [users]);
 
-  // RBAC Matrix Definitions
-  const RBAC_MODULES = [
-    { id: 'user_mgmt', label: 'User & Role Administration' },
-    { id: 'system_settings', label: 'System Settings & Governance' },
-    { id: 'sample_logging', label: 'Sample Registration & Accessioning' },
-    { id: 'task_assignment', label: 'Sample Task Allocation to Analysts' },
-    { id: 'stp_upload', label: 'Product STP / SOP Dossier Upload' },
-    { id: 'doc_view', label: 'Document Preview & Download' },
-    { id: 'testing_entry', label: 'Testing Execution & Worksheet Entry' },
-    { id: 'qc_review', label: 'Quality Review & Supervisor Sign-off' },
-    { id: 'coa_release', label: 'Certificate of Analysis (CoA) Release' },
-    { id: 'audit_trail', label: '21 CFR Part 11 Audit Trail Oversight' },
+  // RBAC Matrix Definitions (mapped to live backend/frontend permission keys)
+  type AccessLevel = 'FULL' | 'VIEW' | 'NONE';
+
+  const RBAC_MODULES: Array<{
+    id: string;
+    label: string;
+    fullKeys: string[];
+    viewKeys: string[];
+  }> = [
+    {
+      id: 'user_mgmt',
+      label: 'User & Role Administration',
+      fullKeys: ['users.view', 'users.create', 'users.edit', 'users.delete'],
+      viewKeys: ['users.view'],
+    },
+    {
+      id: 'system_settings',
+      label: 'Dashboard & Lab Operations',
+      fullKeys: ['dashboard.view', 'lab_operations.view', 'activity.view', 'priority_notice.view'],
+      viewKeys: ['dashboard.view'],
+    },
+    {
+      id: 'sample_logging',
+      label: 'Sample Registration & Accessioning',
+      fullKeys: ['samples.view', 'samples.create', 'samples.edit'],
+      viewKeys: ['samples.view'],
+    },
+    {
+      id: 'task_assignment',
+      label: 'Sample Task Allocation to Analysts',
+      fullKeys: ['tasks.view', 'tasks.assign', 'tasks.edit'],
+      viewKeys: ['tasks.view'],
+    },
+    {
+      id: 'stp_upload',
+      label: 'Product STP / SOP Dossier Upload',
+      fullKeys: ['documents.view', 'documents.create_product', 'documents.upload', 'documents.delete', 'documents.approve_deletion'],
+      viewKeys: ['documents.view'],
+    },
+    {
+      id: 'doc_view',
+      label: 'Document Preview & Download',
+      fullKeys: ['documents.view'],
+      viewKeys: ['documents.view'],
+    },
+    {
+      id: 'testing_entry',
+      label: 'Testing Execution & Worksheet Entry',
+      fullKeys: ['testing.view', 'testing.execute', 'testing.edit'],
+      viewKeys: ['testing.view'],
+    },
+    {
+      id: 'qc_review',
+      label: 'Quality Review & Supervisor Sign-off',
+      fullKeys: ['testing.verify', 'batches.view'],
+      viewKeys: ['batches.view'],
+    },
+    {
+      id: 'coa_release',
+      label: 'Certificate of Analysis (CoA) Release',
+      fullKeys: ['batches.view', 'batches.create', 'batches.approve'],
+      viewKeys: ['batches.view'],
+    },
+    {
+      id: 'audit_trail',
+      label: '21 CFR Part 11 Audit Trail Oversight',
+      fullKeys: ['audit.view', 'audit.create'],
+      viewKeys: ['audit.view'],
+    },
   ];
 
-  const RBAC_ROLES = [
-    {
-      role: 'SUPER_ADMIN',
-      label: 'Super Admin',
-      color: 'bg-rose-50 text-rose-800 border-rose-300',
-      permissions: {
-        user_mgmt: 'FULL',
-        system_settings: 'FULL',
-        sample_logging: 'FULL',
-        task_assignment: 'FULL',
-        stp_upload: 'FULL',
-        doc_view: 'FULL',
-        testing_entry: 'FULL',
-        qc_review: 'FULL',
-        coa_release: 'FULL',
-        audit_trail: 'FULL',
-      },
-    },
-    {
-      role: 'ADMIN',
-      label: 'HOD',
-      color: 'bg-blue-50 text-blue-800 border-blue-300',
-      permissions: {
-        user_mgmt: 'FULL',
-        system_settings: 'VIEW',
-        sample_logging: 'FULL',
-        task_assignment: 'FULL',
-        stp_upload: 'FULL',
-        doc_view: 'FULL',
-        testing_entry: 'FULL',
-        qc_review: 'FULL',
-        coa_release: 'FULL',
-        audit_trail: 'FULL',
-      },
-    },
-    {
-      role: 'DOCUMENTATION_MANAGER',
-      label: 'Doc Officer',
-      color: 'bg-teal-50 text-teal-800 border-teal-300',
-      permissions: {
-        user_mgmt: 'NONE',
-        system_settings: 'NONE',
-        sample_logging: 'NONE',
-        task_assignment: 'NONE',
-        stp_upload: 'FULL',
-        doc_view: 'FULL',
-        testing_entry: 'NONE',
-        qc_review: 'NONE',
-        coa_release: 'NONE',
-        audit_trail: 'VIEW',
-      },
-    },
-    {
-      role: 'DEPUTY_MANAGER',
-      label: 'Deputy Manager',
-      color: 'bg-purple-50 text-purple-800 border-purple-300',
-      permissions: {
-        user_mgmt: 'NONE',
-        system_settings: 'NONE',
-        sample_logging: 'FULL',
-        task_assignment: 'FULL',
-        stp_upload: 'VIEW',
-        doc_view: 'FULL',
-        testing_entry: 'FULL',
-        qc_review: 'FULL',
-        coa_release: 'FULL',
-        audit_trail: 'FULL',
-      },
-    },
-    {
-      role: 'QC_ANALYST',
-      label: 'QC Analyst',
-      color: 'bg-emerald-50 text-emerald-800 border-emerald-300',
-      permissions: {
-        user_mgmt: 'NONE',
-        system_settings: 'NONE',
-        sample_logging: 'NONE',
-        task_assignment: 'NONE',
-        stp_upload: 'NONE',
-        doc_view: 'FULL',
-        testing_entry: 'FULL',
-        qc_review: 'NONE',
-        coa_release: 'NONE',
-        audit_trail: 'NONE',
-      },
-    },
+  const MATRIX_ROLES: Array<{ role: Role; label: string; color: string }> = [
+    { role: 'SUPER_ADMIN', label: 'Super Admin', color: 'bg-rose-50 text-rose-800 border-rose-300' },
+    { role: 'HOD', label: 'HOD', color: 'bg-blue-50 text-blue-800 border-blue-300' },
+    { role: 'MANAGER', label: 'QC Manager', color: 'bg-indigo-50 text-indigo-800 border-indigo-300' },
+    { role: 'DEPUTY_MANAGER', label: 'Deputy Mgr', color: 'bg-purple-50 text-purple-800 border-purple-300' },
+    { role: 'ASSISTANT_MANAGER', label: 'Asst Mgr', color: 'bg-cyan-50 text-cyan-800 border-cyan-300' },
+    { role: 'DOCUMENTATION_MANAGER', label: 'Doc Manager', color: 'bg-teal-50 text-teal-800 border-teal-300' },
+    { role: 'LAB_TECHNICIAN', label: 'Reg Analyst', color: 'bg-amber-50 text-amber-800 border-amber-300' },
+    { role: 'QC_ANALYST', label: 'QC Analyst', color: 'bg-emerald-50 text-emerald-800 border-emerald-300' },
   ];
+
+  const deriveModuleLevel = (perms: string[], mod: (typeof RBAC_MODULES)[number]): AccessLevel => {
+    const permSet = new Set(perms || []);
+    const hasWrite = mod.fullKeys.some((k) => !mod.viewKeys.includes(k) && permSet.has(k));
+    if (hasWrite) return 'FULL';
+    if (mod.id === 'doc_view' && permSet.has('documents.view')) return 'FULL';
+    if (mod.viewKeys.some((k) => permSet.has(k))) return 'VIEW';
+    return 'NONE';
+  };
+
+  const buildPermissionsFromMatrix = (
+    basePerms: string[],
+    modLevels: Record<string, AccessLevel>
+  ): string[] => {
+    const nextSet = new Set(basePerms || []);
+    for (const mod of RBAC_MODULES) {
+      const level = modLevels[mod.id] || 'NONE';
+      for (const k of mod.fullKeys) nextSet.delete(k);
+      for (const k of mod.viewKeys) nextSet.delete(k);
+      if (level === 'FULL') {
+        for (const k of mod.fullKeys) nextSet.add(k);
+      } else if (level === 'VIEW') {
+        for (const k of mod.viewKeys) nextSet.add(k);
+      }
+    }
+    return Array.from(nextSet);
+  };
+
+  const [rbacScope, setRbacScope] = useState<'ROLE_WIDE' | 'INDIVIDUAL'>('ROLE_WIDE');
+  const [selectedOverrideUserId, setSelectedOverrideUserId] = useState<string>('');
+  const [roleMatrixDraft, setRoleMatrixDraft] = useState<Record<string, Record<string, AccessLevel>>>({});
+  const [dirtyRoles, setDirtyRoles] = useState<Record<string, boolean>>({});
+  const [individualMatrixDraft, setIndividualMatrixDraft] = useState<Record<string, AccessLevel>>({});
+  const [isIndividualDirty, setIsIndividualDirty] = useState(false);
+  const [isSavingRbac, setIsSavingRbac] = useState(false);
+
+  const overrideEligibleUsers = useMemo(() => {
+    return users.filter((u) => {
+      if (u.isActive === false) return false;
+      const r = (u.role || '').toUpperCase();
+      if (r === 'SUPER_ADMIN') return false;
+      if (!isAdminOrSuperAdmin && r === 'ADMIN') return false;
+      return true;
+    });
+  }, [users, isAdminOrSuperAdmin]);
+
+  useEffect(() => {
+    if (!selectedOverrideUserId && overrideEligibleUsers.length > 0) {
+      setSelectedOverrideUserId(overrideEligibleUsers[0].id);
+    }
+  }, [overrideEligibleUsers, selectedOverrideUserId]);
+
+  // Sync live Role-Wide matrix from PostgreSQL users (or defaults)
+  useEffect(() => {
+    const nextDraft: Record<string, Record<string, AccessLevel>> = {};
+    for (const r of MATRIX_ROLES) {
+      const sampleUser = users.find((u) => (u.role || '').toUpperCase() === r.role && u.isActive !== false);
+      const perms =
+        (sampleUser as any)?.permissions && Array.isArray((sampleUser as any).permissions)
+          ? (sampleUser as any).permissions
+          : ROLE_DEFAULT_PERMISSIONS[r.role] || [];
+      nextDraft[r.role] = {};
+      for (const mod of RBAC_MODULES) {
+        nextDraft[r.role][mod.id] = deriveModuleLevel(perms, mod);
+      }
+    }
+    setRoleMatrixDraft(nextDraft);
+    setDirtyRoles({});
+  }, [users]);
+
+  // Sync selected Individual User permissions
+  useEffect(() => {
+    const target = users.find((u) => u.id === selectedOverrideUserId);
+    if (!target) return;
+    const perms =
+      (target as any).permissions && Array.isArray((target as any).permissions)
+        ? (target as any).permissions
+        : ROLE_DEFAULT_PERMISSIONS[target.role] || [];
+    const nextInd: Record<string, AccessLevel> = {};
+    for (const mod of RBAC_MODULES) {
+      nextInd[mod.id] = deriveModuleLevel(perms, mod);
+    }
+    setIndividualMatrixDraft(nextInd);
+    setIsIndividualDirty(false);
+  }, [selectedOverrideUserId, users]);
+
+  const handleSaveRbacPolicy = async () => {
+    setIsSavingRbac(true);
+    try {
+      if (rbacScope === 'ROLE_WIDE') {
+        const rolesToSave = Object.keys(dirtyRoles).filter((r) => dirtyRoles[r]);
+        if (rolesToSave.length === 0) {
+          showActionMsg('success', 'All role permissions are already up to date.');
+          return;
+        }
+        let totalUpdated = 0;
+        for (const r of rolesToSave) {
+          const sampleUser = users.find((u) => (u.role || '').toUpperCase() === r);
+          const basePerms =
+            (sampleUser as any)?.permissions || ROLE_DEFAULT_PERMISSIONS[r as Role] || [];
+          const nextPerms = buildPermissionsFromMatrix(basePerms, roleMatrixDraft[r] || {});
+          const res = await userService.updateRolePermissions(r, nextPerms);
+          totalUpdated += res.updatedCount || 0;
+        }
+        await refetchUsers();
+        await refreshUser();
+        setDirtyRoles({});
+        showActionMsg(
+          'success',
+          `RBAC policy saved to PostgreSQL (${rolesToSave.length} role(s), ${totalUpdated} user account(s) updated).`
+        );
+      } else {
+        const target = users.find((u) => u.id === selectedOverrideUserId);
+        if (!target) return;
+        const basePerms =
+          (target as any).permissions || ROLE_DEFAULT_PERMISSIONS[target.role] || [];
+        const nextPerms = buildPermissionsFromMatrix(basePerms, individualMatrixDraft);
+        await userService.update(target.id, { permissions: nextPerms });
+        await refetchUsers();
+        await refreshUser();
+        setIsIndividualDirty(false);
+        showActionMsg('success', `Individual permissions saved for ${target.fullName}.`);
+      }
+    } catch (err: any) {
+      showActionMsg('error', err?.message || 'Failed to save RBAC policy.');
+    } finally {
+      setIsSavingRbac(false);
+    }
+  };
+
+  const handleResetRbacDefaults = () => {
+    if (rbacScope === 'ROLE_WIDE') {
+      const nextDraft: Record<string, Record<string, AccessLevel>> = {};
+      const nextDirty: Record<string, boolean> = {};
+      for (const r of MATRIX_ROLES) {
+        const perms = ROLE_DEFAULT_PERMISSIONS[r.role] || [];
+        nextDraft[r.role] = {};
+        for (const mod of RBAC_MODULES) {
+          nextDraft[r.role][mod.id] = deriveModuleLevel(perms, mod);
+        }
+        if (r.role !== 'SUPER_ADMIN' && (isAdminOrSuperAdmin || r.role !== 'ADMIN')) {
+          nextDirty[r.role] = true;
+        }
+      }
+      setRoleMatrixDraft(nextDraft);
+      setDirtyRoles(nextDirty);
+      showActionMsg('success', 'Default role permissions loaded. Click "Save RBAC Policy" to apply.');
+    } else {
+      const target = users.find((u) => u.id === selectedOverrideUserId);
+      if (!target) return;
+      const perms = ROLE_DEFAULT_PERMISSIONS[target.role] || [];
+      const nextInd: Record<string, AccessLevel> = {};
+      for (const mod of RBAC_MODULES) {
+        nextInd[mod.id] = deriveModuleLevel(perms, mod);
+      }
+      setIndividualMatrixDraft(nextInd);
+      setIsIndividualDirty(true);
+      showActionMsg('success', `Default permissions loaded for ${target.fullName}. Click "Save RBAC Policy" to apply.`);
+    }
+  };
 
   return (
     <div className="space-y-6 pb-12 animate-in fade-in duration-300">
@@ -1073,6 +1241,11 @@ export function SuperAdminDashboard({ dateFilter = 'ALL', onSelectDateFilter }: 
                         </td>
 
                         <td className="py-3 px-3.5 text-right">
+                          {!isAdminOrSuperAdmin && ['SUPER_ADMIN', 'ADMIN'].includes((u.role || '').toUpperCase()) ? (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200">
+                              Protected System Account
+                            </span>
+                          ) : (
                           <div className="flex items-center justify-end gap-1.5 flex-wrap">
                             <button
                               type="button"
@@ -1112,18 +1285,37 @@ export function SuperAdminDashboard({ dateFilter = 'ALL', onSelectDateFilter }: 
 
                             <button
                               type="button"
+                              disabled={u.id === user?.id}
                               onClick={() => handleToggleUserStatus(u)}
                               className={cn(
-                                'px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer',
-                                u.isActive
-                                  ? 'text-rose-700 bg-rose-50 hover:bg-rose-100 border-rose-200'
-                                  : 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border-emerald-200'
+                                'px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors',
+                                u.id === user?.id
+                                  ? 'opacity-40 cursor-not-allowed text-slate-400 bg-slate-50 border-slate-200'
+                                  : u.isActive
+                                  ? 'text-amber-700 bg-amber-50 hover:bg-amber-100 border-amber-200 cursor-pointer'
+                                  : 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border-emerald-200 cursor-pointer'
                               )}
-                              title={u.isActive ? 'Deactivate User' : 'Reactivate User'}
+                              title={u.id === user?.id ? 'Cannot disable your own account' : u.isActive ? 'Deactivate User' : 'Reactivate User'}
                             >
                               {u.isActive ? 'Disable' : 'Enable'}
                             </button>
+
+                            <button
+                              type="button"
+                              disabled={u.id === user?.id}
+                              onClick={() => handleDeleteUser(u)}
+                              className={cn(
+                                'px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors',
+                                u.id === user?.id
+                                  ? 'opacity-40 cursor-not-allowed text-slate-400 bg-slate-50 border-slate-200'
+                                  : 'text-rose-700 bg-rose-50 hover:bg-rose-100 border-rose-200 cursor-pointer'
+                              )}
+                              title={u.id === user?.id ? 'Cannot delete your own account' : 'Permanently Delete User'}
+                            >
+                              Delete
+                            </button>
                           </div>
+                          )}
                         </td>
                       </tr>
                     );
@@ -1138,75 +1330,217 @@ export function SuperAdminDashboard({ dateFilter = 'ALL', onSelectDateFilter }: 
       {/* ================= TAB 3: RBAC & PERMISSIONS MATRIX ================= */}
       {adminTab === 'rbac' && (
         <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 sm:p-6 space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-100">
             <div>
               <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
                 <ShieldCheck className="w-5 h-5 text-rose-600" />
                 <span>Role-Based Access Control (RBAC) Governance Matrix</span>
               </h2>
               <p className="text-xs text-slate-500">
-                Live authorization map showing allowed, supervised, and restricted operations for each role
+                Click any role or user cell to Grant, downgrade to Supervised, or Restrict module access in real time
               </p>
             </div>
 
-            <div className="flex items-center gap-3 text-xs">
-              <span className="flex items-center gap-1.5 font-bold text-emerald-700">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Full Access
-              </span>
-              <span className="flex items-center gap-1.5 font-bold text-amber-700">
-                <AlertTriangle className="w-3.5 h-3.5 text-amber-500" /> Supervised / View Only
-              </span>
-              <span className="flex items-center gap-1.5 font-bold text-slate-400">
-                <X className="w-3.5 h-3.5 text-slate-300" /> Restricted
-              </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-bold">
+                <button
+                  type="button"
+                  onClick={() => setRbacScope('ROLE_WIDE')}
+                  className={cn(
+                    'px-3 py-1.5 rounded-lg transition-all cursor-pointer',
+                    rbacScope === 'ROLE_WIDE'
+                      ? 'bg-white text-slate-900 shadow-2xs'
+                      : 'text-slate-500 hover:text-slate-700'
+                  )}
+                >
+                  Role-Wide Defaults
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRbacScope('INDIVIDUAL')}
+                  className={cn(
+                    'px-3 py-1.5 rounded-lg transition-all cursor-pointer',
+                    rbacScope === 'INDIVIDUAL'
+                      ? 'bg-white text-slate-900 shadow-2xs'
+                      : 'text-slate-500 hover:text-slate-700'
+                  )}
+                >
+                  Individual User Override
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleResetRbacDefaults}
+                className="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Reset to Default</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={
+                  isSavingRbac ||
+                  (rbacScope === 'ROLE_WIDE'
+                    ? Object.values(dirtyRoles).every((v) => !v)
+                    : !isIndividualDirty)
+                }
+                onClick={handleSaveRbacPolicy}
+                className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold shadow-xs inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>{isSavingRbac ? 'Saving...' : 'Save RBAC Policy'}</span>
+              </button>
             </div>
           </div>
 
-          <div className="overflow-x-auto border border-slate-100 rounded-2xl">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 text-slate-600 font-bold bg-slate-50/90">
-                  <th className="py-3 px-4 min-w-[200px]">System Operation / Module</th>
-                  {RBAC_ROLES.map((r) => (
-                    <th key={r.role} className="py-3 px-3 text-center min-w-[120px]">
-                      <span className={cn('px-2 py-0.5 rounded-full text-[10px] font-bold border', r.color)}>
-                        {r.label}
-                      </span>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {RBAC_MODULES.map((mod) => (
-                  <tr key={mod.id} className="hover:bg-slate-50/60 transition-colors">
-                    <td className="py-3 px-4 font-semibold text-slate-800">{mod.label}</td>
-                    {RBAC_ROLES.map((r) => {
-                      const perm = (r.permissions as any)[mod.id];
+          {rbacScope === 'INDIVIDUAL' && (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+              <div className="text-xs font-bold text-slate-700">
+                Select User for Granular Permission Override:
+              </div>
+              <select
+                value={selectedOverrideUserId}
+                onChange={(e) => setSelectedOverrideUserId(e.target.value)}
+                className="sm:min-w-[340px] px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800"
+              >
+                {overrideEligibleUsers.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    @{u.username || u.employeeId} — {u.fullName} ({u.role} • {u.assignedLab || 'ALL'})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {rbacScope === 'ROLE_WIDE' ? (
+            <div className="overflow-x-auto border border-slate-100 rounded-2xl">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 text-slate-600 font-bold bg-slate-50/90">
+                    <th className="py-3 px-4 min-w-[210px]">System Operation / Module</th>
+                    {MATRIX_ROLES.map((r) => {
+                      const isLockedCol = r.role === 'SUPER_ADMIN';
                       return (
-                        <td key={r.role} className="py-3 px-3 text-center">
-                          {perm === 'FULL' && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px] font-bold">
-                              <Check className="w-3 h-3 text-emerald-600" /> Granted
+                        <th key={r.role} className="py-3 px-2.5 text-center min-w-[115px]">
+                          <div className="inline-flex items-center gap-1">
+                            <span className={cn('px-2 py-0.5 rounded-full text-[10px] font-bold border', r.color)}>
+                              {r.label}
                             </span>
-                          )}
-                          {perm === 'VIEW' && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-bold">
-                              <Eye className="w-3 h-3 text-amber-600" /> Supervised
-                            </span>
-                          )}
-                          {perm === 'NONE' && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-400 text-[10px] font-medium">
-                              <X className="w-3 h-3 text-slate-300" /> Restricted
-                            </span>
-                          )}
-                        </td>
+                            {isLockedCol && <Lock className="w-3 h-3 text-slate-400" />}
+                          </div>
+                        </th>
                       );
                     })}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {RBAC_MODULES.map((mod) => (
+                    <tr key={mod.id} className="hover:bg-slate-50/60 transition-colors">
+                      <td className="py-2.5 px-4 font-semibold text-slate-800">{mod.label}</td>
+                      {MATRIX_ROLES.map((r) => {
+                        const perm = roleMatrixDraft[r.role]?.[mod.id] || 'NONE';
+                        const isLockedCell =
+                          r.role === 'SUPER_ADMIN' ||
+                          (!isAdminOrSuperAdmin && (r.role === 'ADMIN' || (r.role === 'HOD' && mod.id === 'user_mgmt')));
+                        return (
+                          <td key={r.role} className="py-2.5 px-2 text-center">
+                            {isLockedCell ? (
+                              <span
+                                title="Protected System Role"
+                                className={cn(
+                                  'inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold border opacity-85',
+                                  perm === 'FULL'
+                                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                    : perm === 'VIEW'
+                                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                    : 'bg-slate-100 text-slate-500 border-slate-200'
+                                )}
+                              >
+                                <Lock className="w-2.5 h-2.5" />
+                                <span>{perm === 'FULL' ? 'Protected' : perm === 'VIEW' ? 'Supervised' : 'Restricted'}</span>
+                              </span>
+                            ) : (
+                              <select
+                                value={perm}
+                                onChange={(e) => {
+                                  const nextLevel = e.target.value as AccessLevel;
+                                  setRoleMatrixDraft((prev) => ({
+                                    ...prev,
+                                    [r.role]: {
+                                      ...(prev[r.role] || {}),
+                                      [mod.id]: nextLevel,
+                                    },
+                                  }));
+                                  setDirtyRoles((prev) => ({ ...prev, [r.role]: true }));
+                                }}
+                                className={cn(
+                                  'px-2 py-1 rounded-lg text-[10px] font-bold border cursor-pointer outline-none transition-colors',
+                                  perm === 'FULL'
+                                    ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                    : perm === 'VIEW'
+                                    ? 'bg-amber-100 text-amber-800 border-amber-300'
+                                    : 'bg-slate-100 text-slate-500 border-slate-200'
+                                )}
+                              >
+                                <option value="FULL">✓ Granted</option>
+                                <option value="VIEW">👁 Supervised</option>
+                                <option value="NONE">✕ Restricted</option>
+                              </select>
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="overflow-x-auto border border-slate-100 rounded-2xl">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 text-slate-600 font-bold bg-slate-50/90">
+                    <th className="py-3 px-4">System Operation / Module</th>
+                    <th className="py-3 px-4 text-right">User Access Level</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {RBAC_MODULES.map((mod) => {
+                    const perm = individualMatrixDraft[mod.id] || 'NONE';
+                    return (
+                      <tr key={mod.id} className="hover:bg-slate-50/60 transition-colors">
+                        <td className="py-2.5 px-4 font-semibold text-slate-800">{mod.label}</td>
+                        <td className="py-2.5 px-4 text-right">
+                          <select
+                            value={perm}
+                            onChange={(e) => {
+                              const nextLevel = e.target.value as AccessLevel;
+                              setIndividualMatrixDraft((prev) => ({ ...prev, [mod.id]: nextLevel }));
+                              setIsIndividualDirty(true);
+                            }}
+                            className={cn(
+                              'px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer outline-none transition-colors',
+                              perm === 'FULL'
+                                ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                : perm === 'VIEW'
+                                ? 'bg-amber-100 text-amber-800 border-amber-300'
+                                : 'bg-slate-100 text-slate-500 border-slate-200'
+                            )}
+                          >
+                            <option value="FULL">✓ Granted</option>
+                            <option value="VIEW">👁 Supervised</option>
+                            <option value="NONE">✕ Restricted</option>
+                          </select>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
 
@@ -1633,8 +1967,12 @@ export function SuperAdminDashboard({ dateFilter = 'ALL', onSelectDateFilter }: 
                   onChange={(e) => setNewUser({ ...newUser, role: e.target.value as Role })}
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold text-slate-800"
                 >
-                  <option value="SUPER_ADMIN">Super Admin</option>
-                  <option value="ADMIN">Admin</option>
+                  {isAdminOrSuperAdmin && (
+                    <>
+                      <option value="SUPER_ADMIN">Super Admin</option>
+                      <option value="ADMIN">Admin</option>
+                    </>
+                  )}
                   <option value="MANAGER">Manager (QC Manager)</option>
                   <option value="DEPUTY_MANAGER">Deputy Manager</option>
                   <option value="ASSISTANT_MANAGER">Assistant Manager</option>
@@ -1724,8 +2062,12 @@ export function SuperAdminDashboard({ dateFilter = 'ALL', onSelectDateFilter }: 
                 onChange={(e) => setSelectedRole(e.target.value as Role)}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold text-slate-800"
               >
-                <option value="SUPER_ADMIN">Super Admin (Full Governance)</option>
-                <option value="ADMIN">Admin (System Administrator)</option>
+                {isAdminOrSuperAdmin && (
+                  <>
+                    <option value="SUPER_ADMIN">Super Admin (Full Governance)</option>
+                    <option value="ADMIN">Admin (System Administrator)</option>
+                  </>
+                )}
                 <option value="MANAGER">Manager (QC Manager)</option>
                 <option value="DEPUTY_MANAGER">Deputy Manager (Supervision &amp; Allocation)</option>
                 <option value="ASSISTANT_MANAGER">Assistant Manager</option>

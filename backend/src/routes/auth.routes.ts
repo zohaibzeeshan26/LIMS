@@ -4,6 +4,7 @@ import { authenticateToken } from '../middlewares/auth.middleware';
 
 const router = Router();
 
+router.get('/quick-login', (req, res, next) => authController.getQuickLoginUsers(req, res, next));
 router.post('/login', (req, res, next) => authController.login(req, res, next));
 router.post('/refresh', (req, res, next) => authController.refresh(req, res, next));
 router.post('/logout', authenticateToken, (req, res, next) => authController.logout(req, res, next));

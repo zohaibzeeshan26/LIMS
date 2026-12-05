@@ -87,6 +87,7 @@ function DashboardInner() {
 
   const userRole = (user?.role || 'QC_ANALYST').toUpperCase();
   const isSuperAdminOnly = userRole === 'SUPER_ADMIN';
+  const isGovernanceRole = userRole === 'SUPER_ADMIN' || userRole === 'ADMIN' || userRole === 'HOD';
 
   // Role preview switcher strictly for SUPER_ADMIN
   const [previewRole, setPreviewRole] = useState<string>(userRole);
@@ -101,8 +102,8 @@ function DashboardInner() {
   const effectiveRole = isSuperAdminOnly ? previewRole : userRole;
 
   function renderRoleDashboard(roleKey: string) {
-    // SECURITY GUARD: Non-superadmin users can NEVER view SuperAdminDashboard
-    if (roleKey === 'SUPER_ADMIN' && !isSuperAdminOnly) {
+    // SECURITY GUARD: Non-governance users can NEVER view SuperAdminDashboard
+    if ((roleKey === 'SUPER_ADMIN' || roleKey === 'HOD' || roleKey === 'ADMIN') && !isGovernanceRole) {
       return (
         <AdminDashboard
           dateFilter={selectedDateFilter}
@@ -112,20 +113,14 @@ function DashboardInner() {
     }
     switch (roleKey) {
       case 'SUPER_ADMIN':
-        return isSuperAdminOnly ? (
+      case 'ADMIN':
+      case 'HOD':
+        return isGovernanceRole ? (
           <SuperAdminDashboard
             dateFilter={selectedDateFilter}
             onSelectDateFilter={setSelectedDateFilter}
           />
         ) : (
-          <AdminDashboard
-            dateFilter={selectedDateFilter}
-            onSelectDateFilter={setSelectedDateFilter}
-          />
-        );
-      case 'ADMIN':
-      case 'HOD':
-        return (
           <AdminDashboard
             dateFilter={selectedDateFilter}
             onSelectDateFilter={setSelectedDateFilter}

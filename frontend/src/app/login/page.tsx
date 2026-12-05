@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   User as UserIcon,
@@ -15,6 +15,44 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { getRoleDashboardPath } from '@/lib/roleRouting';
+import { api } from '@/lib/api';
+
+function getRoleCardColor(role: string): string {
+  const r = (role || '').toUpperCase();
+  if (r === 'SUPER_ADMIN') return 'border-blue-300 text-blue-700 bg-blue-50';
+  if (r === 'HOD' || r === 'ADMIN') return 'border-purple-300 text-purple-700 bg-purple-50';
+  if (r === 'MANAGER' || r === 'QC_MANAGER') return 'border-indigo-300 text-indigo-700 bg-indigo-50';
+  if (r === 'DEPUTY_MANAGER') return 'border-sky-300 text-sky-700 bg-sky-50';
+  if (r === 'ASSISTANT_MANAGER' || r === 'SHIFT_INCHARGE') return 'border-cyan-300 text-cyan-700 bg-cyan-50';
+  if (r === 'LAB_TECHNICIAN' || r === 'SAMPLE_INTAKE') return 'border-amber-300 text-amber-700 bg-amber-50';
+  return 'border-emerald-300 text-emerald-700 bg-emerald-50';
+}
+
+function formatQuickRoleLabel(role: string, displayTitle?: string | null, lab?: string): string {
+  if (displayTitle && displayTitle.trim()) return displayTitle.trim();
+  const r = (role || '').toUpperCase();
+  const base =
+    r === 'SUPER_ADMIN'
+      ? 'Super Admin'
+      : r === 'HOD'
+      ? 'HOD (Executive)'
+      : r === 'MANAGER' || r === 'QC_MANAGER'
+      ? 'QC Manager'
+      : r === 'DEPUTY_MANAGER'
+      ? 'Deputy Manager'
+      : r === 'ASSISTANT_MANAGER'
+      ? 'Assistant Manager'
+      : r === 'DOCUMENTATION_MANAGER'
+      ? 'Documentation Manager'
+      : r === 'LAB_TECHNICIAN'
+      ? 'Sample Intake / Tech'
+      : r === 'QC_ANALYST' || r === 'ANALYST' || r === 'TESTING_ANALYST'
+      ? 'QC Analyst'
+      : r.replace(/_/g, ' ');
+  if (lab === 'PENICILLIN') return `${base} (Penicillin)`;
+  if (lab === 'CEPHALOSPORIN') return `${base} (Cephalosporin)`;
+  return base;
+}
 
 const DEMO_ACCOUNTS = [
   { role: 'Super Admin', name: 'Zohaib Zeeshan', id: 'admin', pass: 'admin', color: 'border-blue-300 text-blue-700 bg-blue-50' },
@@ -22,9 +60,24 @@ const DEMO_ACCOUNTS = [
   { role: 'QC Manager', name: 'Raza', id: 'qc.manager', pass: 'admin123', color: 'border-indigo-300 text-indigo-700 bg-indigo-50' },
   { role: 'Deputy Manager QC', name: 'Azaz', id: 'deputy.manager', pass: 'admin123', color: 'border-sky-300 text-sky-700 bg-sky-50' },
   { role: 'Assistant Manager', name: 'Amir', id: 'assistant.manager', pass: 'admin123', color: 'border-cyan-300 text-cyan-700 bg-cyan-50' },
+  { role: 'Assistant Manager', name: 'Mehwish', id: 'mehwish.am', pass: 'admin123', color: 'border-cyan-300 text-cyan-700 bg-cyan-50' },
+  { role: 'Assistant Manager', name: 'Numra', id: 'numra.am', pass: 'admin123', color: 'border-cyan-300 text-cyan-700 bg-cyan-50' },
   { role: 'Documentation Manager', name: 'Asim', id: 'doc.manager', pass: 'admin123', color: 'border-emerald-300 text-emerald-700 bg-emerald-50' },
   { role: 'Sample Intake / Tech', name: 'Sami', id: 'reg.analyst', pass: 'admin123', color: 'border-amber-300 text-amber-700 bg-amber-50' },
+  { role: 'Sr. Executive Analyst', name: 'Abtisam', id: 'abtisam.analyst', pass: 'admin123', color: 'border-emerald-300 text-emerald-700 bg-emerald-50' },
   { role: 'QC Analyst', name: 'Rizwan', id: 'qc.analyst', pass: 'admin123', color: 'border-emerald-300 text-emerald-700 bg-emerald-50' },
+  { role: 'QC Analyst', name: 'Shagufta', id: 'shagufta.analyst', pass: 'admin123', color: 'border-emerald-300 text-emerald-700 bg-emerald-50' },
+  { role: 'QC Analyst', name: 'Sania', id: 'sania.analyst', pass: 'admin123', color: 'border-emerald-300 text-emerald-700 bg-emerald-50' },
+  { role: 'QC Analyst', name: 'Amna', id: 'amna.analyst', pass: 'admin123', color: 'border-emerald-300 text-emerald-700 bg-emerald-50' },
+  { role: 'QC Analyst', name: 'Zubair', id: 'zubair.analyst', pass: 'admin123', color: 'border-emerald-300 text-emerald-700 bg-emerald-50' },
+  { role: 'QC Analyst', name: 'Tayyaba', id: 'tayyaba.analyst', pass: 'admin123', color: 'border-emerald-300 text-emerald-700 bg-emerald-50' },
+  { role: 'QC Analyst', name: 'Asif Ayoub', id: 'asif.ayoub', pass: 'admin123', color: 'border-emerald-300 text-emerald-700 bg-emerald-50' },
+  { role: 'QC Analyst', name: 'Kamran', id: 'kamran.analyst', pass: 'admin123', color: 'border-emerald-300 text-emerald-700 bg-emerald-50' },
+  { role: 'QC Analyst', name: 'Asif Abbas', id: 'asif.abbas', pass: 'admin123', color: 'border-emerald-300 text-emerald-700 bg-emerald-50' },
+  { role: 'QC Analyst', name: 'Sibgha', id: 'sibgha.analyst', pass: 'admin123', color: 'border-emerald-300 text-emerald-700 bg-emerald-50' },
+  { role: 'QC Analyst', name: 'Sadaf', id: 'sadaf.analyst', pass: 'admin123', color: 'border-emerald-300 text-emerald-700 bg-emerald-50' },
+  { role: 'QC Analyst', name: 'Nimra', id: 'nimra.analyst', pass: 'admin123', color: 'border-emerald-300 text-emerald-700 bg-emerald-50' },
+  { role: 'QC Analyst', name: 'Ali Hamza', id: 'ali.hamza', pass: 'admin123', color: 'border-emerald-300 text-emerald-700 bg-emerald-50' },
 ];
 
 const PENICILLIN_DEMO_ACCOUNTS = [
@@ -220,11 +273,73 @@ export default function LoginPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showQuickDemo, setShowQuickDemo] = useState(false);
   const [quickDemoTab, setQuickDemoTab] = useState<'click1' | 'click2' | 'click3'>('click1');
+  const [dbQuickUsers, setDbQuickUsers] = useState<any[] | null>(null);
 
   useEffect(() => {
     setIdentifier('');
     setPassword('');
+    api
+      .get<any[]>('/auth/quick-login')
+      .then((rows) => {
+        if (Array.isArray(rows)) setDbQuickUsers(rows);
+      })
+      .catch(() => {
+        // Fallback to static quick-login arrays if API is unreachable
+      });
   }, []);
+
+  const quickLoginLists = useMemo(() => {
+    if (!dbQuickUsers) {
+      return {
+        click1: DEMO_ACCOUNTS,
+        click2: PENICILLIN_DEMO_ACCOUNTS,
+        click3: CEPHALOSPORIN_DEMO_ACCOUNTS,
+      };
+    }
+
+    const activeUsernames = new Set(
+      dbQuickUsers.map((u) => String(u.username || '').toLowerCase()).filter(Boolean)
+    );
+
+    const filterStatic = (list: typeof DEMO_ACCOUNTS) =>
+      list.filter((acc) => activeUsernames.has(acc.id.toLowerCase()));
+
+    const click1 = filterStatic(DEMO_ACCOUNTS);
+    const click2 = filterStatic(PENICILLIN_DEMO_ACCOUNTS);
+    const click3 = filterStatic(CEPHALOSPORIN_DEMO_ACCOUNTS);
+
+    const staticIds = new Set([
+      ...DEMO_ACCOUNTS.map((a) => a.id.toLowerCase()),
+      ...PENICILLIN_DEMO_ACCOUNTS.map((a) => a.id.toLowerCase()),
+      ...CEPHALOSPORIN_DEMO_ACCOUNTS.map((a) => a.id.toLowerCase()),
+    ]);
+
+    for (const u of dbQuickUsers) {
+      const handle = String(u.username || '').trim();
+      if (!handle || staticIds.has(handle.toLowerCase())) continue;
+
+      const labRaw = String(u.assignedLab || u.allowedLabs?.[0] || 'GENERAL').toUpperCase();
+      const lab = labRaw.includes('PEN')
+        ? 'PENICILLIN'
+        : labRaw.includes('CEPH')
+        ? 'CEPHALOSPORIN'
+        : 'GENERAL';
+
+      const card = {
+        role: formatQuickRoleLabel(u.role, u.displayTitle, lab),
+        name: String(u.fullName || handle).replace(/\s*\([^)]*\)/g, '').trim(),
+        id: handle,
+        pass: 'admin123',
+        color: getRoleCardColor(u.role),
+      };
+
+      if (lab === 'PENICILLIN') click2.push(card);
+      else if (lab === 'CEPHALOSPORIN') click3.push(card);
+      else click1.push(card);
+    }
+
+    return { click1, click2, click3 };
+  }, [dbQuickUsers]);
 
   useEffect(() => {
     if (!isLoading && !isLoggingOut && user) {
@@ -427,43 +542,43 @@ export default function LoginPage() {
               <button
                 type="button"
                 onClick={() => setQuickDemoTab('click1')}
-                className={`py-1 px-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                className={`py-1 px-2 rounded-lg text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer ${
                   quickDemoTab === 'click1'
                     ? 'bg-white text-[#0B3D91] shadow-xs'
                     : 'text-slate-500 hover:text-slate-700'
                 }`}
               >
-                Click 1
+                General
               </button>
               <button
                 type="button"
                 onClick={() => setQuickDemoTab('click2')}
-                className={`py-1 px-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                className={`py-1 px-2 rounded-lg text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer ${
                   quickDemoTab === 'click2'
                     ? 'bg-amber-500 text-white shadow-xs'
                     : 'text-slate-500 hover:text-slate-700'
                 }`}
               >
-                Click 2
+                Penicillin
               </button>
               <button
                 type="button"
                 onClick={() => setQuickDemoTab('click3')}
-                className={`py-1 px-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                className={`py-1 px-2 rounded-lg text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer ${
                   quickDemoTab === 'click3'
                     ? 'bg-purple-600 text-white shadow-xs'
                     : 'text-slate-500 hover:text-slate-700'
                 }`}
               >
-                Click 3
+                Ceph
               </button>
             </div>
             <div className="space-y-1.5 mt-2 max-h-60 overflow-y-auto">
               {(quickDemoTab === 'click1'
-                ? DEMO_ACCOUNTS
+                ? quickLoginLists.click1
                 : quickDemoTab === 'click2'
-                ? PENICILLIN_DEMO_ACCOUNTS
-                : CEPHALOSPORIN_DEMO_ACCOUNTS
+                ? quickLoginLists.click2
+                : quickLoginLists.click3
               ).map((acc) => (
                 <button
                   key={acc.id}

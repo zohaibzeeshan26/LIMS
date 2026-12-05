@@ -125,6 +125,8 @@ model User {
   mustChangePassword Boolean   @default(true) @map("must_change_password")
   assignedLab        String?   @map("assigned_lab")
   allowedLabs        String[]  @default([]) @map("allowed_labs")
+  displayTitle       String?   @map("display_title")
+  showInQuickLogin   Boolean   @default(false) @map("show_in_quick_login")
   lastLogin          DateTime?
   hashedRefreshToken String?
   createdAt          DateTime  @default(now())

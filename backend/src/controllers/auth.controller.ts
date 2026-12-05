@@ -1,7 +1,28 @@
 import { Request, Response, NextFunction } from 'express';
 import { authService } from '../services/auth.service';
+import { prisma } from '../config/prisma';
 
 export class AuthController {
+  async getQuickLoginUsers(_req: Request, res: Response, next: NextFunction) {
+    try {
+      const users = await prisma.user.findMany({
+        where: { isActive: true, showInQuickLogin: true },
+        select: {
+          id: true,
+          username: true,
+          fullName: true,
+          role: true,
+          displayTitle: true,
+          assignedLab: true,
+          allowedLabs: true,
+        },
+        orderBy: { createdAt: 'asc' },
+      });
+      res.json(users);
+    } catch (err) {
+      next(err);
+    }
+  }
   async login(req: Request, res: Response, next: NextFunction) {
     try {
       const email = req.body.email || req.body.username || req.body.identifier || req.body.emailOrUsername;

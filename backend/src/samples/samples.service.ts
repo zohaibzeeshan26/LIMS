@@ -512,17 +512,41 @@ export class SamplesService {
     }
 
     // Date Range Filters
-    if (query.startDate || query.endDate) {
+    const rawStart = query.startDate || (query as any).fromDate;
+    const rawEnd = query.endDate || (query as any).toDate;
+    if (rawStart || rawEnd) {
+      const parseLocal = (raw: string, endOfDay: boolean): Date | null => {
+        const str = raw.trim();
+        const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(str);
+        if (iso) {
+          return endOfDay
+            ? new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]), 23, 59, 59, 999)
+            : new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]), 0, 0, 0, 0);
+        }
+        const dmy = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(str);
+        if (dmy) {
+          return endOfDay
+            ? new Date(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1]), 23, 59, 59, 999)
+            : new Date(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1]), 0, 0, 0, 0);
+        }
+        const dt = new Date(str);
+        if (isNaN(dt.getTime())) return null;
+        if (endOfDay) dt.setHours(23, 59, 59, 999);
+        else dt.setHours(0, 0, 0, 0);
+        return dt;
+      };
       const dateFilter: any = {};
-      if (query.startDate) {
-        dateFilter.gte = new Date(query.startDate);
+      if (rawStart) {
+        const startDt = parseLocal(String(rawStart), false);
+        if (startDt) dateFilter.gte = startDt;
       }
-      if (query.endDate) {
-        const end = new Date(query.endDate);
-        end.setHours(23, 59, 59, 999);
-        dateFilter.lte = end;
+      if (rawEnd) {
+        const endDt = parseLocal(String(rawEnd), true);
+        if (endDt) dateFilter.lte = endDt;
       }
-      where.sampledAt = dateFilter;
+      if (dateFilter.gte || dateFilter.lte) {
+        where.sampledAt = dateFilter;
+      }
     }
 
     // Full-Text Search

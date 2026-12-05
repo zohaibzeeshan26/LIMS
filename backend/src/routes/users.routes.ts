@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { usersController } from '../controllers/users.controller';
 import { authenticateToken } from '../middlewares/auth.middleware';
-import { requirePermission } from '../middlewares/roles.middleware';
+import { requirePermission, requireAnyPermission } from '../middlewares/roles.middleware';
 
 const router = Router();
 
@@ -20,9 +20,15 @@ router.get(
   (req, res, next) => usersController.getAccessAudits(req, res, next)
 );
 
+router.put(
+  '/role-permissions/:role',
+  requirePermission('users.edit'),
+  (req, res, next) => usersController.updateRolePermissions(req, res, next)
+);
+
 router.get(
   '/',
-  requirePermission('users.view'),
+  requireAnyPermission('users.view', 'tasks.assign'),
   (req, res, next) => usersController.findAll(req, res, next)
 );
 

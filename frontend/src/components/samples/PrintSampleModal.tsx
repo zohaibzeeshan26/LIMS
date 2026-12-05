@@ -6,7 +6,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { formatDateTime } from '@/lib/date';
 import { CityPharmaLogo } from '@/components/ui/CityPharmaLogo';
-import { Printer, X, ShieldCheck, QrCode, FileText, CheckCircle2 } from 'lucide-react';
+import { Printer, Download, Loader2, X, ShieldCheck, QrCode, FileText, CheckCircle2 } from 'lucide-react';
 import QRCode from 'qrcode';
 
 interface PrintSampleModalProps {
@@ -17,6 +17,7 @@ interface PrintSampleModalProps {
 
 export function PrintSampleModal({ isOpen, onClose, sample }: PrintSampleModalProps) {
   const [qrUrl, setQrUrl] = useState<string>('');
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
 
   useEffect(() => {
     if (sample) {
@@ -36,11 +37,106 @@ export function PrintSampleModal({ isOpen, onClose, sample }: PrintSampleModalPr
 
   if (!sample) return null;
 
-  const handlePrint = () => {
+  const handleBrowserPrint = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
     window.print();
   };
 
-  const labName = 'General Lab';
+  const handleDownloadPdf = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (isDownloadingPdf) return;
+    const targetEl = document.getElementById('printable-sample-dossier');
+    if (!targetEl) return;
+
+    setIsDownloadingPdf(true);
+    try {
+      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+        import('html2canvas'),
+        import('jspdf'),
+      ]);
+
+      const canvas = await html2canvas(targetEl, {
+        scale: 2,
+        useCORS: true,
+        backgroundColor: '#ffffff',
+        logging: false,
+        onclone: (clonedDoc) => {
+          const clonedEl = clonedDoc.getElementById('printable-sample-dossier');
+          if (clonedEl) {
+            clonedEl.style.width = '794px';
+            clonedEl.style.maxWidth = '794px';
+            clonedEl.style.padding = '24px';
+            clonedEl.style.margin = '0';
+            clonedEl.style.border = 'none';
+            clonedEl.style.boxShadow = 'none';
+            clonedEl.style.borderRadius = '0';
+            clonedEl.style.backgroundColor = '#ffffff';
+
+            // Convert any modern CSS color functions (oklch/lab/oklab) to safe rgb() for html2canvas
+            const ctx = clonedDoc.createElement('canvas').getContext('2d');
+            const toSafeColor = (val: string) => {
+              if (!val || (!val.includes('oklch') && !val.includes('lab(') && !val.includes('oklab'))) {
+                return val;
+              }
+              if (!ctx) return '#0f172a';
+              ctx.fillStyle = '#0f172a';
+              ctx.fillStyle = val;
+              return ctx.fillStyle;
+            };
+            const allNodes = [clonedEl, ...Array.from(clonedEl.querySelectorAll('*'))] as HTMLElement[];
+            for (const node of allNodes) {
+              const cs = clonedDoc.defaultView?.getComputedStyle(node);
+              if (!cs) continue;
+              if (cs.color.includes('oklch') || cs.color.includes('lab')) {
+                node.style.color = toSafeColor(cs.color);
+              }
+              if (cs.backgroundColor.includes('oklch') || cs.backgroundColor.includes('lab')) {
+                node.style.backgroundColor = toSafeColor(cs.backgroundColor);
+              }
+              if (cs.borderColor.includes('oklch') || cs.borderColor.includes('lab')) {
+                node.style.borderColor = toSafeColor(cs.borderColor);
+              }
+            }
+          }
+        },
+      });
+
+      const imgData = canvas.toDataURL('image/png');
+      const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const pageWidth = 210;
+      const pageHeight = 297;
+      const margin = 10;
+      const usableWidth = pageWidth - margin * 2;
+      const usableHeight = pageHeight - margin * 2;
+
+      let imgWidth = usableWidth;
+      let imgHeight = (canvas.height * imgWidth) / canvas.width;
+      if (imgHeight > usableHeight) {
+        imgHeight = usableHeight;
+        imgWidth = (canvas.width * imgHeight) / canvas.height;
+      }
+      const xOffset = margin + (usableWidth - imgWidth) / 2;
+
+      pdf.addImage(imgData, 'PNG', xOffset, margin, imgWidth, imgHeight, undefined, 'FAST');
+      const fileCode = (sample.accessionNo || sample.sampleCode || 'Sample').replace(/[^a-zA-Z0-9_-]/g, '_');
+      pdf.save(`${fileCode}_Sample_Intake_Dossier.pdf`);
+    } catch (err) {
+      console.error('Failed to generate dossier PDF:', err);
+      window.print();
+    } finally {
+      setIsDownloadingPdf(false);
+    }
+  };
+
+  const rawLabLabel =
+    typeof sample.laboratory === 'string'
+      ? sample.laboratory
+      : (sample.laboratory as any)?.name || (sample.laboratory as any)?.code || sample.laboratoryType || 'GENERAL';
+  const formattedLabLabel = String(rawLabLabel).trim().toUpperCase().endsWith('LAB')
+    ? String(rawLabLabel).trim().toUpperCase()
+    : `${String(rawLabLabel).trim().toUpperCase()} LAB`;
 
   return (
     <Modal
@@ -50,7 +146,53 @@ export function PrintSampleModal({ isOpen, onClose, sample }: PrintSampleModalPr
       subtitle={`Accession No. ${sample.accessionNo || 'A-0001'} • Sample ID: ${sample.sampleCode}`}
       maxWidth="3xl"
     >
-      <div className="space-y-6">
+      {isOpen && (
+        <style jsx global>{`
+          @media print {
+            @page {
+              size: A4 portrait;
+              margin: 10mm;
+            }
+            html,
+            body {
+              height: auto !important;
+              min-height: 0 !important;
+              overflow: visible !important;
+              margin: 0 !important;
+              padding: 0 !important;
+              background: #ffffff !important;
+              -webkit-print-color-adjust: exact !important;
+              print-color-adjust: exact !important;
+            }
+            body * {
+              visibility: hidden !important;
+            }
+            #printable-sample-dossier,
+            #printable-sample-dossier * {
+              visibility: visible !important;
+              -webkit-print-color-adjust: exact !important;
+              print-color-adjust: exact !important;
+            }
+            #printable-sample-dossier {
+              position: absolute !important;
+              top: 0 !important;
+              left: 0 !important;
+              width: 100% !important;
+              max-width: 100% !important;
+              height: auto !important;
+              max-height: none !important;
+              overflow: visible !important;
+              margin: 0 !important;
+              padding: 0 !important;
+              border: none !important;
+              box-shadow: none !important;
+              background: #ffffff !important;
+              transform: none !important;
+            }
+          }
+        `}</style>
+      )}
+      <div className="space-y-6 print:space-y-0">
         {/* Print Toolbar (Hidden during print) */}
         <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200 print:hidden">
           <div className="text-xs text-slate-600 flex items-center gap-1.5">
@@ -70,13 +212,34 @@ export function PrintSampleModal({ isOpen, onClose, sample }: PrintSampleModalPr
             </Button>
             <Button
               type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleBrowserPrint}
+              title="Browser Print"
+              className="text-xs border-slate-300"
+            >
+              <Printer className="h-3.5 w-3.5 text-slate-600" />
+              <span className="hidden sm:inline">Browser Print</span>
+            </Button>
+            <Button
+              type="button"
               variant="primary"
               size="sm"
-              onClick={handlePrint}
+              disabled={isDownloadingPdf}
+              onClick={handleDownloadPdf}
               className="bg-navy-900 hover:bg-navy-800 text-white font-semibold text-xs shadow-xs"
             >
-              <Printer className="h-3.5 w-3.5 text-teal-400" />
-              <span>Print Official Dossier</span>
+              {isDownloadingPdf ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-teal-400" />
+                  <span>Downloading PDF...</span>
+                </>
+              ) : (
+                <>
+                  <Download className="h-3.5 w-3.5 text-teal-400" />
+                  <span>Print Official Dossier</span>
+                </>
+              )}
             </Button>
           </div>
         </div>
@@ -132,9 +295,7 @@ export function PrintSampleModal({ isOpen, onClose, sample }: PrintSampleModalPr
                 Laboratory Suite
               </span>
               <span className="text-xs font-bold text-teal-800 uppercase bg-teal-50 px-2 py-0.5 rounded border border-teal-200">
-                {typeof sample.laboratory === 'string'
-                  ? sample.laboratory
-                  : (sample.laboratory as any)?.name || (sample.laboratory as any)?.code || sample.laboratoryType || 'GENERAL'} LAB
+                {formattedLabLabel}
               </span>
             </div>
           </div>
@@ -298,7 +459,7 @@ export function PrintSampleModal({ isOpen, onClose, sample }: PrintSampleModalPr
           )}
 
           {/* Chain of Custody */}
-          <div className="mb-6">
+          <div className="mb-6 print:mb-3">
             <h4 className="text-xs font-bold uppercase text-navy-950 tracking-wider mb-1.5 border-b border-slate-200 pb-1">
               Chain of Custody Summary
             </h4>
@@ -308,21 +469,21 @@ export function PrintSampleModal({ isOpen, onClose, sample }: PrintSampleModalPr
           </div>
 
           {/* Signatures Block */}
-          <div className="border-t-2 border-slate-300 pt-6 mt-8 grid grid-cols-3 gap-6 text-center text-xs">
+          <div className="border-t-2 border-slate-300 pt-6 mt-8 print:pt-4 print:mt-4 grid grid-cols-3 gap-6 text-center text-xs break-inside-avoid">
             <div>
-              <div className="border-b border-slate-400 h-10 mb-2" />
+              <div className="border-b border-slate-400 h-10 print:h-8 mb-2" />
               <div className="font-bold text-slate-900">Sample Custodian / Tech</div>
               <div className="text-[10px] text-slate-500 font-mono">Date & Signature</div>
             </div>
 
             <div>
-              <div className="border-b border-slate-400 h-10 mb-2" />
+              <div className="border-b border-slate-400 h-10 print:h-8 mb-2" />
               <div className="font-bold text-slate-900">QC Analyst / Section In-Charge</div>
               <div className="text-[10px] text-slate-500 font-mono">Date & Signature</div>
             </div>
 
             <div>
-              <div className="border-b border-slate-400 h-10 mb-2" />
+              <div className="border-b border-slate-400 h-10 print:h-8 mb-2" />
               <div className="font-bold text-slate-900">QA Manager / Release Authority</div>
               <div className="text-[10px] text-slate-500 font-mono">Date & Signature</div>
             </div>

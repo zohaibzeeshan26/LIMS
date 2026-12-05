@@ -239,7 +239,7 @@ function SidebarInner({ isOpen, onClose }: SidebarProps) {
         isPriority: true,
       },
       {
-        name: 'User Management',
+        name: 'User & Access Control',
         href: '/users',
         icon: Users,
         requiredAny: ['users.view', 'users.create', 'users.edit'],
@@ -285,7 +285,15 @@ function SidebarInner({ isOpen, onClose }: SidebarProps) {
     (user?.username || '').toLowerCase() === 'reg.analyst';
 
   const visibleItems = React.useMemo(() => {
+    const hasExplicit = Boolean((user as any)?.hasExplicitPermissions);
     return menuItems.filter((item) => {
+      if (isSuperAdmin) return true;
+      if (item.requiredAny && item.requiredAny.length > 0 && !hasAnyPermission(user, item.requiredAny)) {
+        return false;
+      }
+      if (hasExplicit) {
+        return true;
+      }
       if (userRole === 'QC_ANALYST') return item.href === '/testing' || item.href === '/testing/documentation';
       if (
         (userRole === 'ASSISTANT_MANAGER' ||
@@ -299,9 +307,7 @@ function SidebarInner({ isOpen, onClose }: SidebarProps) {
         return false;
       }
       if ((item.href === '/' || item.href === '/portal') && (userRole === 'DOCUMENTATION_MANAGER' || isSampleIntake)) return false;
-      if (isSuperAdmin) return true;
-      if (!item.requiredAny || item.requiredAny.length === 0) return true;
-      return hasAnyPermission(user, item.requiredAny);
+      return true;
     });
   }, [menuItems, user, isSuperAdmin, userRole, isSampleIntake]);
 

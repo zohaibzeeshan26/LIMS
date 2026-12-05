@@ -4,12 +4,13 @@ import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { samplingService } from '@/services/sampling.service';
 import { userService } from '@/services/user.service';
 import { Modal } from '@/components/ui/Modal';
 import { cn } from '@/lib/utils';
 import { getSampleSection, getUserLabAccess } from '@/types/lims';
+import { hasPermission } from '@/lib/rbac';
 import { formatDateTime } from '@/lib/date';
 import { AnalystUserOption, isAnalystRole } from '@/lib/analysts';
 import { auditService } from '@/services/audit.service';
@@ -160,251 +161,7 @@ function getTaskSection(task: Partial<TaskItem>): 'semi-base' | 'formulation' {
   return 'formulation';
 }
 
-const DEFAULT_INITIAL_TASKS: TaskItem[] = [
-  {
-    id: 'tsk-002',
-    taskCode: 'TSK-2026-002',
-    sampleId: 'CEPH/SB-1',
-    sampleName: 'Cefixime Trihydrate (Sterile Area Raw Material)',
-    laboratory: 'CEPHALOSPORIN',
-    section: 'semi-base',
-    assignedAnalystName: 'Cephalosporin Lab Analyst',
-    assignedAnalystId: 'EMP-004',
-    testProtocol: 'Sterility & Bacterial Endotoxin Test (LAL)',
-    priority: 'URGENT',
-    shift: 'Morning Shift (08:00 - 16:00)',
-    dueDate: '2026-10-29',
-    assignedDate: '2026-10-28',
-    status: 'ASSIGNED',
-    instructions: '',
-    accessionNo: 'A-0002',
-    samplingDate: '2026-10-28T10:15:00.000Z',
-    stageType: 'Raw Material',
-    sampleQty: 250,
-    unit: 'g',
-    lotNumber: 'BTH-CEPH-001',
-    mfgDate: '2026-08-20T00:00:00.000Z',
-    expDate: '2028-08-20T00:00:00.000Z',
-    submittedBy: 'Sterile Area Booth',
-    receivedBy: 'Cephalosporin Lab Analyst',
-  },
-  {
-    id: 'tsk-003',
-    taskCode: 'TSK-2026-003',
-    sampleId: 'PEN/SB-1',
-    sampleName: 'Amoxicillin Trihydrate Compacted',
-    laboratory: 'PENICILLIN',
-    section: 'semi-base',
-    assignedAnalystName: 'Penicillin Lab Analyst',
-    assignedAnalystId: 'EMP-005',
-    testProtocol: 'Dissolution Profile & Related Substances Assay',
-    priority: 'URGENT',
-    shift: 'Evening Shift (16:00 - 00:00)',
-    dueDate: '2026-10-30',
-    assignedDate: '2026-10-28',
-    status: 'ASSIGNED',
-    instructions: '',
-    accessionNo: 'A-0003',
-    samplingDate: '2026-10-28T11:00:00.000Z',
-    stageType: 'Raw Material',
-    sampleQty: 500,
-    unit: 'g',
-    lotNumber: 'BTH-PEN-044',
-    mfgDate: '2026-09-01T00:00:00.000Z',
-    expDate: '2028-09-01T00:00:00.000Z',
-    submittedBy: 'Penicillin Suite',
-    receivedBy: 'Penicillin Lab Analyst',
-  },
-  {
-    id: 'tsk-004',
-    taskCode: 'TSK-2026-004',
-    sampleId: 'GL/F-1',
-    sampleName: 'Paracetamol 500mg Coated Tablets',
-    laboratory: 'GENERAL',
-    section: 'formulation',
-    assignedAnalystName: 'Rizwan',
-    assignedAnalystId: 'EMP-003',
-    testProtocol: 'Uniformity of Dosage Units & Hardness Test',
-    priority: 'ROUTINE',
-    shift: 'Morning Shift (08:00 - 16:00)',
-    dueDate: '2026-10-31',
-    assignedDate: '2026-10-27',
-    status: 'COMPLETED',
-    instructions: '',
-    accessionNo: 'A-0004',
-    samplingDate: '2026-10-27T14:00:00.000Z',
-    stageType: 'Finished Product',
-    sampleQty: 100,
-    unit: 'Tablets',
-    lotNumber: 'BTH-2026-091',
-    mfgDate: '2026-10-01T00:00:00.000Z',
-    expDate: '2028-10-01T00:00:00.000Z',
-    submittedBy: 'Plant Production',
-    receivedBy: 'Rizwan',
-  },
-  {
-    id: 'tsk-005',
-    taskCode: 'TSK-2026-005',
-    sampleId: 'CEPH/F-1',
-    sampleName: 'Ceftriaxone 1g Powder for Injection',
-    laboratory: 'CEPHALOSPORIN',
-    section: 'formulation',
-    assignedAnalystName: 'Cephalosporin Lab Analyst',
-    assignedAnalystId: 'EMP-004',
-    testProtocol: 'Particulate Matter & Reconstitution Time Verification',
-    priority: 'URGENT',
-    shift: 'Morning Shift (08:00 - 16:00)',
-    dueDate: '2026-10-30',
-    assignedDate: '2026-10-28',
-    status: 'IN_PROGRESS',
-    instructions: '',
-    accessionNo: 'A-0005',
-    samplingDate: '2026-10-28T15:20:00.000Z',
-    stageType: 'Finished Product',
-    sampleQty: 50,
-    unit: 'Vials',
-    lotNumber: 'BTH-CEPH-992',
-    mfgDate: '2026-10-10T00:00:00.000Z',
-    expDate: '2027-10-10T00:00:00.000Z',
-    submittedBy: 'SAF Aseptic Filling Line',
-    receivedBy: 'Cephalosporin Lab Analyst',
-  },
-  {
-    id: 'tsk-006',
-    taskCode: 'TSK-2026-006',
-    sampleId: 'PEN/F-1',
-    sampleName: 'Amoxicillin 500mg Capsules BP',
-    laboratory: 'PENICILLIN',
-    section: 'formulation',
-    assignedAnalystName: 'Penicillin Lab Analyst',
-    assignedAnalystId: 'EMP-005',
-    testProtocol: 'Assay by HPLC & Dissolution Profile',
-    priority: 'URGENT',
-    shift: 'Morning Shift (08:00 - 16:00)',
-    dueDate: '2026-10-29',
-    assignedDate: '2026-10-28',
-    status: 'IN_PROGRESS',
-    instructions: '',
-    accessionNo: 'A-0006',
-    samplingDate: '2026-10-28T12:45:00.000Z',
-    stageType: 'Finished Product',
-    sampleQty: 120,
-    unit: 'Capsules',
-    lotNumber: 'BTH-PEN-818',
-    mfgDate: '2026-10-05T00:00:00.000Z',
-    expDate: '2028-10-05T00:00:00.000Z',
-    submittedBy: 'Penicillin Packaging Line',
-    receivedBy: 'Penicillin Lab Analyst',
-  },
-  {
-    id: 'tsk-007',
-    taskCode: 'TSK-2026-007',
-    sampleId: 'GL/SB-2',
-    sampleName: 'Ibuprofen BP Active Raw Material',
-    laboratory: 'GENERAL',
-    section: 'semi-base',
-    assignedAnalystName: 'Rizwan',
-    assignedAnalystId: 'EMP-003',
-    testProtocol: 'Loss on Drying (LOD) & Water Content by KF',
-    priority: 'URGENT',
-    shift: 'Morning Shift (08:00 - 16:00)',
-    dueDate: '2026-10-30',
-    assignedDate: '2026-10-28',
-    status: 'ASSIGNED',
-    instructions: '',
-    accessionNo: 'A-0007',
-    samplingDate: '2026-10-28T08:15:00.000Z',
-    stageType: 'Raw Material',
-    sampleQty: 300,
-    unit: 'g',
-    lotNumber: 'BTH-IBU-552',
-    mfgDate: '2026-09-10T00:00:00.000Z',
-    expDate: '2028-09-10T00:00:00.000Z',
-    submittedBy: 'Warehouse Intake',
-    receivedBy: 'Rizwan',
-  },
-  {
-    id: 'tsk-008',
-    taskCode: 'TSK-2026-008',
-    sampleId: 'GL/F-2',
-    sampleName: 'Cough & Cold Expectorant Syrup 120ml',
-    laboratory: 'GENERAL',
-    section: 'formulation',
-    assignedAnalystName: 'Bilal Raza',
-    assignedAnalystId: 'EMP-007',
-    testProtocol: 'pH & Optical Rotation Verification',
-    priority: 'URGENT',
-    shift: 'Morning Shift (08:00 - 16:00)',
-    dueDate: '2026-10-29',
-    assignedDate: '2026-10-28',
-    status: 'IN_PROGRESS',
-    instructions: '',
-    accessionNo: 'A-0008',
-    samplingDate: '2026-10-28T13:10:00.000Z',
-    stageType: 'Finished Product',
-    sampleQty: 10,
-    unit: 'Bottles',
-    lotNumber: 'BTH-SYR-102',
-    mfgDate: '2026-10-15T00:00:00.000Z',
-    expDate: '2028-10-15T00:00:00.000Z',
-    submittedBy: 'Liquid Syrup Section',
-    receivedBy: 'Bilal Raza',
-  },
-  {
-    id: 'tsk-009',
-    taskCode: 'TSK-2026-009',
-    sampleId: 'GL/SB-3',
-    sampleName: 'Magnesium Stearate BP (Compaction Excipient)',
-    laboratory: 'GENERAL',
-    section: 'semi-base',
-    assignedAnalystName: 'Rizwan',
-    assignedAnalystId: 'EMP-003',
-    testProtocol: 'Loss on Drying (LOD) & Heavy Metals Screen',
-    priority: 'ROUTINE',
-    shift: 'Morning Shift (08:00 - 16:00)',
-    dueDate: '2026-10-31',
-    assignedDate: '2026-10-28',
-    status: 'ASSIGNED',
-    instructions: '',
-    accessionNo: 'A-0009',
-    samplingDate: '2026-10-28T09:00:00.000Z',
-    stageType: 'Raw Material',
-    sampleQty: 200,
-    unit: 'g',
-    lotNumber: 'BTH-MGST-33',
-    mfgDate: '2026-08-01T00:00:00.000Z',
-    expDate: '2029-08-01T00:00:00.000Z',
-    submittedBy: 'Warehouse Intake',
-    receivedBy: 'Rizwan',
-  },
-  {
-    id: 'tsk-010',
-    taskCode: 'TSK-2026-010',
-    sampleId: 'GL/F-3',
-    sampleName: 'Metformin HCl 500mg Film-Coated Tablets',
-    laboratory: 'GENERAL',
-    section: 'formulation',
-    assignedAnalystName: 'Bilal Raza',
-    assignedAnalystId: 'EMP-007',
-    testProtocol: 'Dissolution Profile & Drug Release Rate',
-    priority: 'URGENT',
-    shift: 'Morning Shift (08:00 - 16:00)',
-    dueDate: '2026-10-30',
-    assignedDate: '2026-10-28',
-    status: 'ASSIGNED',
-    instructions: '',
-    accessionNo: 'A-0010',
-    samplingDate: '2026-10-28T16:00:00.000Z',
-    stageType: 'Finished Product',
-    sampleQty: 80,
-    unit: 'Tablets',
-    lotNumber: 'BTH-MET-409',
-    mfgDate: '2026-10-20T00:00:00.000Z',
-    expDate: '2028-10-20T00:00:00.000Z',
-    submittedBy: 'Tablet Compression Line',
-    receivedBy: 'Bilal Raza',
-  },
-];
+const DEFAULT_INITIAL_TASKS: TaskItem[] = [];
 
 
 
@@ -508,14 +265,9 @@ function TaskAssignmentPageInner() {
 
   // Check role permission: Super Admin, HOD, Manager, Deputy Manager, and Assistant Manager can assign samples (including self-assignment)
   const isHOD = user?.role === 'ADMIN' || (user?.role as string) === 'HOD';
-  const canAssign =
-    (user?.role as string) === 'SUPER_ADMIN' ||
-    user?.role === 'ADMIN' ||
-    (user?.role as string) === 'HOD' ||
-    user?.role === 'MANAGER' ||
-    user?.role === 'DEPUTY_MANAGER' ||
-    user?.role === 'SHIFT_INCHARGE' ||
-    (user?.role as string) === 'ASSISTANT_MANAGER';
+  const canAssign = hasPermission(user, 'tasks.assign');
+
+  const queryClient = useQueryClient();
 
   // Real Database Analysts Query (combined with system analysts)
   const { data: dbPersonnelData } = useQuery({
@@ -525,18 +277,56 @@ function TaskAssignmentPageInner() {
 
   const allPersonnelList = useMemo<AnalystUserOption[]>(() => {
     if (!dbPersonnelData || !Array.isArray(dbPersonnelData)) return [];
+    const analystRoles = new Set(['QC_ANALYST', 'ANALYST', 'TESTING_ANALYST']);
     return dbPersonnelData
-      .filter((u: any) => u.isActive !== false && isAnalystRole(u.role))
+      .filter((u: any) => {
+        if (u.isActive === false) return false;
+        const r = (u.role || '').toUpperCase();
+        const rawLab = (u.assignedLab || u.allowedLabs?.[0] || '').toString().toUpperCase();
+        if (!rawLab || rawLab === 'ALL') return false;
+        const uLab = normalizeLabKey(rawLab);
+        if (uLab !== activeLabKey) return false;
+
+        if (analystRoles.has(r)) return true;
+        if (r === 'DEPUTY_MANAGER' && (activeLabKey === 'CEPHALOSPORIN' || activeLabKey === 'PENICILLIN')) {
+          return true;
+        }
+        if ((r === 'ASSISTANT_MANAGER' || r === 'SHIFT_INCHARGE') && activeLabKey === 'GENERAL') {
+          return true;
+        }
+        return false;
+      })
       .map((u: any) => ({
-        id: u.employeeId || u.id,
+        id: u.id,
+        employeeId: u.employeeId,
         name: u.fullName,
         username: u.username || u.employeeId?.toLowerCase() || '',
         email: u.email,
         role: u.role,
         department: u.department || 'Analytical QC',
-        lab: (u.assignedLab || 'ALL') as any,
+        lab: normalizeLabKey(u.assignedLab || activeLabKey) as any,
       }));
-  }, [dbPersonnelData]);
+  }, [dbPersonnelData, activeLabKey]);
+
+  const formatPersonnelOptionLabel = (a: AnalystUserOption) => {
+    const r = (a.role || '').toUpperCase();
+    const roleLabel =
+      r === 'DEPUTY_MANAGER'
+        ? 'Deputy Manager'
+        : r === 'ASSISTANT_MANAGER' || r === 'SHIFT_INCHARGE'
+        ? 'Assistant Manager'
+        : r === 'TESTING_ANALYST'
+        ? 'Sr. Analyst'
+        : 'QC Analyst';
+    const labLabel =
+      a.lab === 'CEPHALOSPORIN'
+        ? 'Cephalosporin Lab'
+        : a.lab === 'PENICILLIN'
+        ? 'Penicillin Lab'
+        : 'General Lab';
+    const handle = a.username ? `@${a.username}` : a.employeeId || a.name;
+    return `${handle} — ${a.name} (${roleLabel} • ${labLabel})`;
+  };
 
   // Row-level Sample Assignment Modal State
   const [isRowAssignModalOpen, setIsRowAssignModalOpen] = useState(false);
@@ -547,8 +337,11 @@ function TaskAssignmentPageInner() {
   const [selectedShiftVal, setSelectedShiftVal] = useState<string>('Morning Shift (08:00 - 16:00)');
   const [selectedDueDateVal, setSelectedDueDateVal] = useState<string>('2026-10-30');
   const [selectedInstructionsVal, setSelectedInstructionsVal] = useState<string>('');
+  const [assignError, setAssignError] = useState<string | null>(null);
+  const [isAssignSubmitting, setIsAssignSubmitting] = useState(false);
 
   const openRowAssignModal = (task: TaskItem) => {
+    setAssignError(null);
     setTargetSampleTask(task);
     const existing = allPersonnelList.find(
       (a) => a.id === task.assignedAnalystId || a.name === task.assignedAnalystName
@@ -564,74 +357,94 @@ function TaskAssignmentPageInner() {
     setIsRowAssignModalOpen(true);
   };
 
-  const handleConfirmRowAssignment = (e: React.FormEvent) => {
+  const handleConfirmRowAssignment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!targetSampleTask) return;
+    if (!targetSampleTask || isAssignSubmitting) return;
 
     const chosen = allPersonnelList.find((a) => a.id === selectedAnalystId) || allPersonnelList[0];
+    if (!chosen) {
+      setAssignError('Please select a qualified analyst or deputy/assistant manager.');
+      return;
+    }
 
-    const updated = tasks.map((t) => {
-      if (t.id === targetSampleTask.id) {
-        return {
-          ...t,
-          assignedAnalystId: chosen.id,
-          assignedAnalystName: chosen.name,
-          assignedAnalystUsername: chosen.username,
-          testProtocol: selectedProtocol || t.testProtocol || 'Standard QC Verification Protocol',
+    setAssignError(null);
+    setIsAssignSubmitting(true);
+
+    try {
+      // Sync assignment directly to backend sample database if matched
+      const matchingSample = availableSamples.find((s: any) =>
+        s.id === targetSampleTask.sampleId ||
+        s.sampleCode === targetSampleTask.sampleId ||
+        s.accessionNo === targetSampleTask.sampleId ||
+        s.accessionNo === targetSampleTask.accessionNo
+      );
+
+      if (matchingSample?.id) {
+        await samplingService.update(matchingSample.id, {
+          assignedToId: chosen.id,
+          status: 'ASSIGNED_FOR_TESTING' as any,
           priority: selectedPriorityVal,
-          shift: selectedShiftVal,
-          dueDate: selectedDueDateVal,
-          instructions: selectedInstructionsVal,
-          status: 'IN_PROGRESS' as const,
-          isAssignedByManager: true,
-        };
+        });
       }
-      return t;
-    });
 
-    saveTasks(updated);
+      const updated = tasks.map((t) => {
+        if (t.id === targetSampleTask.id) {
+          return {
+            ...t,
+            assignedAnalystId: chosen.id,
+            assignedAnalystName: chosen.name,
+            assignedAnalystUsername: chosen.username,
+            testProtocol: selectedProtocol || t.testProtocol || 'Standard QC Verification Protocol',
+            priority: selectedPriorityVal,
+            shift: selectedShiftVal,
+            dueDate: selectedDueDateVal,
+            instructions: selectedInstructionsVal,
+            status: 'IN_PROGRESS' as const,
+            isAssignedByManager: true,
+          };
+        }
+        return t;
+      });
 
-    // Sync assignment directly to backend sample database if matched
-    const matchingSample = availableSamples.find((s: any) =>
-      s.id === targetSampleTask.sampleId ||
-      s.sampleCode === targetSampleTask.sampleId ||
-      s.accessionNo === targetSampleTask.sampleId ||
-      s.accessionNo === targetSampleTask.accessionNo
-    );
+      saveTasks(updated);
 
-    if (matchingSample?.id) {
-      samplingService.update(matchingSample.id, {
-        assignedToId: chosen.id,
-        status: 'IN_PROGRESS' as any,
-      }).catch((err) => console.warn('Could not update sample assignedToId in db:', err));
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['samples-for-task-assignment'] }),
+        queryClient.invalidateQueries({ queryKey: ['samples-paginated'] }),
+        queryClient.invalidateQueries({ queryKey: ['samples-for-testing'] }),
+      ]);
+
+      // Notify other panels like testing & execution
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('lims-tasks-updated'));
+      }
+
+      // 21 CFR Part 11 Audit Trail for Task Assignment
+      auditService.logActivity({
+        action: 'TASK_ASSIGNED',
+        entityName: 'SampleTask',
+        entityId: targetSampleTask.id || targetSampleTask.sampleId,
+        performedByName: user?.fullName || 'Deputy Manager',
+        role: user?.role || 'DEPUTY_MANAGER',
+        reasonForChange: `Assigned sample ${targetSampleTask.sampleId} (${targetSampleTask.sampleName}) to analyst ${chosen.name} (@${chosen.username || chosen.id}) for ${selectedProtocol}`,
+        diffPayload: {
+          details: `Assigned sample ${targetSampleTask.sampleId} to ${chosen.name} (@${chosen.username || chosen.id}) — Protocol: ${selectedProtocol} (${selectedPriorityVal})`,
+          sampleId: targetSampleTask.sampleId,
+          analystName: chosen.name,
+          analystUsername: chosen.username,
+          protocol: selectedProtocol,
+          priority: selectedPriorityVal,
+          assignedBy: user?.fullName,
+        },
+      });
+
+      setIsRowAssignModalOpen(false);
+      setTargetSampleTask(null);
+    } catch (err: any) {
+      setAssignError(err?.message || 'Failed to save sample assignment to PostgreSQL.');
+    } finally {
+      setIsAssignSubmitting(false);
     }
-
-    // Notify other panels like testing & execution
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new Event('lims-tasks-updated'));
-    }
-
-    // 21 CFR Part 11 Audit Trail for Task Assignment
-    auditService.logActivity({
-      action: 'TASK_ASSIGNED',
-      entityName: 'SampleTask',
-      entityId: targetSampleTask.id || targetSampleTask.sampleId,
-      performedByName: user?.fullName || 'Deputy Manager',
-      role: user?.role || 'DEPUTY_MANAGER',
-      reasonForChange: `Assigned sample ${targetSampleTask.sampleId} (${targetSampleTask.sampleName}) to analyst ${chosen.name} (@${chosen.username || chosen.id}) for ${selectedProtocol}`,
-      diffPayload: {
-        details: `Assigned sample ${targetSampleTask.sampleId} to ${chosen.name} (@${chosen.username || chosen.id}) — Protocol: ${selectedProtocol} (${selectedPriorityVal})`,
-        sampleId: targetSampleTask.sampleId,
-        analystName: chosen.name,
-        analystUsername: chosen.username,
-        protocol: selectedProtocol,
-        priority: selectedPriorityVal,
-        assignedBy: user?.fullName,
-      },
-    });
-
-    setIsRowAssignModalOpen(false);
-    setTargetSampleTask(null);
   };
 
   // Fetch real samples for sample picker and automatic task sync
@@ -653,250 +466,104 @@ function TaskAssignmentPageInner() {
     return availableSamples.filter((s: any) => getSampleLabKey(s) === activeLabKey);
   }, [availableSamples, activeLabKey]);
 
-  // Load tasks from localStorage or seed with automatic migration
+  // Clear any legacy localStorage mock tasks on mount
   useEffect(() => {
     setIsMounted(true);
     if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('city_pharma_lims_tasks');
-      if (saved) {
-        try {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            const seedInstructions = new Set([
-              'Follow Monograph BP 2024 Vol II. Run 5 replicate injections.',
-              'Aseptic cleanroom isolation mandatory. Verify laminar flow cabinet velocity.',
-              'Perform in dedicated penicillin HVAC containment suite.',
-              'Batch # BTH-2026-091 release testing. Results verified within spec.',
-              'Light obscuration particle counter inspection required.',
-              'Dedicated Penicillin suite operations required.',
-              'Verify moisture content below 0.5% w/w.',
-              'Check density, active concentration, and refractive index.',
-              'QC Raw Material acceptance inspection per USP monograph.',
-              '6-vessel dissolution testing at 100 rpm in phosphate buffer pH 6.8.',
-            ]);
-
-            const enriched = parsed.map((item: any) => {
-              const rawIns = (item.instructions || '').trim();
-              const isAuto =
-                seedInstructions.has(rawIns) ||
-                rawIns.toLowerCase().includes('auto-allocated') ||
-                rawIns.toLowerCase().includes('upon sample registration') ||
-                rawIns.toLowerCase().includes('batch verified');
-              const isAssigned =
-                item.isAssignedByManager === true ||
-                item.status === 'IN_PROGRESS' ||
-                item.status === 'COMPLETED' ||
-                (item.assignedAnalystName &&
-                  !item.assignedAnalystName.toLowerCase().includes('rizwan') &&
-                  !item.assignedAnalystName.toLowerCase().includes('lab analyst'));
-              return {
-                ...item,
-                section: item.section || getTaskSection(item),
-                instructions: isAuto ? '' : item.instructions || '',
-                isAssignedByManager: isAssigned ? true : false,
-                status: isAssigned && item.status === 'ASSIGNED' ? ('IN_PROGRESS' as const) : item.status,
-              };
-            });
-            const existingCodes = new Set(enriched.map((x: any) => x.taskCode));
-            const missingDefaults = DEFAULT_INITIAL_TASKS.filter((d) => !existingCodes.has(d.taskCode));
-            const merged = [...enriched, ...missingDefaults];
-            setTasks(merged);
-            localStorage.setItem('city_pharma_lims_tasks', JSON.stringify(merged));
-            return;
-          }
-        } catch (e) {
-          console.error('Error parsing tasks from storage', e);
-        }
-      }
-      setTasks(DEFAULT_INITIAL_TASKS);
-      localStorage.setItem('city_pharma_lims_tasks', JSON.stringify(DEFAULT_INITIAL_TASKS));
+      localStorage.removeItem('city_pharma_lims_tasks');
     }
   }, []);
 
-  // Auto-sync any registered samples from database into Task Registry
+  // Sync tasks strictly from live registered database samples (no hardcoded/dummy tasks)
   useEffect(() => {
-    if (!availableSamples || availableSamples.length === 0) return;
+    if (!samplesData) return;
 
     setTasks((prevTasks) => {
-      let updatedExisting = false;
-      const updatedTasks = prevTasks.map((t) => {
-        const key = (t.sampleId || '').trim().toUpperCase();
-        const matched = availableSamples.find((s: any) => {
-          const sCode = (s.sampleCode || s.accessionNo || s.sampleId || s.id || '').trim().toUpperCase();
-          return sCode === key || (s.accessionNo && s.accessionNo.trim().toUpperCase() === key);
-        });
+      const prevBySampleId = new Map<string, TaskItem>();
+      for (const pt of prevTasks) {
+        if (pt.sampleId) prevBySampleId.set(pt.sampleId.trim().toUpperCase(), pt);
+      }
 
-        if (matched) {
-          const sampleLab = getSampleLabKey(matched);
-          const sampleSec = getSampleSection(matched);
-          const sampleName = matched.nomenclature || matched.materialName || t.sampleName;
-          const lotNum = matched.lotNumber || matched.batchLotNumber || matched.batch?.batchNumber || t.lotNumber;
-          const stage = matched.stageType || matched.sampleType || t.stageType;
-          const qty = matched.sampleQty || matched.quantity || t.sampleQty;
-          const unit = matched.unit || matched.quantityUnit || t.unit;
-          const mfg = matched.mfgDate || matched.manufacturingDate || matched.batch?.manufacturingDate || t.mfgDate;
-          const exp = matched.expDate || matched.expiryDate || matched.batch?.expiryDate || t.expDate;
-          const submitted = matched.submittedBy || matched.submittedByUser?.fullName || t.submittedBy;
-          const received = matched.accessionedBy?.fullName || matched.receivedByUser?.fullName || t.receivedBy;
-
-          const isTestsCompleted =
-            Array.isArray(matched.tests) &&
-            matched.tests.length > 0 &&
-            matched.tests.every((testItem: any) => testItem.status === 'COMPLETED' || testItem.status === 'VERIFIED');
-
-          const isSampleCompleted =
-            matched.status === 'COMPLETED' ||
-            matched.status === 'REVIEW_PENDING' ||
-            matched.status === 'APPROVED' ||
-            isTestsCompleted;
-
-          const isSampleInProgress =
-            matched.status === 'TESTING' ||
-            matched.status === 'IN_PROGRESS' ||
-            matched.status === 'TESTING_IN_PROGRESS' ||
-            matched.status === 'ASSIGNED_FOR_TESTING' ||
-            Boolean(matched.assignedToId);
-
-          const targetStatus: 'ASSIGNED' | 'IN_PROGRESS' | 'COMPLETED' =
-            isSampleCompleted || t.status === 'COMPLETED'
-              ? 'COMPLETED'
-              : isSampleInProgress || t.isAssignedByManager
-                ? 'IN_PROGRESS'
-                : t.status;
-
-          const shouldUpdate =
-            t.laboratory !== sampleLab ||
-            t.section !== sampleSec ||
-            t.sampleName !== sampleName ||
-            t.lotNumber !== lotNum ||
-            t.status !== targetStatus;
-
-          if (shouldUpdate) {
-            updatedExisting = true;
-            return {
-              ...t,
-              laboratory: sampleLab,
-              section: sampleSec,
-              sampleName,
-              lotNumber: lotNum,
-              stageType: stage,
-              sampleQty: qty,
-              unit,
-              mfgDate: mfg,
-              expDate: exp,
-              submittedBy: submitted,
-              receivedBy: received,
-              status: targetStatus,
-              isAssignedByManager: targetStatus === 'IN_PROGRESS' || targetStatus === 'COMPLETED',
-            };
-          }
-        }
-        return t;
-      });
-
-      const existingSampleIds = new Set(
-        updatedTasks.map((t) => (t.sampleId || '').trim().toUpperCase())
-      );
-      const existingTaskCodes = new Set(
-        updatedTasks.map((t) => (t.taskCode || '').trim().toUpperCase())
-      );
-
-      const newlyGeneratedTasks: TaskItem[] = [];
-
+      const syncedTasks: TaskItem[] = [];
       for (const s of availableSamples) {
         const sId = (s.sampleCode || s.accessionNo || s.sampleId || '').trim();
         if (!sId) continue;
 
-        if (!existingSampleIds.has(sId.toUpperCase())) {
-          const sampleLab = getSampleLabKey(s);
-          const sampleSec = getSampleSection(s);
-          const sampleName = s.nomenclature || s.materialName || 'Analytical Sample Verification';
+        const existing = prevBySampleId.get(sId.toUpperCase());
+        const sampleLab = getSampleLabKey(s);
+        const sampleSec = getSampleSection(s);
+        const sampleName = s.nomenclature || s.materialName || 'Analytical Sample Verification';
 
-          const defaultAnalyst =
-            sampleLab === 'CEPHALOSPORIN'
-              ? { name: 'Cephalosporin Lab Analyst', id: 'EMP-004' }
-              : sampleLab === 'PENICILLIN'
-                ? { name: 'Penicillin Lab Analyst', id: 'EMP-005' }
-                : { name: 'Rizwan', id: 'EMP-003' };
+        const isTestsCompleted =
+          Array.isArray(s.tests) &&
+          s.tests.length > 0 &&
+          s.tests.every((testItem: any) => testItem.status === 'COMPLETED' || testItem.status === 'VERIFIED');
 
-          const defaultProtocol =
-            sampleSec === 'semi-base'
+        const hasAssignedAnalyst = Boolean(s.assignedToId);
+        const targetStatus: 'ASSIGNED' | 'IN_PROGRESS' | 'COMPLETED' = isTestsCompleted
+          ? 'COMPLETED'
+          : s.status === 'COMPLETED' || s.status === 'REVIEW_PENDING' || s.status === 'APPROVED'
+            ? 'COMPLETED'
+            : hasAssignedAnalyst ||
+              s.status === 'IN_PROGRESS' ||
+              s.status === 'TESTING_IN_PROGRESS' ||
+              s.status === 'TESTING' ||
+              s.status === 'ASSIGNED_FOR_TESTING'
+              ? 'IN_PROGRESS'
+              : 'ASSIGNED';
+
+        const cleanCode = sId.replace(/[^a-zA-Z0-9-]/g, '');
+        const taskCode = existing?.taskCode || `TSK-${cleanCode}`;
+
+        syncedTasks.push({
+          id: existing?.id || `tsk-smp-${s.id}`,
+          taskCode,
+          sampleId: sId,
+          sampleName,
+          laboratory: sampleLab,
+          section: sampleSec,
+          assignedAnalystName: hasAssignedAnalyst
+            ? s.assignedTo?.fullName || existing?.assignedAnalystName || 'Assigned Analyst'
+            : 'Unassigned',
+          assignedAnalystId: hasAssignedAnalyst ? s.assignedToId : '',
+          testProtocol:
+            existing?.testProtocol ||
+            (sampleSec === 'semi-base'
               ? 'HPLC Potency Assay & Chromatographic Purity'
-              : 'Uniformity of Dosage Units & Hardness Test';
-
-          const cleanCode = sId.replace(/[^a-zA-Z0-9-]/g, '');
-          const taskCode = `TSK-${cleanCode}`;
-
-          if (!existingTaskCodes.has(taskCode.toUpperCase())) {
-            const autoTask: TaskItem = {
-              id: `tsk-smp-${s.id || Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-              taskCode: taskCode,
-              sampleId: sId,
-              sampleName: sampleName,
-              laboratory: sampleLab,
-              section: sampleSec,
-              assignedAnalystName: s.assignedTo?.fullName || defaultAnalyst.name,
-              assignedAnalystId: s.assignedToId || defaultAnalyst.id,
-              testProtocol: defaultProtocol,
-              priority: s.priority === 'ROUTINE' ? 'ROUTINE' : 'URGENT',
-              shift: 'Morning Shift (08:00 - 16:00)',
-              dueDate: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-              assignedDate: s.samplingDate
-                ? new Date(s.samplingDate).toISOString().split('T')[0]
-                : new Date().toISOString().split('T')[0],
-              status:
-                s.status === 'COMPLETED' ||
-                  s.status === 'REVIEW_PENDING' ||
-                  s.status === 'APPROVED' ||
-                  (Array.isArray(s.tests) && s.tests.length > 0 && s.tests.every((testItem: any) => testItem.status === 'COMPLETED' || testItem.status === 'VERIFIED'))
-                  ? 'COMPLETED'
-                  : s.status === 'TESTING' ||
-                    s.status === 'IN_PROGRESS' ||
-                    s.status === 'TESTING_IN_PROGRESS' ||
-                    s.status === 'ASSIGNED_FOR_TESTING' ||
-                    Boolean(s.assignedToId)
-                    ? 'IN_PROGRESS'
-                    : 'ASSIGNED',
-              isAssignedByManager:
-                s.status === 'COMPLETED' ||
-                s.status === 'REVIEW_PENDING' ||
-                s.status === 'APPROVED' ||
-                s.status === 'TESTING' ||
-                s.status === 'IN_PROGRESS' ||
-                s.status === 'TESTING_IN_PROGRESS' ||
-                s.status === 'ASSIGNED_FOR_TESTING' ||
-                Boolean(s.assignedToId),
-              instructions: '',
-              accessionNo: s.accessionNo || s.sampleCode || `A-${String(updatedTasks.length + newlyGeneratedTasks.length + 1).padStart(4, '0')}`,
-              samplingDate: s.samplingDate || s.createdAt || new Date().toISOString(),
-              stageType: s.stageType || s.sampleType || (sampleSec === 'semi-base' ? 'Raw Material' : 'Finished Product'),
-              sampleQty: s.sampleQty || s.quantity || 100,
-              unit: s.unit || s.quantityUnit || 'units',
-              lotNumber: s.lotNumber || s.batchLotNumber || s.batch?.batchNumber || '—',
-              mfgDate: s.mfgDate || s.manufacturingDate || s.batch?.manufacturingDate,
-              expDate: s.expDate || s.expiryDate || s.batch?.expiryDate,
-              submittedBy: s.submittedBy || s.submittedByUser?.fullName || 'Plant Production',
-              receivedBy: s.accessionedBy?.fullName || s.receivedByUser?.fullName || 'QC Intake Officer',
-            };
-
-            newlyGeneratedTasks.push(autoTask);
-            existingSampleIds.add(sId.toUpperCase());
-            existingTaskCodes.add(taskCode.toUpperCase());
-          }
-        }
+              : 'Uniformity of Dosage Units & Hardness Test'),
+          priority: s.priority === 'ROUTINE' ? 'ROUTINE' : 'URGENT',
+          shift: existing?.shift || 'Morning Shift (08:00 - 16:00)',
+          dueDate:
+            existing?.dueDate ||
+            new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+          assignedDate: s.samplingDate
+            ? new Date(s.samplingDate).toISOString().split('T')[0]
+            : new Date().toISOString().split('T')[0],
+          status: targetStatus,
+          isAssignedByManager: targetStatus === 'IN_PROGRESS' || targetStatus === 'COMPLETED',
+          instructions: existing?.instructions || '',
+          accessionNo: s.accessionNo || s.sampleCode || '—',
+          samplingDate: s.samplingDate || s.createdAt || new Date().toISOString(),
+          stageType:
+            s.stageType ||
+            s.sampleType ||
+            (sampleSec === 'semi-base' ? 'Raw Material' : 'Finished Product'),
+          sampleQty: s.sampleQty || s.quantity || 100,
+          unit: s.unit || s.quantityUnit || 'units',
+          lotNumber: s.lotNumber || s.batchLotNumber || s.batch?.batchNumber || '—',
+          mfgDate: s.mfgDate || s.manufacturingDate || s.batch?.manufacturingDate,
+          expDate: s.expDate || s.expiryDate || s.batch?.expiryDate,
+          submittedBy: s.submittedBy || s.submittedByUser?.fullName || 'Plant Production',
+          receivedBy: s.accessionedBy?.fullName || s.receivedByUser?.fullName || 'QC Intake Officer',
+        });
       }
 
-      if (newlyGeneratedTasks.length > 0 || updatedExisting) {
-        const merged = newlyGeneratedTasks.length > 0 ? [...newlyGeneratedTasks, ...updatedTasks] : updatedTasks;
-        if (typeof window !== 'undefined') {
-          localStorage.setItem('city_pharma_lims_tasks', JSON.stringify(merged));
-        }
-        return merged;
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('city_pharma_lims_tasks', JSON.stringify(syncedTasks));
       }
-
-      return prevTasks;
+      return syncedTasks;
     });
-  }, [availableSamples]);
+  }, [samplesData, availableSamples]);
 
   // Listen to custom task updates across components and windows
   useEffect(() => {
@@ -1728,15 +1395,23 @@ function TaskAssignmentPageInner() {
 
                         {/* 13. Assigned Analyst */}
                         <td className="py-3 px-3.5 whitespace-nowrap">
-                          <div className="flex items-center gap-2">
-                            <div className="h-6 w-6 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-[10px] font-bold">
-                              {t.assignedAnalystName.charAt(0)}
+                          {!t.assignedAnalystId || t.assignedAnalystName === 'Unassigned' ? (
+                            <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                              Unassigned
+                            </span>
+                          ) : (
+                            <div className="flex items-center gap-2">
+                              <div className="h-6 w-6 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-[10px] font-bold">
+                                {t.assignedAnalystName.charAt(0)}
+                              </div>
+                              <div>
+                                <div className="font-semibold text-slate-800 text-xs">{t.assignedAnalystName}</div>
+                                <div className="text-[10px] text-slate-400">
+                                  {allPersonnelList.find((a) => a.id === t.assignedAnalystId)?.employeeId || t.assignedAnalystId}
+                                </div>
+                              </div>
                             </div>
-                            <div>
-                              <div className="font-semibold text-slate-800 text-xs">{t.assignedAnalystName}</div>
-                              <div className="text-[10px] text-slate-400">{t.assignedAnalystId}</div>
-                            </div>
-                          </div>
+                          )}
                         </td>
 
                         {/* 14. Testing Protocol */}
@@ -1979,7 +1654,7 @@ function TaskAssignmentPageInner() {
                 >
                   {allPersonnelList.map((a) => (
                     <option key={a.id} value={a.id}>
-                      {a.username ? `@${a.username}` : a.id} — {a.name} ({a.role})
+                      {formatPersonnelOptionLabel(a)}
                     </option>
                   ))}
                 </select>
@@ -2078,6 +1753,11 @@ function TaskAssignmentPageInner() {
             maxWidth="xl"
           >
             <form onSubmit={handleConfirmRowAssignment} className="space-y-4">
+              {assignError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                  {assignError}
+                </div>
+              )}
               {/* Target Sample Summary Card */}
               <div className="p-3.5 rounded-xl bg-gradient-to-r from-indigo-50/90 to-blue-50/70 border border-indigo-200">
                 <div className="flex items-center justify-between">
@@ -2107,7 +1787,7 @@ function TaskAssignmentPageInner() {
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
                     <UserCheck className="h-3.5 w-3.5 text-indigo-600" />
-                    <span>Select Testing Analyst ({allPersonnelList.length} Qualified Analysts) *</span>
+                    <span>Select Testing Analyst ({allPersonnelList.length} Qualified Personnel) *</span>
                   </label>
                 </div>
                 <select
@@ -2118,7 +1798,7 @@ function TaskAssignmentPageInner() {
                 >
                   {allPersonnelList.map((a) => (
                     <option key={a.id} value={a.id}>
-                      {a.username ? `@${a.username}` : a.id} — {a.name} ({a.department} • {a.id})
+                      {formatPersonnelOptionLabel(a)}
                     </option>
                   ))}
                 </select>
@@ -2268,7 +1948,9 @@ function TaskAssignmentPageInner() {
                 <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/60">
                   <span className="text-slate-400 block text-[10px] font-bold uppercase">Assigned Analyst</span>
                   <span className="font-bold text-slate-800">{activeTaskDetails.assignedAnalystName}</span>
-                  <span className="text-slate-500 block text-[11px]">{activeTaskDetails.assignedAnalystId}</span>
+                  <span className="text-slate-500 block text-[11px]">
+                    {allPersonnelList.find((a) => a.id === activeTaskDetails.assignedAnalystId)?.employeeId || activeTaskDetails.assignedAnalystId}
+                  </span>
                 </div>
 
                 <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/60">

@@ -163,6 +163,17 @@ export function PortalHubView() {
       iconBg: 'bg-[#dcfce7] text-[#16a34a]',
       arrowColor: 'text-slate-400 group-hover:text-[#16a34a]',
     },
+    {
+      id: 'users',
+      title: 'User & Access Control',
+      description: 'Manage LIMS user accounts, role permissions, lab assignments, and Quick 1-Click Login visibility.',
+      href: '/users',
+      icon: Users,
+      badgeText: 'HOD & Admin',
+      cardBg: 'bg-[#fef2f2] border-[#fecaca] hover:border-[#f87171] hover:shadow-md',
+      iconBg: 'bg-[#fee2e2] text-[#dc2626]',
+      arrowColor: 'text-slate-400 group-hover:text-[#dc2626]',
+    },
   ];
 
   const userRole = (user?.role || '').toUpperCase();
