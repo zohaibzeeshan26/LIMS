@@ -264,6 +264,12 @@ function SidebarInner({ isOpen, onClose }: SidebarProps) {
         requiredAny: ['testing.view', 'testing.execute', 'testing.edit', 'testing.verify'],
       },
       {
+        name: 'Sample Executed',
+        href: '/sample-executed',
+        icon: FileCheck2,
+        requiredAny: ['tasks.assign', 'testing.verify', 'batches.approve', 'batches.view'],
+      },
+      {
         name: 'Reference Documents',
         href: '/testing/documentation',
         icon: BookOpen,

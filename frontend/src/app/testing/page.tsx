@@ -18,6 +18,8 @@ import { isAssignedToUser, useAllAnalysts } from '@/lib/analysts';
 import { getAllowedLabs, hasPermission } from '@/lib/rbac';
 import { auditService } from '@/services/audit.service';
 import { productService } from '@/services/product.service';
+import { LabDocumentationModal } from '@/components/testing/LabDocumentationModal';
+import { CalculationWorkbookModal } from '@/components/testing/CalculationWorkbookModal';
 import {
   FileSpreadsheet,
   CheckCircle2,
@@ -41,6 +43,7 @@ import {
   Check,
   Folder,
   ExternalLink,
+  BookOpen,
   X,
   UserCheck,
   AlertCircle,
@@ -376,6 +379,8 @@ function TestingPageContent() {
   // Product folder modal state
   const [folderModalOpen, setFolderModalOpen] = useState(false);
   const [selectedFolderProduct, setSelectedFolderProduct] = useState<Product | null>(null);
+  const [isLabDocsModalOpen, setIsLabDocsModalOpen] = useState(false);
+  const [calcSampleId, setCalcSampleId] = useState<string | null>(null);
 
   // Test Execution / Worksheet Modal state
   const [worksheetSample, setWorksheetSample] = useState<Sample | null>(null);
@@ -716,6 +721,18 @@ function TestingPageContent() {
             <FileSpreadsheet className="h-6 w-6 text-teal-700" />
             <span>Analyst Execution &amp; Testing Worksheets</span>
           </h1>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setIsLabDocsModalOpen(true)}
+            className="border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-800 font-bold text-xs cursor-pointer"
+          >
+            <BookOpen className="h-3.5 w-3.5 mr-1.5 text-teal-700" />
+            <span>Lab Documentation</span>
+          </Button>
         </div>
       </div>
 
@@ -1237,6 +1254,16 @@ function TestingPageContent() {
                             {/* 12. Analyst Execution Actions */}
                             <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
                               <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                                <button
+                                  type="button"
+                                  onClick={() => setCalcSampleId(sample.id)}
+                                  className="h-7 px-2.5 rounded-lg text-xs font-bold border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 inline-flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
+                                  title="Open Multi-Sheet Calculation Workbook"
+                                >
+                                  <FileSpreadsheet className="h-3 w-3 text-indigo-600" />
+                                  <span>Calculation Sheet</span>
+                                </button>
+
                                 {canViewDocs && (() => {
                                   const statusStr = String(sample.status || '');
                                   const isDone = isSampleCompletedStatus(statusStr);
@@ -1301,6 +1328,16 @@ function TestingPageContent() {
                                     </Button>
                                   );
                                 })()}
+
+                                <button
+                                  type="button"
+                                  onClick={() => setCalcSampleId(sample.id)}
+                                  className="h-7 px-2.5 rounded-lg text-xs font-bold border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 inline-flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
+                                  title="Open Multi-Sheet Calculation Workbook"
+                                >
+                                  <FileSpreadsheet className="h-3 w-3 text-indigo-600" />
+                                  <span>Calculation Sheet</span>
+                                </button>
 
                                 {canViewDocs && (() => {
                                   const rowProd = getProductForTest(sample);
@@ -1505,6 +1542,20 @@ function TestingPageContent() {
         }}
         product={selectedFolderProduct}
         readOnly={true}
+      />
+
+      <LabDocumentationModal
+        isOpen={isLabDocsModalOpen}
+        onClose={() => setIsLabDocsModalOpen(false)}
+        laboratory={isAllLabs ? 'ALL' : activeLab.key}
+      />
+
+      <CalculationWorkbookModal
+        isOpen={!!calcSampleId}
+        onClose={() => setCalcSampleId(null)}
+        sampleId={calcSampleId}
+        mode="analyst"
+        onUpdated={() => refetch()}
       />
     </div>
     </RoleRouteGuard>

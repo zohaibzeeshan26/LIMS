@@ -93,6 +93,12 @@ function DocumentationManagerContent() {
   const [folderModalOpen, setFolderModalOpen] = useState(false);
   const [selectedFolderProduct, setSelectedFolderProduct] = useState<Product | null>(null);
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
+  const [bulkModalOpen, setBulkModalOpen] = useState(false);
+  const [bulkFiles, setBulkFiles] = useState<File[]>([]);
+  const [bulkLab, setBulkLab] = useState<string>('GENERAL');
+  const [bulkDocType, setBulkDocType] = useState<string>('Calculation Sheet');
+  const [isBulkUploading, setIsBulkUploading] = useState(false);
+  const [bulkResultMsg, setBulkResultMsg] = useState<string | null>(null);
   const [withdrawingDocId, setWithdrawingDocId] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -690,17 +696,32 @@ function DocumentationManagerContent() {
                   </div>
 
                   {canUploadDocs && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setStatusMessage(null);
-                        resetUploadForm();
-                        setUploadModalOpen(true);
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
-                    >
-                      <span>+ Upload Master Document</span>
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBulkFiles([]);
+                          setBulkResultMsg(null);
+                          setBulkLab(isLabRestricted ? userLabAccess : 'GENERAL');
+                          setBulkModalOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs font-semibold transition-colors cursor-pointer"
+                      >
+                        <UploadCloud className="w-3.5 h-3.5" />
+                        <span>Bulk Upload (Up to 50)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStatusMessage(null);
+                          resetUploadForm();
+                          setUploadModalOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                      >
+                        <span>+ Upload Master Document</span>
+                      </button>
+                    </div>
                   )}
                 </div>
               </div>
@@ -1752,6 +1773,107 @@ function DocumentationManagerContent() {
             queryClient.invalidateQueries({ queryKey: ['products-paginated'] });
           }}
         />
+
+        {bulkModalOpen && (
+          <Modal
+            isOpen={bulkModalOpen}
+            onClose={() => setBulkModalOpen(false)}
+            title="Bulk Master Documentation Upload"
+            subtitle="Upload up to 50 STPs, Specifications, Calculation Sheets, or COA templates in one batch"
+            maxWidth="lg"
+          >
+            <div className="space-y-4 text-xs">
+              {bulkResultMsg && (
+                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold">
+                  {bulkResultMsg}
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Target Laboratory</label>
+                  <select
+                    value={bulkLab}
+                    disabled={isLabRestricted}
+                    onChange={(e) => setBulkLab(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold"
+                  >
+                    {(!isLabRestricted || userLabAccess === 'GENERAL') && <option value="GENERAL">General Lab</option>}
+                    {(!isLabRestricted || userLabAccess === 'PENICILLIN') && <option value="PENICILLIN">Penicillin Lab</option>}
+                    {(!isLabRestricted || userLabAccess === 'CEPHALOSPORIN') && <option value="CEPHALOSPORIN">Cephalosporin Lab</option>}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Document Category</label>
+                  <select
+                    value={bulkDocType}
+                    onChange={(e) => setBulkDocType(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold"
+                  >
+                    <option value="Calculation Sheet">Calculation Sheet</option>
+                    <option value="STP">STP (Standard Testing Procedure)</option>
+                    <option value="Specification">Finished Product Specification</option>
+                    <option value="COA Format">COA Format</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
+                  Select Files (Filename becomes Product Title automatically)
+                </label>
+                <input
+                  type="file"
+                  multiple
+                  onChange={(e) => setBulkFiles(Array.from(e.target.files || []))}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50"
+                />
+                {bulkFiles.length > 0 && (
+                  <p className="text-[11px] text-teal-700 font-semibold mt-1">
+                    {bulkFiles.length} file(s) selected for upload.
+                  </p>
+                )}
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setBulkModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 font-semibold cursor-pointer"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  disabled={isBulkUploading || bulkFiles.length === 0}
+                  onClick={async () => {
+                    setIsBulkUploading(true);
+                    setBulkResultMsg(null);
+                    try {
+                      const fd = new FormData();
+                      fd.append('laboratory', bulkLab);
+                      fd.append('docType', bulkDocType);
+                      for (const f of bulkFiles) fd.append('files', f);
+                      const res = await productService.bulkUpload(fd);
+                      setBulkResultMsg(`Successfully uploaded ${res.uploadedCount || bulkFiles.length} master document(s).`);
+                      setBulkFiles([]);
+                      queryClient.invalidateQueries({ queryKey: ['products'] });
+                      queryClient.invalidateQueries({ queryKey: ['products-paginated'] });
+                    } catch (err: any) {
+                      alert(err?.message || 'Bulk upload failed.');
+                    } finally {
+                      setIsBulkUploading(false);
+                    }
+                  }}
+                  className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white font-bold cursor-pointer"
+                >
+                  {isBulkUploading ? 'Uploading...' : `Upload ${bulkFiles.length || ''} File(s)`}
+                </button>
+              </div>
+            </div>
+          </Modal>
+        )}
       </div>
     </RoleRouteGuard>
   );
