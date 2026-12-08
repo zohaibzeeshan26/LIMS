@@ -228,17 +228,21 @@ model Sample {
   version          Int             @default(1)
   remarks          String?
   batchId          String?
+  productId        String?         @map("product_id")
   createdAt        DateTime        @default(now())
   updatedAt        DateTime        @updatedAt
 
-  batch         Batch?                  @relation(fields: [batchId], references: [id], onDelete: SetNull)
-  accessionedBy User?                   @relation("AccessionedBy", fields: [accessionedById], references: [id], onDelete: SetNull)
-  assignedBy    User?                   @relation("AssignedBy", fields: [assignedById], references: [id], onDelete: SetNull)
-  assignedTo    User?                   @relation("AssignedTo", fields: [assignedToId], references: [id], onDelete: SetNull)
-  tests         SampleTest[]
-  oosIncidents  OosIncident[]
-  coas          CertificateOfAnalysis[]
-  submissions   SampleSubmission[]
+  batch                Batch?                  @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  linkedProduct        Product?                @relation(fields: [productId], references: [id], onDelete: SetNull)
+  accessionedBy        User?                   @relation("AccessionedBy", fields: [accessionedById], references: [id], onDelete: SetNull)
+  assignedBy           User?                   @relation("AssignedBy", fields: [assignedById], references: [id], onDelete: SetNull)
+  assignedTo           User?                   @relation("AssignedTo", fields: [assignedToId], references: [id], onDelete: SetNull)
+  tests                SampleTest[]
+  oosIncidents         OosIncident[]
+  coas                 CertificateOfAnalysis[]
+  submissions          SampleSubmission[]
+  calculationExecution CalculationExecution?
+  sampleCalcSheets     SampleCalculationSheet[]
 
   @@index([sampleId])
   @@index([sampleCode])
@@ -584,10 +588,13 @@ model Product {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  documents ProductDocument[]
+  documents             ProductDocument[]
+  samples               Sample[]
+  calculationExecutions CalculationExecution[]
 
   @@index([brandName])
   @@index([laboratory])
+  @@index([laboratory, status])
   @@index([updatedAt])
   @@map("products")
 }
@@ -610,6 +617,10 @@ model ProductDocument {
   uploadedById   String?
   uploadedByName String
   isCurrent      Boolean  @default(true)
+  docType        String?  @default("ATM") @map("doc_type")
+  sheetOrder     Int?     @default(0) @map("sheet_order")
+  testTitle      String?  @map("test_title")
+  isActive       Boolean  @default(true) @map("is_active")
   deleteRequested       Boolean   @default(false)
   deleteRequestedAt     DateTime?
   deleteRequestedById   String?
@@ -623,19 +634,85 @@ model ProductDocument {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  product    Product @relation(fields: [productId], references: [id], onDelete: Cascade)
-  uploadedBy User?   @relation("UploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)
+  product          Product                  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  uploadedBy       User?                    @relation("UploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)
+  sampleCalcSheets SampleCalculationSheet[]
 
   @@index([productId])
   @@index([productId, isCurrent])
   @@index([isCurrent])
+  @@index([docType, isActive])
   @@index([category])
   @@index([deleteRequested])
   @@index([documentNumber])
   @@index([versionNumber])
+  @@index([productName, isCurrent])
   @@index([createdAt])
   @@index([updatedAt])
   @@map("product_documents")
+}
+
+model CalculationExecution {
+  id              String          @id @default(uuid())
+  sampleId        String          @unique @map("sample_id")
+  productId       String?         @map("product_id")
+  templateDocId   String?         @map("template_doc_id")
+  laboratoryType  LaboratoryType  @default(GENERAL) @map("laboratory_type")
+  sheetsData      Json            @map("sheets_data")
+  status          String          @default("DRAFT")
+  preparedById    String?         @map("prepared_by_id")
+  preparedByName  String?         @map("prepared_by_name")
+  preparedAt      DateTime?       @map("prepared_at")
+  checkedById     String?         @map("checked_by_id")
+  checkedByName   String?         @map("checked_by_name")
+  checkedAt       DateTime?       @map("checked_at")
+  approvedById    String?         @map("approved_by_id")
+  approvedByName  String?         @map("approved_by_name")
+  approvedAt      DateTime?       @map("approved_at")
+  isLocked        Boolean         @default(false) @map("is_locked")
+  remarks         String?
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+
+  sample  Sample   @relation(fields: [sampleId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([laboratoryType, status])
+  @@index([status, updatedAt(sort: Desc)])
+  @@index([preparedById])
+  @@index([checkedById])
+  @@map("calculation_executions")
+}
+
+model SampleCalculationSheet {
+  id               String         @id @default(uuid())
+  sampleId         String         @map("sample_id")
+  templateId       String?        @map("template_id")
+  laboratoryType   LaboratoryType @default(GENERAL) @map("laboratory_type")
+  sheetOrder       Int            @default(0) @map("sheet_order")
+  testTitle        String         @map("test_title")
+  originalFileName String         @map("original_file_name")
+  sampleFilePath   String         @map("sample_file_path")
+  status           String         @default("PENDING") // PENDING | IN_PROGRESS | SUBMITTED | CHECKED | APPROVED
+  preparedById     String?        @map("prepared_by_id")
+  preparedByName   String?        @map("prepared_by_name")
+  preparedAt       DateTime?      @map("prepared_at")
+  checkedById      String?        @map("checked_by_id")
+  checkedByName    String?        @map("checked_by_name")
+  checkedAt        DateTime?      @map("checked_at")
+  approvedById     String?        @map("approved_by_id")
+  approvedByName   String?        @map("approved_by_name")
+  approvedAt       DateTime?      @map("approved_at")
+  createdAt        DateTime       @default(now()) @map("created_at")
+  updatedAt        DateTime       @updatedAt @map("updated_at")
+
+  sample   Sample           @relation(fields: [sampleId], references: [id], onDelete: Cascade)
+  template ProductDocument? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+
+  @@index([sampleId])
+  @@index([laboratoryType, status])
+  @@index([createdAt])
+  @@map("sample_calculation_sheets")
 }
 
 model UserPermission {

@@ -127,6 +127,11 @@ export async function authenticateToken(req: Request, res: Response, next: NextF
         url.startsWith('/sampling') ||
         url.includes('/api/v1/samples') ||
         url.startsWith('/samples');
+      const isAllowedCalculationApproval =
+        url.includes('/api/v1/calculation-executions') ||
+        url.startsWith('/calculation-executions') ||
+        url.includes('/api/v1/sample-calc-sheets') ||
+        url.startsWith('/sample-calc-sheets');
 
       if (
         !isAllowedAudit &&
@@ -134,7 +139,8 @@ export async function authenticateToken(req: Request, res: Response, next: NextF
         !isAllowedChangePassword &&
         !isAllowedDocApproval &&
         !isAllowedUserManagement &&
-        !isAllowedSampleRegistration
+        !isAllowedSampleRegistration &&
+        !isAllowedCalculationApproval
       ) {
         res.status(403).json({
           statusCode: 403,

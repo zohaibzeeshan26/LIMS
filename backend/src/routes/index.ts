@@ -15,6 +15,8 @@ import analyticsRoutes from './analytics.routes';
 import askprolRoutes from './askprol.routes';
 import productsRoutes from './products.routes';
 import productDocumentsRoutes from './product-documents.routes';
+import calculationExecutionsRoutes from './calculation-executions.routes';
+import sampleCalcSheetsRoutes from './sample-calc-sheets.routes';
 import { authenticateToken } from '../middlewares/auth.middleware';
 
 const apiRouter = Router();
@@ -36,6 +38,8 @@ apiRouter.use('/analytics', analyticsRoutes);
 apiRouter.use('/askprol', askprolRoutes);
 apiRouter.use('/products', productsRoutes);
 apiRouter.use('/product-documents', productDocumentsRoutes);
+apiRouter.use('/calculation-executions', calculationExecutionsRoutes);
+apiRouter.use('/sample-calc-sheets', sampleCalcSheetsRoutes);
 
 apiRouter.get('/rbac/effective-permissions', authenticateToken, (req, res) => {
   const u = (req.user || {}) as any;

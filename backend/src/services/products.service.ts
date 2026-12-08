@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { prisma } from '../config/prisma';
 import { AppError } from '../middlewares/error.middleware';
+import { getMasterAtmDir, getMasterCalcSheetsDir } from '../config/storage';
 
 export class ProductsService {
   async getAllProducts(query?: { search?: string; laboratory?: string }) {
@@ -532,6 +533,9 @@ export class ProductsService {
     category?: string;
     documentNumber?: string;
     versionNumber?: string;
+    sheetOrder?: number;
+    testTitle?: string;
+    isActive?: boolean;
     file: Express.Multer.File;
     user: any;
   }) {
@@ -615,6 +619,41 @@ export class ProductsService {
 
     // Document category (supports standard keys and custom user-entered category names)
     const docCategory = (data.docType || data.category || 'GENERAL_DOC').trim();
+    const upperDocType = docCategory.toUpperCase();
+    const normalizedDocType: 'ATM' | 'CALC_SHEET' | null =
+      upperDocType === 'CALC_SHEET' || upperDocType.includes('CALC')
+        ? 'CALC_SHEET'
+        : upperDocType === 'ATM' || upperDocType.includes('ATM') || upperDocType.includes('STP')
+        ? 'ATM'
+        : null;
+
+    // Move uploaded file to structured LIMS_STORAGE_ROOT master template directory when ATM or CALC_SHEET
+    let storedFilePath = data.file.path;
+    if (normalizedDocType === 'ATM' || normalizedDocType === 'CALC_SHEET') {
+      const targetDir =
+        normalizedDocType === 'CALC_SHEET'
+          ? getMasterCalcSheetsDir(product.laboratory, product.atmCode || product.id)
+          : getMasterAtmDir(product.laboratory, product.atmCode || product.id);
+      if (!fs.existsSync(targetDir)) {
+        fs.mkdirSync(targetDir, { recursive: true });
+      }
+      const ext = path.extname(data.file.originalname).toLowerCase() || '.bin';
+      const safeBase =
+        path
+          .basename(data.file.originalname, path.extname(data.file.originalname))
+          .replace(/[^a-zA-Z0-9_-]/g, '_')
+          .slice(0, 80) || 'document';
+      const targetPath = path.join(targetDir, `${Date.now()}-${safeBase}${ext}`);
+      try {
+        fs.renameSync(data.file.path, targetPath);
+      } catch {
+        fs.copyFileSync(data.file.path, targetPath);
+        try {
+          fs.unlinkSync(data.file.path);
+        } catch {}
+      }
+      storedFilePath = targetPath;
+    }
 
     // Determine document version for this specific file
     const matchingDocs = product.documents.filter(
@@ -658,6 +697,11 @@ export class ProductsService {
       ? `Uploaded ${data.file.originalname}`
       : (data.versionNotes?.trim() || `Superseded previous revision with version ${nextVersion}`);
 
+    const existingCalcCount =
+      normalizedDocType === 'CALC_SHEET'
+        ? product.documents.filter((d: any) => d.docType === 'CALC_SHEET' && d.isCurrent).length
+        : 0;
+
     // Create new current document record
     const newDocument = await prisma.productDocument.create({
       data: {
@@ -665,13 +709,22 @@ export class ProductsService {
         productName: product.brandName,
         productCode: product.atmCode,
         category: docCategory,
+        docType: normalizedDocType,
+        sheetOrder:
+          data.sheetOrder !== undefined
+            ? data.sheetOrder
+            : normalizedDocType === 'CALC_SHEET'
+            ? existingCalcCount + 1
+            : null,
+        testTitle: data.testTitle?.trim() || defaultTitle,
+        isActive: data.isActive !== undefined ? data.isActive : true,
         title: data.title?.trim() || defaultTitle,
         documentNumber: data.documentNumber?.trim() || null,
         versionNumber: data.versionNumber?.trim() || `v${nextVersion}.0`,
         fileName: data.file.originalname,
         fileSize: data.file.size,
         mimeType,
-        filePath: data.file.path,
+        filePath: storedFilePath,
         version: nextVersion,
         versionNotes: defaultNotes,
         uploadedById: data.user?.id || null,
@@ -1319,6 +1372,93 @@ export class ProductsService {
     } catch (e) {}
 
     return { success: true, message: `Product ${product.brandName} removed successfully` };
+  }
+
+  /**
+   * Fast paginated lab documentation query (supports 100,000+ products via GIN trigram indexes)
+   */
+  async getPaginatedLabDocuments(query: {
+    laboratory?: string;
+    search?: string;
+    category?: string;
+    page?: number;
+    limit?: number;
+  }) {
+    const page = Math.max(1, query.page || 1);
+    const limit = Math.min(100, Math.max(1, query.limit || 25));
+    const skip = (page - 1) * limit;
+
+    const andConditions: any[] = [
+      { isCurrent: true },
+      {
+        OR: [
+          { deleteStatus: null },
+          { deleteStatus: { notIn: ['DELETED', 'APPROVED'] } },
+        ],
+      },
+    ];
+
+    if (query.laboratory && query.laboratory.toUpperCase() !== 'ALL') {
+      andConditions.push({
+        product: {
+          laboratory: query.laboratory.toUpperCase(),
+        },
+      });
+    }
+
+    if (query.category && query.category.toUpperCase() !== 'ALL') {
+      andConditions.push({
+        category: { equals: query.category, mode: 'insensitive' },
+      });
+    }
+
+    if (query.search && query.search.trim()) {
+      const q = query.search.trim();
+      andConditions.push({
+        OR: [
+          { productName: { contains: q, mode: 'insensitive' } },
+          { title: { contains: q, mode: 'insensitive' } },
+          { documentNumber: { contains: q, mode: 'insensitive' } },
+          { versionNumber: { contains: q, mode: 'insensitive' } },
+          { productCode: { contains: q, mode: 'insensitive' } },
+        ],
+      });
+    }
+
+    const where = { AND: andConditions };
+
+    const [total, docs] = await Promise.all([
+      prisma.productDocument.count({ where }),
+      prisma.productDocument.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { updatedAt: 'desc' },
+        include: {
+          product: {
+            select: {
+              id: true,
+              brandName: true,
+              genericName: true,
+              laboratory: true,
+              labName: true,
+              atmCode: true,
+              status: true,
+            },
+          },
+        },
+      }),
+    ]);
+
+    return {
+      data: docs,
+      meta: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit) || 1,
+      },
+    };
   }
 }
 

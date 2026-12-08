@@ -1,0 +1,53 @@
+import { Router } from 'express';
+import { sampleCalcSheetsController } from '../controllers/sample-calc-sheets.controller';
+import { authenticateToken } from '../middlewares/auth.middleware';
+import { requireAnyPermission, requireRoles } from '../middlewares/roles.middleware';
+import { Role } from '@prisma/client';
+
+const router = Router();
+router.use(authenticateToken);
+
+router.get(
+  '/queue',
+  requireAnyPermission('testing.view', 'testing.verify', 'tasks.assign', 'batches.view', 'samples.view'),
+  (req, res, next) => sampleCalcSheetsController.getQueue(req, res, next)
+);
+
+router.get(
+  '/sample/:sampleId/workspace',
+  requireAnyPermission('testing.view', 'testing.execute', 'testing.verify', 'tasks.assign', 'batches.view'),
+  (req, res, next) => sampleCalcSheetsController.getWorkspace(req, res, next)
+);
+
+router.get(
+  '/sheet/:sheetId/workbook',
+  requireAnyPermission('testing.view', 'testing.execute', 'testing.verify', 'tasks.assign', 'batches.view'),
+  (req, res, next) => sampleCalcSheetsController.getSheetWorkbook(req, res, next)
+);
+
+router.post(
+  '/sheet/:sheetId/draft',
+  requireAnyPermission('testing.execute', 'testing.edit'),
+  (req, res, next) => sampleCalcSheetsController.saveDraft(req, res, next)
+);
+
+router.post(
+  '/sheet/:sheetId/submit',
+  requireAnyPermission('testing.execute', 'testing.edit'),
+  (req, res, next) => sampleCalcSheetsController.submitSheet(req, res, next)
+);
+
+router.post(
+  '/sample/:sampleId/check',
+  requireAnyPermission('tasks.assign', 'testing.verify', 'batches.approve'),
+  (req, res, next) => sampleCalcSheetsController.checkSample(req, res, next)
+);
+
+router.post(
+  '/sample/:sampleId/approve',
+  requireRoles(Role.HOD, Role.SUPER_ADMIN, Role.ADMIN),
+  (req, res, next) => sampleCalcSheetsController.approveSample(req, res, next)
+);
+
+export default router;
+

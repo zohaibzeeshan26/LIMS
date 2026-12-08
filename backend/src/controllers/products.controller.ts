@@ -152,6 +152,80 @@ export class ProductsController {
     }
   }
 
+  async getLabDocuments(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const requestedLab = req.query.laboratory ? String(req.query.laboratory) : undefined;
+      const assignedLab = getUserAssignedLab(req.user);
+      if (
+        assignedLab !== 'ALL' &&
+        requestedLab &&
+        requestedLab.toUpperCase() !== 'ALL' &&
+        requestedLab.toUpperCase() !== assignedLab
+      ) {
+        throw new AppError(
+          `Access denied: Your account is restricted to ${assignedLab} Lab only.`,
+          403
+        );
+      }
+      const laboratory = assignedLab !== 'ALL' ? assignedLab : requestedLab;
+      const search = req.query.search ? String(req.query.search) : undefined;
+      const category = req.query.category ? String(req.query.category) : undefined;
+      const page = req.query.page ? parseInt(String(req.query.page), 10) : 1;
+      const limit = req.query.limit ? parseInt(String(req.query.limit), 10) : 25;
+      const result = await productsService.getPaginatedLabDocuments({
+        laboratory,
+        search,
+        category,
+        page: isNaN(page) ? 1 : page,
+        limit: isNaN(limit) ? 25 : limit,
+      });
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async bulkUploadDocuments(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const files = (req.files as Express.Multer.File[]) || [];
+      if (!files.length) {
+        throw new AppError('At least one document file is required for bulk upload', 400);
+      }
+      const assignedLab = getUserAssignedLab(req.user);
+      const rawMeta = req.body.metadata ? JSON.parse(String(req.body.metadata)) : [];
+      const defaultLab = String(req.body.laboratory || 'GENERAL').toUpperCase();
+      if (assignedLab !== 'ALL') {
+        assertLabAccess(req.user, defaultLab);
+      }
+      const results: any[] = [];
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const meta = Array.isArray(rawMeta) ? rawMeta[i] || {} : {};
+        const targetLab = assignedLab !== 'ALL' ? assignedLab : String(meta.laboratory || defaultLab).toUpperCase();
+        const productTitle = String(meta.productName || meta.productId || path.basename(file.originalname, path.extname(file.originalname))).trim();
+        const doc = await productsService.uploadDocument({
+          productId: productTitle,
+          title: String(meta.title || file.originalname),
+          versionNotes: meta.versionNotes || 'Bulk master upload',
+          laboratory: targetLab,
+          docType: meta.docType || meta.category || req.body.docType || 'Calculation Sheet',
+          documentNumber: meta.documentNumber || undefined,
+          versionNumber: meta.versionNumber || 'v1.0',
+          file,
+          user: req.user,
+        });
+        results.push(doc);
+      }
+      res.status(201).json({
+        success: true,
+        uploadedCount: results.length,
+        data: results,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
   async searchProducts(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const q = String(req.query.q || '').trim();
@@ -212,7 +286,7 @@ export class ProductsController {
     try {
       const rawProductId = req.body.productId || req.params.id;
       const productId = rawProductId ? String(rawProductId) : '';
-      const { title, versionNotes, laboratory, labName, category, docType, documentNumber, versionNumber } = req.body;
+      const { title, versionNotes, laboratory, labName, category, docType, documentNumber, versionNumber, sheetOrder, testTitle } = req.body;
       const file = req.file;
 
       if (!productId) {
@@ -237,6 +311,8 @@ export class ProductsController {
         docType: docType || category,
         documentNumber,
         versionNumber,
+        sheetOrder: sheetOrder !== undefined && sheetOrder !== '' ? Number(sheetOrder) : undefined,
+        testTitle,
         file,
         user: req.user,
       });
@@ -245,6 +321,58 @@ export class ProductsController {
         success: true,
         message: `Product document version ${document.version} uploaded successfully`,
         data: document,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async bulkUploadCalcSheets(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const productId = String(req.params.id || '').trim();
+      const files = (req.files as Express.Multer.File[]) || [];
+      if (!productId) {
+        throw new AppError('Product ID is required', 400);
+      }
+      if (!files.length) {
+        throw new AppError('At least one .xlsx calculation sheet file is required', 400);
+      }
+
+      const product = await productsService.getProductById(productId);
+      assertLabAccess(req.user, product.laboratory);
+
+      const rawMeta = req.body.metadata ? JSON.parse(String(req.body.metadata)) : [];
+      const results = [];
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const meta = Array.isArray(rawMeta) ? rawMeta[i] || {} : {};
+        const ext = path.extname(file.originalname).toLowerCase();
+        if (ext !== '.xlsx' && ext !== '.xlsm') {
+          throw new AppError(`Invalid calculation sheet format for ${file.originalname}. Only .xlsx/.xlsm workbooks are allowed.`, 400);
+        }
+        const cleanTitle =
+          String(meta.testTitle || meta.title || path.basename(file.originalname, ext)).trim();
+        const doc = await productsService.uploadDocument({
+          productId: product.id,
+          title: cleanTitle,
+          testTitle: cleanTitle,
+          sheetOrder: meta.sheetOrder !== undefined ? Number(meta.sheetOrder) : undefined,
+          versionNotes: meta.versionNotes || req.body.versionNotes || 'Master Calculation Sheet uploaded',
+          laboratory: product.laboratory,
+          labName: product.labName,
+          docType: 'CALC_SHEET',
+          documentNumber: meta.documentNumber || req.body.documentNumber || undefined,
+          versionNumber: meta.versionNumber || req.body.versionNumber || 'v1.0',
+          file,
+          user: req.user,
+        });
+        results.push(doc);
+      }
+
+      res.status(201).json({
+        success: true,
+        message: `Uploaded ${results.length} calculation sheet(s) for ${product.brandName}`,
+        data: results,
       });
     } catch (err) {
       next(err);

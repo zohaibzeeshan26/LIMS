@@ -20,6 +20,7 @@ import { auditService } from '@/services/audit.service';
 import { productService } from '@/services/product.service';
 import { LabDocumentationModal } from '@/components/testing/LabDocumentationModal';
 import { CalculationWorkbookModal } from '@/components/testing/CalculationWorkbookModal';
+import { TestExecutionWorkspaceModal } from '@/components/testing/TestExecutionWorkspaceModal';
 import {
   FileSpreadsheet,
   CheckCircle2,
@@ -381,6 +382,7 @@ function TestingPageContent() {
   const [selectedFolderProduct, setSelectedFolderProduct] = useState<Product | null>(null);
   const [isLabDocsModalOpen, setIsLabDocsModalOpen] = useState(false);
   const [calcSampleId, setCalcSampleId] = useState<string | null>(null);
+  const [workspaceSampleId, setWorkspaceSampleId] = useState<string | null>(null);
 
   // Test Execution / Worksheet Modal state
   const [worksheetSample, setWorksheetSample] = useState<Sample | null>(null);
@@ -1264,6 +1266,26 @@ function TestingPageContent() {
                                   <span>Calculation Sheet</span>
                                 </button>
 
+                                {(() => {
+                                  const excelSheets = ((sample as any).sampleCalcSheets || []) as any[];
+                                  const doneCount = excelSheets.filter((s) =>
+                                    ['SUBMITTED', 'CHECKED', 'APPROVED'].includes(s.status)
+                                  ).length;
+                                  return (
+                                    <button
+                                      type="button"
+                                      onClick={() => setWorkspaceSampleId(sample.id)}
+                                      className="h-7 px-2.5 rounded-lg text-xs font-bold border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 inline-flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
+                                      title="Open Embedded Excel Calculation Sheets & ATM Workspace"
+                                    >
+                                      <FileSpreadsheet className="h-3 w-3 text-emerald-600" />
+                                      <span>
+                                        Calc Sheets{excelSheets.length > 0 ? ` (${doneCount}/${excelSheets.length})` : ''}
+                                      </span>
+                                    </button>
+                                  );
+                                })()}
+
                                 {canViewDocs && (() => {
                                   const statusStr = String(sample.status || '');
                                   const isDone = isSampleCompletedStatus(statusStr);
@@ -1338,6 +1360,26 @@ function TestingPageContent() {
                                   <FileSpreadsheet className="h-3 w-3 text-indigo-600" />
                                   <span>Calculation Sheet</span>
                                 </button>
+
+                                {(() => {
+                                  const excelSheets = ((sample as any).sampleCalcSheets || []) as any[];
+                                  const doneCount = excelSheets.filter((s) =>
+                                    ['SUBMITTED', 'CHECKED', 'APPROVED'].includes(s.status)
+                                  ).length;
+                                  return (
+                                    <button
+                                      type="button"
+                                      onClick={() => setWorkspaceSampleId(sample.id)}
+                                      className="h-7 px-2.5 rounded-lg text-xs font-bold border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 inline-flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
+                                      title="Open Embedded Excel Calculation Sheets & ATM Workspace"
+                                    >
+                                      <FileSpreadsheet className="h-3 w-3 text-emerald-600" />
+                                      <span>
+                                        Calc Sheets{excelSheets.length > 0 ? ` (${doneCount}/${excelSheets.length})` : ''}
+                                      </span>
+                                    </button>
+                                  );
+                                })()}
 
                                 {canViewDocs && (() => {
                                   const rowProd = getProductForTest(sample);
@@ -1555,6 +1597,15 @@ function TestingPageContent() {
         onClose={() => setCalcSampleId(null)}
         sampleId={calcSampleId}
         mode="analyst"
+        onUpdated={() => refetch()}
+      />
+
+      <TestExecutionWorkspaceModal
+        isOpen={!!workspaceSampleId}
+        onClose={() => setWorkspaceSampleId(null)}
+        sampleId={workspaceSampleId}
+        mode="analyst"
+        userRole={user?.role}
         onUpdated={() => refetch()}
       />
     </div>

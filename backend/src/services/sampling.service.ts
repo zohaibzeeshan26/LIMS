@@ -2,6 +2,7 @@ import { prisma } from '../config/prisma';
 import { AppError } from '../middlewares/error.middleware';
 import { isAssignedOnlyRole } from '../config/rbac';
 import { SubmissionStatus } from '@prisma/client';
+import { sampleCalcSheetsService } from './sample-calc-sheets.service';
 
 export class SamplingService {
   getUserAssignedLab(user: any): string {
@@ -672,6 +673,51 @@ export class SamplingService {
           laboratory: { select: { id: true, name: true, code: true } },
           accessionedBy: { select: { id: true, fullName: true, employeeId: true, department: true } },
           assignedTo: { select: { id: true, fullName: true, employeeId: true, username: true, department: true } },
+          linkedProduct: {
+            select: {
+              id: true,
+              brandName: true,
+              genericName: true,
+              atmCode: true,
+              laboratory: true,
+              documents: {
+                where: { isCurrent: true },
+                select: {
+                  id: true,
+                  title: true,
+                  category: true,
+                  documentNumber: true,
+                  versionNumber: true,
+                  fileName: true,
+                },
+              },
+            },
+          },
+          calculationExecution: {
+            select: {
+              id: true,
+              status: true,
+              preparedByName: true,
+              preparedAt: true,
+              checkedByName: true,
+              checkedAt: true,
+              approvedByName: true,
+              approvedAt: true,
+              isLocked: true,
+            },
+          },
+          sampleCalcSheets: {
+            select: {
+              id: true,
+              status: true,
+              testTitle: true,
+              sheetOrder: true,
+              preparedByName: true,
+              checkedByName: true,
+              approvedByName: true,
+            },
+            orderBy: { sheetOrder: 'asc' },
+          },
           tests: {
             include: {
               testSpecification: true,
@@ -814,8 +860,22 @@ export class SamplingService {
     const samplingDate = createDto.samplingDate ? new Date(createDto.samplingDate) : new Date();
     const qty = createDto.sampleQty ? parseFloat(createDto.sampleQty) : 1;
     const unitStr = createDto.unit || 'units';
+    const productSearchName = (createDto.nomenclature || createDto.materialName || '').trim();
+    const matchedProduct = productSearchName
+      ? await prisma.product.findFirst({
+          where: {
+            laboratory: laboratoryType,
+            OR: [
+              { brandName: { equals: productSearchName, mode: 'insensitive' } },
+              { brandName: { contains: productSearchName, mode: 'insensitive' } },
+              { genericName: { contains: productSearchName, mode: 'insensitive' } },
+            ],
+          },
+          select: { id: true },
+        })
+      : null;
 
-    return prisma.$transaction(async (tx) => {
+    const createdSample = await prisma.$transaction(async (tx) => {
       const sample = await tx.sample.create({
         data: {
           sampleCode,
@@ -831,6 +891,7 @@ export class SamplingService {
           stageType: stageTypeVal,
           laboratoryId: labRecord?.id || null,
           laboratoryType: laboratoryType as any,
+          productId: matchedProduct?.id || null,
           priority: priorityEnum,
           sampleQty: qty,
           quantity: qty,
@@ -891,6 +952,12 @@ export class SamplingService {
 
       return sample;
     });
+
+    await sampleCalcSheetsService
+      .provisionSheetsForSample(createdSample.id)
+      .catch((err) => console.warn('Could not provision calc sheets on sample create:', err));
+
+    return createdSample;
   }
 
   async update(id: string, updateDto: any, user: any) {
@@ -940,7 +1007,7 @@ export class SamplingService {
       }
     }
 
-    return prisma.$transaction(async (tx) => {
+    const updatedSample = await prisma.$transaction(async (tx) => {
       let chainOfCustodyUpdate = existing.chainOfCustody;
       if (data.status && data.status !== existing.status) {
         chainOfCustodyUpdate = `${existing.chainOfCustody || ''}\n[${new Date().toISOString()}] Status transitioned to ${data.status} by ${user.fullName}`;
@@ -974,6 +1041,14 @@ export class SamplingService {
 
       return updated;
     });
+
+    if (data.assignedToId || data.productId || data.materialName || data.nomenclature) {
+      await sampleCalcSheetsService
+        .provisionSheetsForSample(updatedSample.id)
+        .catch((err) => console.warn('Could not provision calc sheets on sample update:', err));
+    }
+
+    return updatedSample;
   }
 
   async submitToWorkflow(sampleId: string, dto: any, user: any) {
@@ -988,7 +1063,7 @@ export class SamplingService {
 
     const destinationLab = dto.destinationLab || 'General Lab';
 
-    return prisma.$transaction(async (tx) => {
+    const createdSample = await prisma.$transaction(async (tx) => {
       const submission = await tx.sampleSubmission.create({
         data: {
           sampleId,

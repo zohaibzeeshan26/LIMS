@@ -1811,8 +1811,8 @@ function DocumentationManagerContent() {
                     onChange={(e) => setBulkDocType(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold"
                   >
-                    <option value="Calculation Sheet">Calculation Sheet</option>
-                    <option value="STP">STP (Standard Testing Procedure)</option>
+                    <option value="CALC_SHEET">Master Calculation Sheets (.xlsx)</option>
+                    <option value="ATM">Master ATM (STP / Method)</option>
                     <option value="Specification">Finished Product Specification</option>
                     <option value="COA Format">COA Format</option>
                   </select>

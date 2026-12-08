@@ -96,6 +96,12 @@ export const productService = {
   bulkUpload: (formData: FormData) =>
     api.upload<{ success: boolean; uploadedCount: number; data: ProductDocument[] }>('/products/bulk-upload', formData),
 
+  bulkUploadCalcSheets: (productId: string, formData: FormData) =>
+    api.upload<{ success: boolean; message: string; data: ProductDocument[] }>(
+      `/products/${productId}/calc-sheets/bulk`,
+      formData
+    ),
+
   getPendingDeletions: () =>
     api.get<ProductDocument[]>('/product-documents/pending/deletions'),
 

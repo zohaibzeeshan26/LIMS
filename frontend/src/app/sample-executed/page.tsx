@@ -9,6 +9,8 @@ import {
   CalculationExecutionRecord,
 } from '@/services/calculation-execution.service';
 import { CalculationWorkbookModal } from '@/components/testing/CalculationWorkbookModal';
+import { TestExecutionWorkspaceModal } from '@/components/testing/TestExecutionWorkspaceModal';
+import { sampleCalcSheetsService } from '@/services/sample-calc-sheets.service';
 import { RoleRouteGuard } from '@/components/auth/RoleRouteGuard';
 import { TablePagination } from '@/components/ui/TablePagination';
 import { formatDateTime } from '@/lib/date';
@@ -83,6 +85,18 @@ function SampleExecutedContent() {
 
   const executions = data?.data || [];
   const meta = data?.meta || { total: 0, page: 1, limit: LIMIT, totalPages: 1 };
+
+  const [workspaceSampleId, setWorkspaceSampleId] = useState<string | null>(null);
+  const { data: excelQueueData, refetch: refetchExcelQueue } = useQuery({
+    queryKey: ['sample-calc-sheets-queue', debouncedSearch],
+    queryFn: () =>
+      sampleCalcSheetsService.getQueue({
+        search: debouncedSearch || undefined,
+        limit: 25,
+      }),
+    refetchInterval: 8000,
+  });
+  const excelQueueSamples = excelQueueData?.data || [];
 
   const handleQuickCheck = async (exec: CalculationExecutionRecord) => {
     try {
@@ -348,6 +362,120 @@ function SampleExecutedContent() {
             itemLabel="executions"
           />
         </div>
+
+        {/* Excel Calculation Sheets Queue (Prepared -> Checked -> Approved) */}
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden mt-6">
+          <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">
+                Excel Calculation Sheets Verification Queue ({excelQueueSamples.length})
+              </h2>
+              <p className="text-xs text-slate-500">
+                Analyst-submitted `.xlsx` calculation workbooks awaiting Manager Check and HOD Final Approval
+              </p>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase text-[10px] font-bold">
+                <tr>
+                  <th className="py-2.5 px-4">Sample</th>
+                  <th className="py-2.5 px-4">Laboratory</th>
+                  <th className="py-2.5 px-4">Sheets Progress</th>
+                  <th className="py-2.5 px-4">Prepared By</th>
+                  <th className="py-2.5 px-4">Checked By</th>
+                  <th className="py-2.5 px-4">Approved By</th>
+                  <th className="py-2.5 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {excelQueueSamples.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="py-8 text-center text-slate-500">
+                      No Excel calculation sheet samples in queue yet.
+                    </td>
+                  </tr>
+                ) : (
+                  excelQueueSamples.map((s: any) => {
+                    const sheets = (s.sampleCalcSheets || []) as any[];
+                    const allSubmitted = sheets.length > 0 && sheets.every((x) => ['SUBMITTED', 'CHECKED', 'APPROVED'].includes(x.status));
+                    const anySubmitted = sheets.some((x) => x.status === 'SUBMITTED');
+                    const anyCheckedOrSubmitted = sheets.some((x) => ['SUBMITTED', 'CHECKED'].includes(x.status));
+                    const firstPrepared = sheets.find((x) => x.preparedByName)?.preparedByName || '—';
+                    const firstChecked = sheets.find((x) => x.checkedByName)?.checkedByName || '—';
+                    const firstApproved = sheets.find((x) => x.approvedByName)?.approvedByName || '—';
+                    return (
+                      <tr key={s.id} className="hover:bg-slate-50/70">
+                        <td className="py-3 px-4">
+                          <div className="font-mono font-bold text-slate-900">{s.sampleCode}</div>
+                          <div className="text-[11px] text-slate-500">{s.materialName}</div>
+                        </td>
+                        <td className="py-3 px-4 font-semibold text-slate-700">{s.laboratoryType}</td>
+                        <td className="py-3 px-4">
+                          <span className="px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200 text-[10px] font-bold">
+                            {sheets.length} Sheet(s)
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-slate-700 font-medium">{firstPrepared}</td>
+                        <td className="py-3 px-4 text-slate-700 font-medium">{firstChecked}</td>
+                        <td className="py-3 px-4 text-slate-700 font-medium">{firstApproved}</td>
+                        <td className="py-3 px-4 text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setWorkspaceSampleId(s.id)}
+                              className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Eye className="w-3 h-3" />
+                              <span>Review Excel &amp; ATM</span>
+                            </button>
+                            {isManager && allSubmitted && anySubmitted && (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    await sampleCalcSheetsService.checkSample(s.id);
+                                    setActionMsg(`Checked ${s.sampleCode} and forwarded to HOD.`);
+                                    refetchExcelQueue();
+                                  } catch (err: any) {
+                                    alert(err?.message || 'Failed to mark checked');
+                                  }
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <CheckCircle2 className="w-3 h-3" />
+                                <span>Checked</span>
+                              </button>
+                            )}
+                            {isHodOrAdmin && anyCheckedOrSubmitted && (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    await sampleCalcSheetsService.approveSample(s.id);
+                                    setActionMsg(`Approved & locked ${s.sampleCode}.`);
+                                    refetchExcelQueue();
+                                  } catch (err: any) {
+                                    alert(err?.message || 'Failed to approve');
+                                  }
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <ShieldCheck className="w-3 h-3" />
+                                <span>Approved</span>
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
 
       <CalculationWorkbookModal
@@ -356,6 +484,18 @@ function SampleExecutedContent() {
         sampleId={selectedSampleId}
         mode={getWorkbookMode(activeSelectedExec)}
         onUpdated={() => refetch()}
+      />
+
+      <TestExecutionWorkspaceModal
+        isOpen={!!workspaceSampleId}
+        onClose={() => setWorkspaceSampleId(null)}
+        sampleId={workspaceSampleId}
+        mode="review"
+        userRole={user?.role}
+        onUpdated={() => {
+          refetch();
+          refetchExcelQueue();
+        }}
       />
     </RoleRouteGuard>
   );

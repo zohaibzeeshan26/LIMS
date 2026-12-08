@@ -116,8 +116,9 @@ export const DOCUMENT_CATEGORIES: DocumentCategoryConfig[] = [
 export const DOCUMENT_SLOTS = DOCUMENT_CATEGORIES;
 
 export const DOCUMENT_CATEGORY_OPTIONS: string[] = [
-  'Standard Testing Procedure (STP / Method)',
+  'Master ATM (STP / Method)',
   'Calculation Sheet',
+  'Standard Testing Procedure (STP / Method)',
   'Raw Material & Packaging Spec (RM / PM Spec)',
   'Certificate of Analysis (COA) Template',
   'Method Validation Protocol',
@@ -190,6 +191,8 @@ export function ProductFolderViewerModal({
   const [uploadTitle, setUploadTitle] = useState<string>('');
   const [uploadNotes, setUploadNotes] = useState<string>('');
   const [isSubmittingUpload, setIsSubmittingUpload] = useState<boolean>(false);
+  const [isBulkUploadingCalc, setIsBulkUploadingCalc] = useState<boolean>(false);
+  const bulkCalcInputRef = useRef<HTMLInputElement>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
   const [uploadFormErrors, setUploadFormErrors] = useState<Record<string, string>>({});
@@ -1232,7 +1235,7 @@ export function ProductFolderViewerModal({
           ) : (
             <div className="space-y-4">
               <div className="flex flex-col gap-3">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div>
                     <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">
                       Uploaded Product Documents ({totalDocs})
@@ -1241,6 +1244,53 @@ export function ProductFolderViewerModal({
                       All document files for this product available for laboratory analysts
                     </p>
                   </div>
+                  {!readOnly && !isHOD && (
+                    <div className="flex items-center gap-2">
+                      <input
+                        ref={bulkCalcInputRef}
+                        type="file"
+                        multiple
+                        accept=".xlsx,.xlsm"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const files = Array.from(e.target.files || []);
+                          e.target.value = '';
+                          if (!files.length || !product) return;
+                          setIsBulkUploadingCalc(true);
+                          setUploadError(null);
+                          setUploadSuccess(null);
+                          try {
+                            const fd = new FormData();
+                            for (const f of files) fd.append('files', f);
+                            const res = await productService.bulkUploadCalcSheets(product.id, fd);
+                            setActionNotice({
+                              type: 'success',
+                              message: res.message || `Uploaded ${files.length} calculation sheet(s) (.xlsx) successfully.`,
+                            });
+                            refetch();
+                            if (onDocumentUploaded) onDocumentUploaded();
+                          } catch (err: any) {
+                            setActionNotice({
+                              type: 'error',
+                              message: err?.message || 'Failed to upload .xlsx calculation sheets.',
+                            });
+                          } finally {
+                            setIsBulkUploadingCalc(false);
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        disabled={isBulkUploadingCalc}
+                        onClick={() => bulkCalcInputRef.current?.click()}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+                        title="Upload multiple .xlsx Calculation Sheets for this product"
+                      >
+                        <UploadCloud className="w-3.5 h-3.5" />
+                        <span>{isBulkUploadingCalc ? 'Uploading Sheets...' : 'Bulk Upload Calc Sheets (.xlsx)'}</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {/* In-Folder Search & Category Filter */}
