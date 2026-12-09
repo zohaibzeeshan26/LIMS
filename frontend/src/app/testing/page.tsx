@@ -21,6 +21,7 @@ import { productService } from '@/services/product.service';
 import { LabDocumentationModal } from '@/components/testing/LabDocumentationModal';
 import { CalculationWorkbookModal } from '@/components/testing/CalculationWorkbookModal';
 import { TestExecutionWorkspaceModal } from '@/components/testing/TestExecutionWorkspaceModal';
+import { sampleCalcSheetsService } from '@/services/sample-calc-sheets.service';
 import {
   FileSpreadsheet,
   CheckCircle2,
@@ -383,6 +384,34 @@ function TestingPageContent() {
   const [isLabDocsModalOpen, setIsLabDocsModalOpen] = useState(false);
   const [calcSampleId, setCalcSampleId] = useState<string | null>(null);
   const [workspaceSampleId, setWorkspaceSampleId] = useState<string | null>(null);
+  const [atmModal, setAtmModal] = useState<{
+    sampleCode: string;
+    productName: string;
+    docId: string;
+    title: string;
+  } | null>(null);
+  const [atmLoadingId, setAtmLoadingId] = useState<string | null>(null);
+
+  const handleOpenViewAtm = async (sample: Sample) => {
+    setAtmLoadingId(sample.id);
+    try {
+      const ws = await sampleCalcSheetsService.getWorkspace(sample.id);
+      if (ws.masterAtm) {
+        setAtmModal({
+          sampleCode: sample.sampleCode,
+          productName: ws.linkedProduct?.brandName || sample.materialName,
+          docId: ws.masterAtm.id,
+          title: ws.masterAtm.title || ws.masterAtm.fileName,
+        });
+      } else {
+        openMethodDocsForSample(sample);
+      }
+    } catch {
+      openMethodDocsForSample(sample);
+    } finally {
+      setAtmLoadingId(null);
+    }
+  };
 
   // Test Execution / Worksheet Modal state
   const [worksheetSample, setWorksheetSample] = useState<Sample | null>(null);
@@ -1272,17 +1301,29 @@ function TestingPageContent() {
                                     ['SUBMITTED', 'CHECKED', 'APPROVED'].includes(s.status)
                                   ).length;
                                   return (
-                                    <button
-                                      type="button"
-                                      onClick={() => setWorkspaceSampleId(sample.id)}
-                                      className="h-7 px-2.5 rounded-lg text-xs font-bold border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 inline-flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
-                                      title="Open Embedded Excel Calculation Sheets & ATM Workspace"
-                                    >
-                                      <FileSpreadsheet className="h-3 w-3 text-emerald-600" />
-                                      <span>
-                                        Calc Sheets{excelSheets.length > 0 ? ` (${doneCount}/${excelSheets.length})` : ''}
-                                      </span>
-                                    </button>
+                                    <>
+                                      <button
+                                        type="button"
+                                        disabled={atmLoadingId === sample.id}
+                                        onClick={() => handleOpenViewAtm(sample)}
+                                        className="h-7 px-2.5 rounded-lg text-xs font-bold border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-800 inline-flex items-center gap-1 transition-colors cursor-pointer shadow-2xs disabled:opacity-50"
+                                        title="View Linked Master ATM PDF (Read-Only)"
+                                      >
+                                        <FileText className="h-3 w-3 text-teal-600" />
+                                        <span>{atmLoadingId === sample.id ? 'Loading...' : 'View ATM'}</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setWorkspaceSampleId(sample.id)}
+                                        className="h-7 px-2.5 rounded-lg text-xs font-bold border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 inline-flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
+                                        title="Open Embedded Excel Calculation Sheets & ATM Workspace"
+                                      >
+                                        <FileSpreadsheet className="h-3 w-3 text-emerald-600" />
+                                        <span>
+                                          Calculation Sheets{excelSheets.length > 0 ? ` (${doneCount}/${excelSheets.length})` : ''}
+                                        </span>
+                                      </button>
+                                    </>
                                   );
                                 })()}
 
@@ -1367,17 +1408,29 @@ function TestingPageContent() {
                                     ['SUBMITTED', 'CHECKED', 'APPROVED'].includes(s.status)
                                   ).length;
                                   return (
-                                    <button
-                                      type="button"
-                                      onClick={() => setWorkspaceSampleId(sample.id)}
-                                      className="h-7 px-2.5 rounded-lg text-xs font-bold border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 inline-flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
-                                      title="Open Embedded Excel Calculation Sheets & ATM Workspace"
-                                    >
-                                      <FileSpreadsheet className="h-3 w-3 text-emerald-600" />
-                                      <span>
-                                        Calc Sheets{excelSheets.length > 0 ? ` (${doneCount}/${excelSheets.length})` : ''}
-                                      </span>
-                                    </button>
+                                    <>
+                                      <button
+                                        type="button"
+                                        disabled={atmLoadingId === sample.id}
+                                        onClick={() => handleOpenViewAtm(sample)}
+                                        className="h-7 px-2.5 rounded-lg text-xs font-bold border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-800 inline-flex items-center gap-1 transition-colors cursor-pointer shadow-2xs disabled:opacity-50"
+                                        title="View Linked Master ATM PDF (Read-Only)"
+                                      >
+                                        <FileText className="h-3 w-3 text-teal-600" />
+                                        <span>{atmLoadingId === sample.id ? 'Loading...' : 'View ATM'}</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setWorkspaceSampleId(sample.id)}
+                                        className="h-7 px-2.5 rounded-lg text-xs font-bold border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 inline-flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
+                                        title="Open Embedded Excel Calculation Sheets & ATM Workspace"
+                                      >
+                                        <FileSpreadsheet className="h-3 w-3 text-emerald-600" />
+                                        <span>
+                                          Calculation Sheets{excelSheets.length > 0 ? ` (${doneCount}/${excelSheets.length})` : ''}
+                                        </span>
+                                      </button>
+                                    </>
                                   );
                                 })()}
 
@@ -1608,6 +1661,42 @@ function TestingPageContent() {
         userRole={user?.role}
         onUpdated={() => refetch()}
       />
+
+      {/* Read-Only ATM PDF Viewer Modal (No Download / Edit / Delete) */}
+      {atmModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+          <div className="w-full max-w-5xl h-[88vh] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
+            <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold truncate">
+                  Master ATM (Read-Only) — {atmModal.sampleCode} ({atmModal.productName})
+                </h3>
+                <p className="text-[11px] text-slate-300 truncate">{atmModal.title}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-bold text-teal-300">
+                  View-Only • Download Disabled
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAtmModal(null)}
+                  className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white cursor-pointer"
+                  aria-label="Close ATM Viewer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 bg-slate-100">
+              <iframe
+                src={`${productService.getDocumentViewUrl(atmModal.docId)}#toolbar=0&navpanes=0`}
+                className="w-full h-full border-0 bg-white"
+                title={atmModal.title}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
     </RoleRouteGuard>
   );

@@ -189,6 +189,30 @@ export function TestExecutionWorkspaceModal({
     }
   };
 
+  const handleSubmitTest = async () => {
+    if (!workspace) return;
+    setIsSubmitting(true);
+    setBanner(null);
+    try {
+      const res = await sampleCalcSheetsService.submitAll(workspace.sample.id);
+      await loadWorkspace(workspace.sample.id, selectedSheetId);
+      if (selectedSheetId) {
+        const wbRes = await sampleCalcSheetsService.getSheetWorkbook(selectedSheetId);
+        setSelectedSheet(wbRes.sheet);
+        setWorkbook(wbRes.workbook);
+      }
+      setBanner({
+        type: 'success',
+        text: `Test submitted & locked (${res.updatedCount} sheet(s)). Prepared By: ${res.preparedByName}. Sent to Manager review queue.`,
+      });
+      onUpdated?.();
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.message || 'Failed to submit test.' });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const handleCheckSample = async () => {
     if (!workspace) return;
     setIsReviewAction(true);
@@ -281,6 +305,19 @@ export function TestExecutionWorkspaceModal({
                 <span>{showAtmSplit ? 'Hide Master ATM' : 'View Master ATM Side-by-Side'}</span>
               </button>
             )}
+
+            {mode === 'analyst' &&
+              workspace?.sheets.some((s) => ['PENDING', 'IN_PROGRESS'].includes(s.status)) && (
+                <button
+                  type="button"
+                  disabled={isSubmitting || isSaving}
+                  onClick={handleSubmitTest}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>{isSubmitting ? 'Submitting...' : 'Submit Test'}</span>
+                </button>
+              )}
 
             {canCheck && allSubmittedOrHigher && (
               <button

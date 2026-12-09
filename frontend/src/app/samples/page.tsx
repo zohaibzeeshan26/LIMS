@@ -534,6 +534,8 @@ function SamplesPageInner() {
     ]
   );
 
+  const [apiErrorToast, setApiErrorToast] = useState<string | null>(null);
+
   const {
     data: responseData,
     isLoading,
@@ -544,9 +546,13 @@ function SamplesPageInner() {
     queryKey: ['samples-paginated', queryFilters],
     queryFn: async () => {
       try {
-        return await samplingService.getAll(queryFilters);
+        const res = await samplingService.getAll(queryFilters);
+        setApiErrorToast(null);
+        return res;
       } catch (err: any) {
-        throw err instanceof Error ? err : new Error(err?.message || 'Failed to load sampling records');
+        const msg = err?.message || 'Failed to load sampling records';
+        setApiErrorToast(msg);
+        throw err instanceof Error ? err : new Error(msg);
       }
     },
     retry: 1,
@@ -721,11 +727,23 @@ function SamplesPageInner() {
   const {
     data: sampleDetail,
     isLoading: isDetailLoading,
+    isError: isDetailError,
+    error: detailError,
     refetch: refetchDetail,
   } = useQuery({
     queryKey: ['sample', selectedSampleId],
-    queryFn: () => (selectedSampleId ? samplingService.getById(selectedSampleId) : null),
+    queryFn: async () => {
+      if (!selectedSampleId) return null;
+      try {
+        return await samplingService.getById(selectedSampleId);
+      } catch (err: any) {
+        const msg = err?.message || 'Failed to load sample details';
+        setApiErrorToast(msg);
+        throw err instanceof Error ? err : new Error(msg);
+      }
+    },
     enabled: !!selectedSampleId,
+    retry: 1,
   });
 
   const fallbackSampleFromList = useMemo(() => {
@@ -811,6 +829,35 @@ function SamplesPageInner() {
       moduleName="Sample Registration & Accessioning"
     >
       <div className="space-y-2.5 font-sans">
+      {/* Clear API Error Toast */}
+      {apiErrorToast && (
+        <div className="fixed top-4 right-4 z-50 max-w-md bg-rose-600 text-white px-4 py-3 rounded-xl shadow-lg border border-rose-700 flex items-start gap-3 text-xs">
+          <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-rose-100" />
+          <div className="flex-1 min-w-0">
+            <p className="font-bold">Samples Request Failed</p>
+            <p className="text-rose-100 mt-0.5 break-words">{apiErrorToast}</p>
+            <div className="mt-2 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setApiErrorToast(null);
+                  refetch();
+                }}
+                className="px-2.5 py-1 rounded-md bg-white/15 hover:bg-white/25 font-bold cursor-pointer"
+              >
+                Retry
+              </button>
+              <button
+                type="button"
+                onClick={() => setApiErrorToast(null)}
+                className="px-2 py-1 rounded-md hover:bg-white/10 font-medium cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {/* Active Laboratory Banner (Strict Laboratory Isolation — Only active lab is shown) */}
       <div className="bg-white px-4 py-2 sm:py-2.5 rounded-xl border border-slate-200/90 shadow-2xs flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -1760,6 +1807,19 @@ function SamplesPageInner() {
               <div className="text-xs text-slate-500 font-mono">
                 Retrieving record for identifier: {selectedSampleId}
               </div>
+            </div>
+          ) : isDetailError && !activeDossier ? (
+            <div className="py-16 flex flex-col items-center justify-center text-center space-y-3">
+              <AlertTriangle className="h-8 w-8 text-rose-600" />
+              <div className="text-sm font-bold text-rose-800">
+                Failed to Load Sample Record
+              </div>
+              <p className="text-xs text-rose-600 max-w-md">
+                {(detailError as any)?.message || 'Unable to retrieve sample details from server.'}
+              </p>
+              <Button size="sm" variant="outline" onClick={() => refetchDetail()}>
+                Retry
+              </Button>
             </div>
           ) : activeDossier ? (() => {
             const rawStage = activeDossier.stageType || (activeDossier.sampleType ? activeDossier.sampleType.replace(/_/g, ' ') : '—');

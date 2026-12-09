@@ -113,6 +113,12 @@ export const sampleCalcSheetsService = {
       { updates }
     ),
 
+  submitAll: (sampleId: string) =>
+    api.post<{ updatedCount: number; preparedByName: string }>(
+      `/sample-calc-sheets/sample/${sampleId}/submit-all`,
+      {}
+    ),
+
   getQueue: (params?: { status?: string; search?: string; page?: number; limit?: number }) => {
     const qs = new URLSearchParams();
     if (params?.status) qs.set('status', params.status);

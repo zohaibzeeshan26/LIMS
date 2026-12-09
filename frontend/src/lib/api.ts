@@ -117,14 +117,25 @@ class ApiClient {
     const headers = { ...this.getHeaders(), ...(options.headers || {}) };
 
     let response: Response;
+    const timeoutController = !options.signal ? new AbortController() : null;
+    const timeoutId = timeoutController
+      ? setTimeout(() => timeoutController.abort(), 15000)
+      : null;
+
     try {
       response = await fetch(url, {
         ...options,
         headers,
+        signal: options.signal || timeoutController?.signal,
       });
     } catch (networkError: any) {
+      if (networkError?.name === 'AbortError') {
+        throw new Error(`Request timed out after 15s (${url}). Please check if the backend server is responding.`);
+      }
       console.warn(`[LIMS API] Network error on ${url}:`, networkError?.message || networkError);
       throw new Error(`Failed to fetch from backend server (${url}). Please check if the backend service is running.`);
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
     }
 
     // Check for 401 Unauthorized (Access token expired or invalid)

@@ -77,6 +77,8 @@ function DocumentationManagerContent() {
   const [docTitle, setDocTitle] = useState<string>('');
   const [versionNotes, setVersionNotes] = useState<string>('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedCalcFiles, setSelectedCalcFiles] = useState<File[]>([]);
+  const calcFilesInputRef = useRef<HTMLInputElement>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -113,9 +115,11 @@ function DocumentationManagerContent() {
     setDocTitle('');
     setVersionNotes('');
     setSelectedFile(null);
+    setSelectedCalcFiles([]);
     setFileError(null);
     setFormErrors({});
     if (fileInputRef.current) fileInputRef.current.value = '';
+    if (calcFilesInputRef.current) calcFilesInputRef.current.value = '';
   };
 
   // Filter & Pagination states
@@ -357,8 +361,8 @@ function DocumentationManagerContent() {
       if (!docTitle.trim()) {
         throw new Error('Please enter a Document Title / Description.');
       }
-      if (!selectedFile) {
-        throw new Error('Please choose a document file to upload.');
+      if (!selectedFile && selectedCalcFiles.length === 0) {
+        throw new Error('Please choose a primary ATM/Document file or at least one .xlsx Calculation Sheet.');
       }
 
       // Check if product exists specifically in the target lab
@@ -368,30 +372,72 @@ function DocumentationManagerContent() {
           (p.laboratory || 'GENERAL').toUpperCase() === selectedLab.toUpperCase()
       );
 
-      const targetId = matchedInLab ? matchedInLab.id : cleanName;
+      let resolvedProductId = matchedInLab ? matchedInLab.id : cleanName;
+      let res: any = null;
+      let remainingCalcFiles = [...selectedCalcFiles];
 
-      const formData = new FormData();
-      formData.append('file', selectedFile);
-      formData.append('productId', targetId);
-      formData.append('title', docTitle.trim() || `${cleanName} Document`);
-      formData.append('laboratory', selectedLab);
-      formData.append(
-        'labName',
+      const labLabel =
         selectedLab === 'GENERAL'
           ? 'General Lab'
           : selectedLab === 'PENICILLIN'
             ? 'Penicillin Lab'
-            : 'Cephalosporin Lab'
-      );
-      formData.append('category', effectiveCategory);
-      formData.append('docType', effectiveCategory);
-      formData.append('documentNumber', documentNumber.trim());
-      formData.append('versionNumber', versionNumber.trim());
-      if (versionNotes.trim()) {
-        formData.append('versionNotes', versionNotes.trim());
+            : 'Cephalosporin Lab';
+
+      if (selectedFile) {
+        const formData = new FormData();
+        formData.append('file', selectedFile);
+        formData.append('productId', resolvedProductId);
+        formData.append('title', docTitle.trim() || `${cleanName} Document`);
+        formData.append('laboratory', selectedLab);
+        formData.append('labName', labLabel);
+        formData.append('category', effectiveCategory);
+        formData.append('docType', effectiveCategory);
+        formData.append('documentNumber', documentNumber.trim());
+        formData.append('versionNumber', versionNumber.trim());
+        if (versionNotes.trim()) {
+          formData.append('versionNotes', versionNotes.trim());
+        }
+        res = await productService.uploadDocument(resolvedProductId, formData);
+        if ((res as any)?.productId) {
+          resolvedProductId = (res as any).productId;
+        } else if ((res as any)?.data?.productId) {
+          resolvedProductId = (res as any).data.productId;
+        }
+      } else if (remainingCalcFiles.length > 0) {
+        const firstCalc = remainingCalcFiles.shift()!;
+        const formData = new FormData();
+        formData.append('file', firstCalc);
+        formData.append('productId', resolvedProductId);
+        formData.append('title', firstCalc.name.replace(/\.[^/.]+$/, ''));
+        formData.append('testTitle', firstCalc.name.replace(/\.[^/.]+$/, ''));
+        formData.append('laboratory', selectedLab);
+        formData.append('labName', labLabel);
+        formData.append('category', 'Calculation Sheet');
+        formData.append('docType', 'CALC_SHEET');
+        formData.append('documentNumber', documentNumber.trim());
+        formData.append('versionNumber', versionNumber.trim());
+        if (versionNotes.trim()) {
+          formData.append('versionNotes', versionNotes.trim());
+        }
+        res = await productService.uploadDocument(resolvedProductId, formData);
+        if ((res as any)?.productId) {
+          resolvedProductId = (res as any).productId;
+        } else if ((res as any)?.data?.productId) {
+          resolvedProductId = (res as any).data.productId;
+        }
       }
 
-      const res = await productService.uploadDocument(targetId, formData);
+      if (remainingCalcFiles.length > 0) {
+        const calcFd = new FormData();
+        calcFd.append('documentNumber', documentNumber.trim());
+        calcFd.append('versionNumber', versionNumber.trim());
+        if (versionNotes.trim()) calcFd.append('versionNotes', versionNotes.trim());
+        for (const cf of remainingCalcFiles) {
+          calcFd.append('files', cf);
+        }
+        await productService.bulkUploadCalcSheets(resolvedProductId, calcFd);
+      }
+
       return { res, isUpdate: Boolean(matchedInLab) };
     },
     onSuccess: ({ isUpdate }) => {
@@ -1341,8 +1387,8 @@ function DocumentationManagerContent() {
                   nextErrors.docTitle = 'Please fill out this field';
                   if (!firstInvalidEl) firstInvalidEl = docTitleRef.current;
                 }
-                if (!selectedFile) {
-                  nextErrors.selectedFile = 'Please fill out this field';
+                if (!selectedFile && selectedCalcFiles.length === 0) {
+                  nextErrors.selectedFile = 'Please select an ATM/Document file or Calculation Sheet (.xlsx)';
                   if (!firstInvalidEl) firstInvalidEl = fileDropzoneRef.current;
                 }
 
@@ -1709,6 +1755,67 @@ function DocumentationManagerContent() {
                     <AlertCircle className="w-3 h-3" />
                     {fileError}
                   </p>
+                )}
+              </div>
+
+              {/* Multi-File Master Calculation Sheets (.xlsx) */}
+              <div className="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/40 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <label className="block text-xs font-bold text-emerald-950">
+                      6. Attach Master Calculation Sheets (.xlsx) — Multiple Files Allowed
+                    </label>
+                    <p className="text-[11px] text-emerald-700">
+                      Select 5, 10, or more .xlsx sheets under this product (auto-cloned per sample)
+                    </p>
+                  </div>
+                  <input
+                    ref={calcFilesInputRef}
+                    type="file"
+                    multiple
+                    accept=".xlsx,.xlsm"
+                    className="hidden"
+                    onChange={(e) => {
+                      const files = Array.from(e.target.files || []);
+                      if (files.length > 0) {
+                        setSelectedCalcFiles((prev) => [...prev, ...files]);
+                        setFormErrors((prev) => ({ ...prev, selectedFile: '' }));
+                      }
+                      e.target.value = '';
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => calcFilesInputRef.current?.click()}
+                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer shrink-0"
+                  >
+                    + Add .xlsx Sheets
+                  </button>
+                </div>
+
+                {selectedCalcFiles.length > 0 && (
+                  <div className="max-h-32 overflow-y-auto space-y-1 pt-1">
+                    {selectedCalcFiles.map((cf, idx) => (
+                      <div
+                        key={`${cf.name}-${idx}`}
+                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-emerald-200 text-xs"
+                      >
+                        <span className="font-medium text-slate-800 truncate">
+                          {idx + 1}. {cf.name} ({(cf.size / 1024).toFixed(1)} KB)
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSelectedCalcFiles((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                          title="Remove sheet"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
                 )}
               </div>
 
