@@ -268,6 +268,34 @@ export class SampleCalcSheetsService {
     return updated;
   }
 
+  async submitAllSampleSheets(sampleId: string, user: any) {
+    const sample = await prisma.sample.findUnique({ where: { id: sampleId } });
+    if (!sample) throw new AppError('Sample not found', 404);
+    this.assertLabScope(user, sample.laboratoryType);
+
+    const preparedByName = cleanDisplayName(user.fullName, user.username || 'QC Analyst');
+    const [sheetsRes] = await prisma.$transaction([
+      prisma.sampleCalculationSheet.updateMany({
+        where: {
+          sampleId,
+          status: { in: ['PENDING', 'IN_PROGRESS'] },
+        },
+        data: {
+          status: 'SUBMITTED',
+          preparedById: user.id,
+          preparedByName,
+          preparedAt: new Date(),
+        },
+      }),
+      prisma.sample.update({
+        where: { id: sampleId },
+        data: { status: 'REVIEW_PENDING' },
+      }),
+    ]);
+
+    return { updatedCount: sheetsRes.count, preparedByName };
+  }
+
   async getExecutionQueue(query: any, user: any) {
     const userLab = getUserAssignedLab(user);
     const requestedLab = query.laboratory ? String(query.laboratory).toUpperCase() : undefined;

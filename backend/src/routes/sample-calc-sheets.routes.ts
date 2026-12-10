@@ -38,6 +38,12 @@ router.post(
 );
 
 router.post(
+  '/sample/:sampleId/submit-all',
+  requireAnyPermission('testing.execute', 'testing.edit'),
+  (req, res, next) => sampleCalcSheetsController.submitSampleAll(req, res, next)
+);
+
+router.post(
   '/sample/:sampleId/check',
   requireAnyPermission('tasks.assign', 'testing.verify', 'batches.approve'),
   (req, res, next) => sampleCalcSheetsController.checkSample(req, res, next)

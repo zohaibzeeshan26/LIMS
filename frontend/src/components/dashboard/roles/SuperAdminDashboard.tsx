@@ -279,6 +279,8 @@ export function SuperAdminDashboard({ dateFilter = 'ALL', onSelectDateFilter }: 
       showActionMsg('success', res.message || `User "${targetUser.fullName}" permanently deleted.`);
     } catch (err: any) {
       showActionMsg('error', err.message || 'Failed to delete user.');
+
+
     }
   };
 
@@ -344,67 +346,67 @@ export function SuperAdminDashboard({ dateFilter = 'ALL', onSelectDateFilter }: 
     fullKeys: string[];
     viewKeys: string[];
   }> = [
-    {
-      id: 'user_mgmt',
-      label: 'User & Role Administration',
-      fullKeys: ['users.view', 'users.create', 'users.edit', 'users.delete'],
-      viewKeys: ['users.view'],
-    },
-    {
-      id: 'system_settings',
-      label: 'Dashboard & Lab Operations',
-      fullKeys: ['dashboard.view', 'lab_operations.view', 'activity.view', 'priority_notice.view'],
-      viewKeys: ['dashboard.view'],
-    },
-    {
-      id: 'sample_logging',
-      label: 'Sample Registration & Accessioning',
-      fullKeys: ['samples.view', 'samples.create', 'samples.edit'],
-      viewKeys: ['samples.view'],
-    },
-    {
-      id: 'task_assignment',
-      label: 'Sample Task Allocation to Analysts',
-      fullKeys: ['tasks.view', 'tasks.assign', 'tasks.edit'],
-      viewKeys: ['tasks.view'],
-    },
-    {
-      id: 'stp_upload',
-      label: 'Product STP / SOP Dossier Upload',
-      fullKeys: ['documents.view', 'documents.create_product', 'documents.upload', 'documents.delete', 'documents.approve_deletion'],
-      viewKeys: ['documents.view'],
-    },
-    {
-      id: 'doc_view',
-      label: 'Document Preview & Download',
-      fullKeys: ['documents.view'],
-      viewKeys: ['documents.view'],
-    },
-    {
-      id: 'testing_entry',
-      label: 'Testing Execution & Worksheet Entry',
-      fullKeys: ['testing.view', 'testing.execute', 'testing.edit'],
-      viewKeys: ['testing.view'],
-    },
-    {
-      id: 'qc_review',
-      label: 'Quality Review & Supervisor Sign-off',
-      fullKeys: ['testing.verify', 'batches.view'],
-      viewKeys: ['batches.view'],
-    },
-    {
-      id: 'coa_release',
-      label: 'Certificate of Analysis (CoA) Release',
-      fullKeys: ['batches.view', 'batches.create', 'batches.approve'],
-      viewKeys: ['batches.view'],
-    },
-    {
-      id: 'audit_trail',
-      label: '21 CFR Part 11 Audit Trail Oversight',
-      fullKeys: ['audit.view', 'audit.create'],
-      viewKeys: ['audit.view'],
-    },
-  ];
+      {
+        id: 'user_mgmt',
+        label: 'User & Role Administration',
+        fullKeys: ['users.view', 'users.create', 'users.edit', 'users.delete'],
+        viewKeys: ['users.view'],
+      },
+      {
+        id: 'system_settings',
+        label: 'Dashboard & Lab Operations',
+        fullKeys: ['dashboard.view', 'lab_operations.view', 'activity.view', 'priority_notice.view'],
+        viewKeys: ['dashboard.view'],
+      },
+      {
+        id: 'sample_logging',
+        label: 'Sample Registration & Accessioning',
+        fullKeys: ['samples.view', 'samples.create', 'samples.edit'],
+        viewKeys: ['samples.view'],
+      },
+      {
+        id: 'task_assignment',
+        label: 'Sample Task Allocation to Analysts',
+        fullKeys: ['tasks.view', 'tasks.assign', 'tasks.edit'],
+        viewKeys: ['tasks.view'],
+      },
+      {
+        id: 'stp_upload',
+        label: 'Product STP / SOP Dossier Upload',
+        fullKeys: ['documents.view', 'documents.create_product', 'documents.upload', 'documents.delete', 'documents.approve_deletion'],
+        viewKeys: ['documents.view'],
+      },
+      {
+        id: 'doc_view',
+        label: 'Document Preview & Download',
+        fullKeys: ['documents.view'],
+        viewKeys: ['documents.view'],
+      },
+      {
+        id: 'testing_entry',
+        label: 'Testing Execution & Worksheet Entry',
+        fullKeys: ['testing.view', 'testing.execute', 'testing.edit'],
+        viewKeys: ['testing.view'],
+      },
+      {
+        id: 'qc_review',
+        label: 'Quality Review & Supervisor Sign-off',
+        fullKeys: ['testing.verify', 'batches.view'],
+        viewKeys: ['batches.view'],
+      },
+      {
+        id: 'coa_release',
+        label: 'Certificate of Analysis (CoA) Release',
+        fullKeys: ['batches.view', 'batches.create', 'batches.approve'],
+        viewKeys: ['batches.view'],
+      },
+      {
+        id: 'audit_trail',
+        label: '21 CFR Part 11 Audit Trail Oversight',
+        fullKeys: ['audit.view', 'audit.create'],
+        viewKeys: ['audit.view'],
+      },
+    ];
 
   const MATRIX_ROLES: Array<{ role: Role; label: string; color: string }> = [
     { role: 'SUPER_ADMIN', label: 'Super Admin', color: 'bg-rose-50 text-rose-800 border-rose-300' },
@@ -1191,14 +1193,14 @@ export function SuperAdminDashboard({ dateFilter = 'ALL', onSelectDateFilter }: 
                       u.role === 'SUPER_ADMIN'
                         ? 'bg-rose-50 text-rose-700 border-rose-200'
                         : u.role === 'ADMIN'
-                        ? 'bg-blue-50 text-blue-700 border-blue-200'
-                        : u.role === 'DEPUTY_MANAGER'
-                        ? 'bg-purple-50 text-purple-700 border-purple-200'
-                        : u.role === 'DOCUMENTATION_MANAGER'
-                        ? 'bg-teal-50 text-teal-700 border-teal-200'
-                        : u.role === 'LAB_TECHNICIAN'
-                        ? 'bg-amber-50 text-amber-700 border-amber-200'
-                        : 'bg-emerald-50 text-emerald-700 border-emerald-200';
+                          ? 'bg-blue-50 text-blue-700 border-blue-200'
+                          : u.role === 'DEPUTY_MANAGER'
+                            ? 'bg-purple-50 text-purple-700 border-purple-200'
+                            : u.role === 'DOCUMENTATION_MANAGER'
+                              ? 'bg-teal-50 text-teal-700 border-teal-200'
+                              : u.role === 'LAB_TECHNICIAN'
+                                ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                : 'bg-emerald-50 text-emerald-700 border-emerald-200';
 
                     return (
                       <tr key={u.id} className="hover:bg-slate-50/70 transition-colors">
@@ -1246,75 +1248,75 @@ export function SuperAdminDashboard({ dateFilter = 'ALL', onSelectDateFilter }: 
                               Protected System Account
                             </span>
                           ) : (
-                          <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setRoleModalUser(u);
-                                setSelectedRole(u.role);
-                              }}
-                              className="px-2 py-1 rounded-lg text-[10px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 transition-colors cursor-pointer"
-                              title="Reassign Role"
-                            >
-                              Role
-                            </button>
+                            <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRoleModalUser(u);
+                                  setSelectedRole(u.role);
+                                }}
+                                className="px-2 py-1 rounded-lg text-[10px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 transition-colors cursor-pointer"
+                                title="Reassign Role"
+                              >
+                                Role
+                              </button>
 
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setLabModalUser(u);
-                                setSelectedLab(u.assignedLab || 'ALL');
-                              }}
-                              className="px-2 py-1 rounded-lg text-[10px] font-bold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 transition-colors cursor-pointer"
-                              title="Assign Laboratory"
-                            >
-                              Lab
-                            </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setLabModalUser(u);
+                                  setSelectedLab(u.assignedLab || 'ALL');
+                                }}
+                                className="px-2 py-1 rounded-lg text-[10px] font-bold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 transition-colors cursor-pointer"
+                                title="Assign Laboratory"
+                              >
+                                Lab
+                              </button>
 
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setPasswordModalUser(u);
-                                setNewPassword('');
-                              }}
-                              className="px-2 py-1 rounded-lg text-[10px] font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition-colors cursor-pointer"
-                              title="Reset Password"
-                            >
-                              Password
-                            </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPasswordModalUser(u);
+                                  setNewPassword('');
+                                }}
+                                className="px-2 py-1 rounded-lg text-[10px] font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition-colors cursor-pointer"
+                                title="Reset Password"
+                              >
+                                Password
+                              </button>
 
-                            <button
-                              type="button"
-                              disabled={u.id === user?.id}
-                              onClick={() => handleToggleUserStatus(u)}
-                              className={cn(
-                                'px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors',
-                                u.id === user?.id
-                                  ? 'opacity-40 cursor-not-allowed text-slate-400 bg-slate-50 border-slate-200'
-                                  : u.isActive
-                                  ? 'text-amber-700 bg-amber-50 hover:bg-amber-100 border-amber-200 cursor-pointer'
-                                  : 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border-emerald-200 cursor-pointer'
-                              )}
-                              title={u.id === user?.id ? 'Cannot disable your own account' : u.isActive ? 'Deactivate User' : 'Reactivate User'}
-                            >
-                              {u.isActive ? 'Disable' : 'Enable'}
-                            </button>
+                              <button
+                                type="button"
+                                disabled={u.id === user?.id}
+                                onClick={() => handleToggleUserStatus(u)}
+                                className={cn(
+                                  'px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors',
+                                  u.id === user?.id
+                                    ? 'opacity-40 cursor-not-allowed text-slate-400 bg-slate-50 border-slate-200'
+                                    : u.isActive
+                                      ? 'text-amber-700 bg-amber-50 hover:bg-amber-100 border-amber-200 cursor-pointer'
+                                      : 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border-emerald-200 cursor-pointer'
+                                )}
+                                title={u.id === user?.id ? 'Cannot disable your own account' : u.isActive ? 'Deactivate User' : 'Reactivate User'}
+                              >
+                                {u.isActive ? 'Disable' : 'Enable'}
+                              </button>
 
-                            <button
-                              type="button"
-                              disabled={u.id === user?.id}
-                              onClick={() => handleDeleteUser(u)}
-                              className={cn(
-                                'px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors',
-                                u.id === user?.id
-                                  ? 'opacity-40 cursor-not-allowed text-slate-400 bg-slate-50 border-slate-200'
-                                  : 'text-rose-700 bg-rose-50 hover:bg-rose-100 border-rose-200 cursor-pointer'
-                              )}
-                              title={u.id === user?.id ? 'Cannot delete your own account' : 'Permanently Delete User'}
-                            >
-                              Delete
-                            </button>
-                          </div>
+                              <button
+                                type="button"
+                                disabled={u.id === user?.id}
+                                onClick={() => handleDeleteUser(u)}
+                                className={cn(
+                                  'px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors',
+                                  u.id === user?.id
+                                    ? 'opacity-40 cursor-not-allowed text-slate-400 bg-slate-50 border-slate-200'
+                                    : 'text-rose-700 bg-rose-50 hover:bg-rose-100 border-rose-200 cursor-pointer'
+                                )}
+                                title={u.id === user?.id ? 'Cannot delete your own account' : 'Permanently Delete User'}
+                              >
+                                Delete
+                              </button>
+                            </div>
                           )}
                         </td>
                       </tr>
@@ -1454,8 +1456,8 @@ export function SuperAdminDashboard({ dateFilter = 'ALL', onSelectDateFilter }: 
                                   perm === 'FULL'
                                     ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                                     : perm === 'VIEW'
-                                    ? 'bg-amber-50 text-amber-800 border-amber-200'
-                                    : 'bg-slate-100 text-slate-500 border-slate-200'
+                                      ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                      : 'bg-slate-100 text-slate-500 border-slate-200'
                                 )}
                               >
                                 <Lock className="w-2.5 h-2.5" />
@@ -1480,8 +1482,8 @@ export function SuperAdminDashboard({ dateFilter = 'ALL', onSelectDateFilter }: 
                                   perm === 'FULL'
                                     ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
                                     : perm === 'VIEW'
-                                    ? 'bg-amber-100 text-amber-800 border-amber-300'
-                                    : 'bg-slate-100 text-slate-500 border-slate-200'
+                                      ? 'bg-amber-100 text-amber-800 border-amber-300'
+                                      : 'bg-slate-100 text-slate-500 border-slate-200'
                                 )}
                               >
                                 <option value="FULL">✓ Granted</option>
@@ -1525,8 +1527,8 @@ export function SuperAdminDashboard({ dateFilter = 'ALL', onSelectDateFilter }: 
                               perm === 'FULL'
                                 ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
                                 : perm === 'VIEW'
-                                ? 'bg-amber-100 text-amber-800 border-amber-300'
-                                : 'bg-slate-100 text-slate-500 border-slate-200'
+                                  ? 'bg-amber-100 text-amber-800 border-amber-300'
+                                  : 'bg-slate-100 text-slate-500 border-slate-200'
                             )}
                           >
                             <option value="FULL">✓ Granted</option>

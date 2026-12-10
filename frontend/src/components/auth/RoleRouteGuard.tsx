@@ -15,6 +15,12 @@ interface RoleRouteGuardProps {
 export function RoleRouteGuard({ allowedRoles, children, moduleName = 'This Module' }: RoleRouteGuardProps) {
   const { user, isLoading, isLoggingOut } = useAuth();
 
+  React.useEffect(() => {
+    if (!isLoading && !isLoggingOut && !user && typeof window !== 'undefined' && window.location.pathname !== '/login') {
+      window.location.replace('/login');
+    }
+  }, [isLoading, isLoggingOut, user]);
+
   if (isLoggingOut) {
     return null;
   }
@@ -28,6 +34,10 @@ export function RoleRouteGuard({ allowedRoles, children, moduleName = 'This Modu
         </div>
       </div>
     );
+  }
+
+  if (!user) {
+    return null;
   }
 
   const userRole = (user?.role || 'QC_ANALYST') as Role;

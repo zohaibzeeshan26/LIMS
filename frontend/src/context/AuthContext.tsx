@@ -143,16 +143,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               })
               .catch((err: any) => {
                 // Only clear session if explicitly rejected with 401 Unauthorized
-                if (err?.message?.includes('401') || err?.message?.includes('Unauthorized')) {
+                if (
+                  err?.message?.includes('401') ||
+                  err?.message?.includes('Unauthorized') ||
+                  err?.message?.includes('Session expired')
+                ) {
                   clearStoredSession();
                   if (isMounted) {
                     setUser(null);
                     setToken(null);
                   }
+                  if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
+                    window.location.replace('/login');
+                  }
                 } else {
                   console.warn('[AUTH] Background profile check warning:', err?.message || err);
                 }
               });
+          } else if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
+            window.location.replace('/login');
           }
         }
       } catch (err) {

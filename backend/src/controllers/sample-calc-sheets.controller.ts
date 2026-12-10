@@ -52,6 +52,18 @@ export class SampleCalcSheetsController {
     }
   }
 
+  async submitSampleAll(req: Request, res: Response, next: NextFunction) {
+    try {
+      const result = await sampleCalcSheetsService.submitAllSampleSheets(
+        String(req.params.sampleId),
+        req.user
+      );
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+
   async getQueue(req: Request, res: Response, next: NextFunction) {
     try {
       const result = await sampleCalcSheetsService.getExecutionQueue(req.query, req.user);

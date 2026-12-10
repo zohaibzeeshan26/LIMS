@@ -63,7 +63,16 @@ function DocumentationManagerContent() {
 
   const { data: deletionRequests = [], isLoading: isLoadingDeletions } = useQuery({
     queryKey: ['doc-deletion-requests'],
-    queryFn: () => productService.getDeletionUpdates(),
+    queryFn: async () => {
+      try {
+        const res = await productService.getDeletionUpdates();
+        return Array.isArray(res) ? res : [];
+      } catch (err: any) {
+        console.warn('[Docs] Deletion requests fetch failed:', err?.message || err);
+        return [];
+      }
+    },
+    retry: 1,
   });
 
   // Form states
@@ -170,10 +179,15 @@ function DocumentationManagerContent() {
     }
   };
 
+  const [catalogLoading, setCatalogLoading] = useState(false);
+
   // Server-Side Paginated Products Query
   const {
     data: paginatedResponse,
     isLoading,
+    isError: isCatalogError,
+    error: catalogError,
+    refetch: refetchCatalog,
   } = useQuery({
     queryKey: [
       'products-paginated',
@@ -185,16 +199,31 @@ function DocumentationManagerContent() {
       docTypeFilter,
       recentlyUpdatedOnly,
     ],
-    queryFn: () =>
-      productService.getPaginated({
-        page: currentPage,
-        limit: ITEMS_PER_PAGE,
-        search: debouncedSearch,
-        searchBy,
-        laboratory: labFilter,
-        category: docTypeFilter,
-        recentlyUpdated: recentlyUpdatedOnly,
-      }),
+    queryFn: async () => {
+      setCatalogLoading(true);
+      try {
+        const res = await productService.getPaginated({
+          page: currentPage,
+          limit: ITEMS_PER_PAGE,
+          search: debouncedSearch,
+          searchBy,
+          laboratory: labFilter,
+          category: docTypeFilter,
+          recentlyUpdated: recentlyUpdatedOnly,
+        });
+        return {
+          ...res,
+          data: Array.isArray(res?.data) ? res.data : [],
+        };
+      } catch (err: any) {
+        const msg = err?.message || 'Failed to load commercial products catalog.';
+        setStatusMessage({ type: 'error', text: msg });
+        throw err instanceof Error ? err : new Error(msg);
+      } finally {
+        setCatalogLoading(false);
+      }
+    },
+    retry: 1,
     placeholderData: (prev) => prev,
   });
 
@@ -864,10 +893,24 @@ function DocumentationManagerContent() {
               </div>
 
               {/* Table */}
-              {isLoading ? (
+              {(isLoading || catalogLoading) && products.length === 0 ? (
                 <div className="py-16 text-center text-slate-400 text-xs">
                   <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-teal-600" />
                   Loading commercial products catalog...
+                </div>
+              ) : isCatalogError && products.length === 0 ? (
+                <div className="py-14 text-center text-rose-700 text-xs space-y-2">
+                  <AlertCircle className="w-7 h-7 mx-auto text-rose-500" />
+                  <p className="font-semibold">
+                    {(catalogError as any)?.message || 'Unable to load products catalog.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => refetchCatalog()}
+                    className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-semibold cursor-pointer"
+                  >
+                    Retry
+                  </button>
                 </div>
               ) : filteredProducts.length === 0 ? (
                 <div className="py-16 text-center text-slate-400 text-xs">

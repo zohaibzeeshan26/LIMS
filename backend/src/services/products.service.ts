@@ -632,8 +632,8 @@ export class ProductsService {
     if (normalizedDocType === 'ATM' || normalizedDocType === 'CALC_SHEET') {
       const targetDir =
         normalizedDocType === 'CALC_SHEET'
-          ? getMasterCalcSheetsDir(product.laboratory, product.atmCode || product.id)
-          : getMasterAtmDir(product.laboratory, product.atmCode || product.id);
+          ? getMasterCalcSheetsDir(product.laboratory, product.brandName || product.atmCode || product.id)
+          : getMasterAtmDir(product.laboratory, product.brandName || product.atmCode || product.id);
       if (!fs.existsSync(targetDir)) {
         fs.mkdirSync(targetDir, { recursive: true });
       }
