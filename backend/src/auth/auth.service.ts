@@ -61,8 +61,6 @@ export class AuthService {
         user = await this.prisma.user.findFirst({ where: { username: 'doc.officer' } });
       } else if (lower.includes('doc') || lower === 'asim' || lower.includes('asim')) {
         user = await this.prisma.user.findFirst({ where: { username: 'doc.manager' } });
-      } else if (lower === 'testing' || lower === 'testing.analyst' || lower === 'testinganalyst') {
-        user = await this.prisma.user.findFirst({ where: { username: 'testing.analyst' } });
       } else if (lower.includes('reg') || lower === 'sami' || lower.includes('sami') || lower.includes('registration') || lower === 'technician') {
         user = await this.prisma.user.findFirst({ where: { username: 'reg.analyst' } });
       } else if (lower === 'qc' || lower === 'rizwan' || lower.includes('rizwan') || lower === 'analyst' || lower === 'qcanalyst' || lower === 'qc.analyst') {

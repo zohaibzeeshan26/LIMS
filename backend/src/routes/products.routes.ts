@@ -1,13 +1,13 @@
 import { Router } from 'express';
 import { productsController, uploadPdfMiddleware } from '../controllers/products.controller';
 import { authenticateToken } from '../middlewares/auth.middleware';
-import { requirePermission } from '../middlewares/roles.middleware';
+import { requirePermission, requireAnyPermission } from '../middlewares/roles.middleware';
 
 const router = Router();
 
 router.use(authenticateToken);
 
-router.get('/', requirePermission('documents.view'), productsController.getAllProducts);
+router.get('/', requireAnyPermission('documents.view', 'samples.create', 'samples.edit', 'samples.view'), productsController.getAllProducts);
 
 router.get('/lab-documents', requirePermission('documents.view'), (req, res, next) =>
   productsController.getLabDocuments(req, res, next)

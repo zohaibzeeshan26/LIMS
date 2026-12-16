@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -43,6 +43,8 @@ import {
   Lock,
   Camera,
   ScanLine,
+  Search,
+  ChevronDown,
   Printer,
   Download,
   QrCode,
@@ -300,6 +302,15 @@ export function NewSampleModal({
   const [createdSampleForChit, setCreatedSampleForChit] = useState<any | null>(null);
   const [isCreatedChitOpen, setIsCreatedChitOpen] = useState(false);
 
+  // Master Product Selector (API | Formulation | Manual)
+  const [productMode, setProductMode] = useState<'API' | 'FORMULATION' | 'MANUAL'>('API');
+  const [selectedProductCategory, setSelectedProductCategory] = useState<'API' | 'FORMULATION' | 'MANUAL'>('API');
+  const [selectedENumber, setSelectedENumber] = useState<string>('');
+  const [selectedSpecification, setSelectedSpecification] = useState<string>('');
+  const [productDropdownOpen, setProductDropdownOpen] = useState(false);
+  const [productSearchText, setProductSearchText] = useState('');
+  const productDropdownRef = useRef<HTMLDivElement | null>(null);
+
   // Confirmation modal state for unsaved changes
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
 
@@ -329,6 +340,56 @@ export function NewSampleModal({
     queryFn: () => api.get<any[]>('/batches'),
     enabled: isOpen,
   });
+
+  // Fetch Unified Master Catalog Products (API + Formulation)
+  const { data: catalogResponse, isLoading: isCatalogLoading } = useQuery({
+    queryKey: ['master-catalog-products', 'ALL'],
+    queryFn: () =>
+      api.get<{
+        data: Array<{
+          id: string;
+          name: string;
+          category: string;
+          eNumber?: string | null;
+          specification?: string | null;
+        }>;
+      }>('/products?category=ALL'),
+    enabled: isOpen && productMode !== 'MANUAL',
+    staleTime: 60000,
+  });
+
+  const filteredCatalogItems = useMemo(() => {
+    const items = catalogResponse?.data || [];
+    const q = productSearchText.trim().toLowerCase();
+    if (!q) {
+      return items.filter((item) => item.category === productMode);
+    }
+    return items.filter(
+      (item) =>
+        item.name.toLowerCase().includes(q) ||
+        (item.eNumber && item.eNumber.toLowerCase().includes(q)) ||
+        (item.eNumber && `${item.eNumber} - ${item.name}`.toLowerCase().includes(q))
+    );
+  }, [catalogResponse, productSearchText, productMode]);
+
+  useEffect(() => {
+    if (selectedSection === 'formulation') {
+      setProductMode((prev) => (prev === 'MANUAL' ? prev : 'FORMULATION'));
+    } else if (selectedSection === 'semi-base') {
+      setProductMode((prev) => (prev === 'MANUAL' ? prev : 'API'));
+    }
+  }, [selectedSection]);
+
+  useEffect(() => {
+    if (!productDropdownOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (productDropdownRef.current && !productDropdownRef.current.contains(e.target as Node)) {
+        setProductDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [productDropdownOpen]);
 
   // Fetch active users for Received By selection
   const { data: usersList } = useQuery({
@@ -525,8 +586,8 @@ export function NewSampleModal({
       currentLab === 'PENICILLIN'
         ? 'Penicillin Laboratory'
         : currentLab === 'CEPHALOSPORIN'
-        ? 'Cephalosporin Laboratory'
-        : 'General Laboratory';
+          ? 'Cephalosporin Laboratory'
+          : 'General Laboratory';
     const payload = `==============================
 CITI PHARMA • LIMS
 SAMPLE SLIP
@@ -670,8 +731,8 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
           const labKey = labRaw.includes('PEN')
             ? 'PENICILLIN'
             : labRaw.includes('CEPH') || labRaw.includes('SAF')
-            ? 'CEPHALOSPORIN'
-            : 'GENERAL';
+              ? 'CEPHALOSPORIN'
+              : 'GENERAL';
 
           const sampleCode = newSample.sampleCode || newSample.accessionNo || `SMP-${Date.now()}`;
           const sampleName =
@@ -686,8 +747,8 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
             labKey === 'CEPHALOSPORIN'
               ? { name: 'Cephalosporin Lab Analyst', id: 'EMP-004' }
               : labKey === 'PENICILLIN'
-              ? { name: 'Penicillin Lab Analyst', id: 'EMP-005' }
-              : { name: 'Rizwan', id: 'EMP-003' };
+                ? { name: 'Penicillin Lab Analyst', id: 'EMP-005' }
+                : { name: 'Rizwan', id: 'EMP-003' };
 
           const defaultProtocol =
             sec === 'semi-base'
@@ -735,8 +796,8 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
         selectedLab === 'PENICILLIN'
           ? 'Penicillin Lab'
           : selectedLab === 'CEPHALOSPORIN'
-          ? 'Cephalosporin Lab'
-          : 'General Lab';
+            ? 'Cephalosporin Lab'
+            : 'General Lab';
       const secDisplayName =
         (selectedSection || committedData?.section) === 'formulation' ? 'Formulation' : 'Semi Basics';
 
@@ -848,6 +909,9 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
       samplingDate: new Date().toISOString(),
       nomenclature: data.nomenclature.trim(),
       materialName: data.nomenclature.trim(),
+      eNumber: selectedENumber.trim() || undefined,
+      productCategory: productMode === 'MANUAL' ? 'MANUAL' : selectedProductCategory,
+      specification: selectedSpecification.trim() || undefined,
       stageType: stageWithSection,
       sampleType: stageWithSection,
       sampleCode: nextIdData?.sampleCode || activeSampleCode || undefined,
@@ -882,6 +946,12 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
     setIdCheckStatus('idle');
     setDuplicateMessage(null);
     setSelectedSection('');
+    setProductMode('API');
+    setSelectedProductCategory('API');
+    setSelectedENumber('');
+    setSelectedSpecification('');
+    setProductSearchText('');
+    setProductDropdownOpen(false);
     reset({
       ...defaultValues,
       section: '',
@@ -922,8 +992,8 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
     selectedLab === 'PENICILLIN'
       ? 'Penicillin Lab'
       : selectedLab === 'CEPHALOSPORIN'
-      ? 'Cephalosporin Lab'
-      : 'General Lab';
+        ? 'Cephalosporin Lab'
+        : 'General Lab';
 
   return createPortal(
     <>
@@ -1094,803 +1164,978 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
               </div>
             </div>
           ) : (
-          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-6 sm:p-8">
-            <div className="pb-4 mb-6 border-b border-slate-100 flex items-center justify-between">
-              <div>
-                <h2 className="text-xl font-bold text-slate-900 tracking-tight">Create Sampling Record</h2>
-              </div>
-              <span className="text-xs font-bold px-3 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-                {selectedLab === 'PENICILLIN' ? 'Penicillin Lab' : selectedLab === 'CEPHALOSPORIN' ? 'Cephalosporin Lab' : 'General Lab'}
-              </span>
-            </div>
-
-            <form
-              id="new-sample-form-modal"
-              autoComplete="off"
-              onSubmit={handleSubmit(handleFormValid, handleFormInvalid)}
-              noValidate
-              className="space-y-4 text-xs font-sans"
-            >
-          {/* Explicit hidden inputs ensuring laboratory and section are registered in form */}
-          <input type="hidden" {...register('laboratory')} value={selectedLab} />
-          <input type="hidden" {...register('section')} value={selectedSection} />
-          {/* Success Banner */}
-          {successInfo && (
-            <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-start gap-3 animate-in fade-in">
-              <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
-              <div>
-                <h5 className="font-bold text-sm text-emerald-950">
-                  Sample Record Created Successfully!
-                </h5>
-                <p className="text-xs text-emerald-800 mt-0.5">
-                  Accession No. <strong>{successInfo.accessionNo || 'Generated'}</strong> • Sample ID{' '}
-                  <strong className="font-mono">{successInfo.sampleCode}</strong> has been saved to
-                  PostgreSQL in {typeof successInfo.laboratory === 'string' ? successInfo.laboratory : (successInfo.laboratory as any)?.name || 'General'} Lab.
-                </p>
-                <div className="mt-2.5 flex items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="primary"
-                    onClick={() => setIsQrLabelModalOpen(true)}
-                    className="text-xs px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer"
-                  >
-                    <Printer className="h-3.5 w-3.5" />
-                    <span>Print Sample QR Label</span>
-                  </Button>
+            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-6 sm:p-8">
+              <div className="pb-4 mb-6 border-b border-slate-100 flex items-center justify-between">
+                <div>
+                  <h2 className="text-xl font-bold text-slate-900 tracking-tight">Create Sampling Record</h2>
                 </div>
-              </div>
-            </div>
-          )}
-
-          {/* Failure / Error Banner */}
-          {submitError && (
-            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 flex items-start gap-3 animate-in fade-in">
-              <AlertCircle className="h-5 w-5 text-rose-600 shrink-0 mt-0.5" />
-              <div>
-                <h5 className="font-bold text-sm text-rose-950">Submission Failed</h5>
-                <p className="text-xs text-rose-700 mt-0.5">{submitError}</p>
-              </div>
-            </div>
-          )}
-
-          {scannedBarcode && (
-            <div className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs">
-              <div className="flex items-center gap-2 truncate">
-                <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-                <span>
-                  Scanned Barcode Linked: <strong className="font-mono">{scannedBarcode}</strong>
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setScannedBarcode(null)}
-                className="text-emerald-700 hover:text-emerald-900 text-[11px] underline ml-2 cursor-pointer"
-              >
-                Clear
-              </button>
-            </div>
-          )}
-
-          {/* Section 1: Target Laboratory (Strictly isolated to opened lab only) */}
-          <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <div className="flex items-center gap-2">
-              <FlaskConical className="h-4 w-4 text-blue-600 shrink-0" />
-              <span className="text-xs font-bold text-slate-800">Target Laboratory:</span>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <span
-                className={cn(
-                  'px-4 py-1.5 rounded-lg text-xs font-bold shadow-xs inline-flex items-center gap-1.5 text-center',
-                  selectedLab === 'PENICILLIN'
-                    ? 'bg-amber-600 text-white'
-                    : selectedLab === 'CEPHALOSPORIN'
-                    ? 'bg-purple-600 text-white'
-                    : 'bg-[#0066FF] text-white'
-                )}
-              >
-                {selectedLab === 'PENICILLIN'
-                  ? 'Penicillin Lab'
-                  : selectedLab === 'CEPHALOSPORIN'
-                  ? 'Cephalosporin Lab'
-                  : 'General Lab'}
-              </span>
-            </div>
-          </div>
-
-          {/* Section 2: Core Identifiers & Timing */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            {/* Sampling Date & Time (ALCOA+ Contemporaneous System Timestamp — Read-Only Locked) */}
-            <div id="samplingDateTime-container">
-              <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                  <Clock className="h-3.5 w-3.5 text-teal-700" />
-                  <span>Sampling Date & Time <span className="text-red-500">*</span></span>
-                </label>
-                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-teal-700 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200">
-                  <Lock className="h-2.5 w-2.5" />
-                  <span>System Timestamp</span>
+                <span className="text-xs font-bold px-3 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                  {selectedLab === 'PENICILLIN' ? 'Penicillin Lab' : selectedLab === 'CEPHALOSPORIN' ? 'Cephalosporin Lab' : 'General Lab'}
                 </span>
               </div>
 
-              <div className="relative">
-                <input
-                  type="text"
-                  id="samplingDateTime"
-                  readOnly
-                  tabIndex={-1}
-                  autoComplete="off"
-                  {...register('samplingDateTime')}
-                  className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-200 bg-slate-100 text-slate-700 font-semibold cursor-not-allowed outline-none"
-                />
-              </div>
-
-              {errors.samplingDateTime && (
-                <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1 font-medium">
-                  <AlertCircle className="h-3 w-3 shrink-0" />
-                  <span>{errors.samplingDateTime.message}</span>
-                </p>
-              )}
-            </div>
-
-            {/* Sample ID & Accession No. (Auto-Generated upon Section Selection) */}
-            <div id="sampleId-container">
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-bold text-slate-800 flex items-center gap-1">
-                  <span>Sample ID & A. No. <span className="text-red-500">*</span></span>
-                </label>
-              </div>
-
-              <div
-                className={cn(
-                  'px-3 py-2 text-xs font-mono rounded-lg border flex items-center justify-between',
-                  selectedSection
-                    ? 'border-blue-200 bg-blue-50/70 text-blue-950'
-                    : 'border-slate-200 bg-slate-100 text-slate-500'
-                )}
+              <form
+                id="new-sample-form-modal"
+                autoComplete="off"
+                onSubmit={handleSubmit(handleFormValid, handleFormInvalid)}
+                noValidate
+                className="space-y-4 text-xs font-sans"
               >
-                {selectedSection ? (
-                  <>
-                    <span className="font-extrabold flex items-center gap-1.5 text-blue-900 text-sm">
-                      <Sparkles className="h-4 w-4 text-blue-600" />
-                      <span>{nextAutoSampleCode}</span>
-                      {nextIdData?.accessionNo && (
-                        <span className="text-xs font-semibold text-slate-500 font-mono">
-                          ({nextIdData.accessionNo})
+                {/* Explicit hidden inputs ensuring laboratory and section are registered in form */}
+                <input type="hidden" {...register('laboratory')} value={selectedLab} />
+                <input type="hidden" {...register('section')} value={selectedSection} />
+                {/* Success Banner */}
+                {successInfo && (
+                  <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-start gap-3 animate-in fade-in">
+                    <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
+                    <div>
+                      <h5 className="font-bold text-sm text-emerald-950">
+                        Sample Record Created Successfully!
+                      </h5>
+                      <p className="text-xs text-emerald-800 mt-0.5">
+                        Accession No. <strong>{successInfo.accessionNo || 'Generated'}</strong> • Sample ID{' '}
+                        <strong className="font-mono">{successInfo.sampleCode}</strong> has been saved to
+                        PostgreSQL in {typeof successInfo.laboratory === 'string' ? successInfo.laboratory : (successInfo.laboratory as any)?.name || 'General'} Lab.
+                      </p>
+                      <div className="mt-2.5 flex items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="primary"
+                          onClick={() => setIsQrLabelModalOpen(true)}
+                          className="text-xs px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                        >
+                          <Printer className="h-3.5 w-3.5" />
+                          <span>Print Sample QR Label</span>
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Failure / Error Banner */}
+                {submitError && (
+                  <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 flex items-start gap-3 animate-in fade-in">
+                    <AlertCircle className="h-5 w-5 text-rose-600 shrink-0 mt-0.5" />
+                    <div>
+                      <h5 className="font-bold text-sm text-rose-950">Submission Failed</h5>
+                      <p className="text-xs text-rose-700 mt-0.5">{submitError}</p>
+                    </div>
+                  </div>
+                )}
+
+                {scannedBarcode && (
+                  <div className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs">
+                    <div className="flex items-center gap-2 truncate">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                      <span>
+                        Scanned Barcode Linked: <strong className="font-mono">{scannedBarcode}</strong>
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setScannedBarcode(null)}
+                      className="text-emerald-700 hover:text-emerald-900 text-[11px] underline ml-2 cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                )}
+
+                {/* Section 1: Target Laboratory (Strictly isolated to opened lab only) */}
+                <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2">
+                    <FlaskConical className="h-4 w-4 text-blue-600 shrink-0" />
+                    <span className="text-xs font-bold text-slate-800">Target Laboratory:</span>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={cn(
+                        'px-4 py-1.5 rounded-lg text-xs font-bold shadow-xs inline-flex items-center gap-1.5 text-center',
+                        selectedLab === 'PENICILLIN'
+                          ? 'bg-amber-600 text-white'
+                          : selectedLab === 'CEPHALOSPORIN'
+                            ? 'bg-purple-600 text-white'
+                            : 'bg-[#0066FF] text-white'
+                      )}
+                    >
+                      {selectedLab === 'PENICILLIN'
+                        ? 'Penicillin Lab'
+                        : selectedLab === 'CEPHALOSPORIN'
+                          ? 'Cephalosporin Lab'
+                          : 'General Lab'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Section 2: Core Identifiers & Timing */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  {/* Sampling Date & Time (ALCOA+ Contemporaneous System Timestamp — Read-Only Locked) */}
+                  <div id="samplingDateTime-container">
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                        <Clock className="h-3.5 w-3.5 text-teal-700" />
+                        <span>Sampling Date & Time <span className="text-red-500">*</span></span>
+                      </label>
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-teal-700 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200">
+                        <Lock className="h-2.5 w-2.5" />
+                        <span>System Timestamp</span>
+                      </span>
+                    </div>
+
+                    <div className="relative">
+                      <input
+                        type="text"
+                        id="samplingDateTime"
+                        readOnly
+                        tabIndex={-1}
+                        autoComplete="off"
+                        {...register('samplingDateTime')}
+                        className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-200 bg-slate-100 text-slate-700 font-semibold cursor-not-allowed outline-none"
+                      />
+                    </div>
+
+                    {errors.samplingDateTime && (
+                      <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1 font-medium">
+                        <AlertCircle className="h-3 w-3 shrink-0" />
+                        <span>{errors.samplingDateTime.message}</span>
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Sample ID & Accession No. (Auto-Generated upon Section Selection) */}
+                  <div id="sampleId-container">
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-xs font-bold text-slate-800 flex items-center gap-1">
+                        <span>Sample ID & A. No. <span className="text-red-500">*</span></span>
+                      </label>
+                    </div>
+
+                    <div
+                      className={cn(
+                        'px-3 py-2 text-xs font-mono rounded-lg border flex items-center justify-between',
+                        selectedSection
+                          ? 'border-blue-200 bg-blue-50/70 text-blue-950'
+                          : 'border-slate-200 bg-slate-100 text-slate-500'
+                      )}
+                    >
+                      {selectedSection ? (
+                        <>
+                          <span className="font-extrabold flex items-center gap-1.5 text-blue-900 text-sm">
+                            <Sparkles className="h-4 w-4 text-blue-600" />
+                            <span>{nextAutoSampleCode}</span>
+                            {nextIdData?.accessionNo && (
+                              <span className="text-xs font-semibold text-slate-500 font-mono">
+                                ({nextIdData.accessionNo})
+                              </span>
+                            )}
+                          </span>
+                          <span className="text-[10px] bg-blue-100 text-blue-800 px-2 py-0.5 rounded font-sans font-semibold border border-blue-200">
+                            Auto Sequence
+                          </span>
+                        </>
+                      ) : (
+                        <span className="font-sans text-xs font-semibold text-slate-500">
+                          Select Section to Generate ID
                         </span>
                       )}
-                    </span>
-                    <span className="text-[10px] bg-blue-100 text-blue-800 px-2 py-0.5 rounded font-sans font-semibold border border-blue-200">
-                      Auto Sequence
-                    </span>
-                  </>
-                ) : (
-                  <span className="font-sans text-xs font-semibold text-slate-500">
-                    Select Section to Generate ID
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Section 3: Context-Aware Product / Material Name & Batch Size */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div id="nomenclature-container">
-              <label className="block text-xs font-bold text-slate-800 mb-1">
-                {selectedSection === 'semi-base'
-                  ? 'Material / Bulk Name'
-                  : selectedSection === 'formulation'
-                  ? 'Product / Formulation Name'
-                  : 'Material / Product Name'}{' '}
-                <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="text"
-                id="nomenclature"
-                autoComplete="off"
-                {...register('nomenclature')}
-                className={cn(
-                  'w-full px-3 py-2 text-xs rounded-lg border outline-none font-medium transition-all',
-                  errors.nomenclature
-                    ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20 text-slate-900'
-                    : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 bg-white text-slate-900'
-                )}
-              />
-              {errors.nomenclature && (
-                <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1 font-medium">
-                  <AlertCircle className="h-3 w-3 shrink-0" />
-                  <span>{errors.nomenclature.message}</span>
-                </p>
-              )}
-            </div>
-
-            <div id="batchSize-container">
-              <label className="block text-xs font-bold text-slate-800 mb-1">
-                Batch Size
-              </label>
-              <input
-                type="text"
-                inputMode="decimal"
-                id="batchSize"
-                autoComplete="off"
-                {...register('batchSize')}
-                className={cn(
-                  'w-full min-w-0 px-2.5 py-2 text-xs font-mono rounded-lg border outline-none transition-all',
-                  errors.batchSize
-                    ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20 text-slate-900'
-                    : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 bg-white text-slate-800'
-                )}
-              />
-              {errors.batchSize && (
-                <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1 font-medium">
-                  <AlertCircle className="h-3 w-3 shrink-0" />
-                  <span>{errors.batchSize.message}</span>
-                </p>
-              )}
-            </div>
-          </div>
-
-          {/* Section 4: Lab Subsection (Semi Basics vs Formulation), Stage / Category, Batch / Lot No., Quantity & Units */}
-          <div
-            id="section-container"
-            className={cn(
-              'p-3 rounded-xl bg-gradient-to-r from-slate-50 to-blue-50/40 border space-y-2',
-              errors.section ? 'border-red-400 bg-red-50/20' : 'border-slate-200/90'
-            )}
-          >
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                <Layers className="h-4 w-4 text-blue-600" />
-                <span>Laboratory Section</span>
-                <span className="text-red-500">*</span>
-              </label>
-              <span
-                className={cn(
-                  'text-[11px] font-semibold px-2 py-0.5 rounded-md border',
-                  selectedSection === 'semi-base' || selectedSection === 'formulation'
-                    ? 'text-blue-700 bg-blue-100/60 border-blue-200/60'
-                    : 'text-slate-500 bg-white border-slate-200'
-                )}
-              >
-                {selectedSection === 'semi-base'
-                  ? 'Semi Basics Active'
-                  : selectedSection === 'formulation'
-                  ? 'Formulation Active'
-                  : 'Select Section'}
-              </span>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  if (selectedSection !== 'semi-base') {
-                    setSelectedSection('semi-base');
-                    setValue('section', 'semi-base', { shouldValidate: true, shouldDirty: true });
-                    setValue('sampleType', '', { shouldValidate: false });
-                    setValue('customStage', '');
-                  }
-                }}
-                className={cn(
-                  'px-3 py-2 rounded-xl text-xs font-bold transition-all border flex items-center justify-center gap-2 cursor-pointer',
-                  selectedSection === 'semi-base'
-                    ? 'bg-blue-600 text-white border-blue-600 shadow-xs ring-2 ring-blue-500/20'
-                    : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
-                )}
-              >
-                <Layers className="h-3.5 w-3.5" />
-                <span>1. Semi Basics (In-Process / Bulk)</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (selectedSection !== 'formulation') {
-                    setSelectedSection('formulation');
-                    setValue('section', 'formulation', { shouldValidate: true, shouldDirty: true });
-                    setValue('sampleType', '', { shouldValidate: false });
-                    setValue('customStage', '');
-                  }
-                }}
-                className={cn(
-                  'px-3 py-2 rounded-xl text-xs font-bold transition-all border flex items-center justify-center gap-2 cursor-pointer',
-                  selectedSection === 'formulation'
-                    ? 'bg-blue-600 text-white border-blue-600 shadow-xs ring-2 ring-blue-500/20'
-                    : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
-                )}
-              >
-                <Sparkles className="h-3.5 w-3.5" />
-                <span>2. Formulation (Finished Product)</span>
-              </button>
-            </div>
-            {errors.section && (
-              <p className="text-[11px] text-red-600 flex items-center gap-1 font-medium">
-                <AlertCircle className="h-3 w-3 shrink-0" />
-                <span>{errors.section.message}</span>
-              </p>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {/* Stage / Type */}
-            <div id="sampleType-container">
-              <label className="block text-xs font-bold text-slate-800 mb-1">
-                {selectedSection === 'semi-base'
-                  ? 'Semi Basics Category'
-                  : selectedSection === 'formulation'
-                  ? 'Formulation Category'
-                  : 'Category'}{' '}
-                <span className="text-red-500">*</span>
-              </label>
-              <select
-                id="sampleType"
-                {...register('sampleType')}
-                disabled={!selectedSection}
-                className={cn(
-                  'w-full px-2.5 py-2 text-xs rounded-lg border outline-none bg-white font-medium transition-all',
-                  !watchedSampleType ? 'text-slate-400' : 'text-slate-800',
-                  !selectedSection && 'bg-slate-100 cursor-not-allowed',
-                  errors.sampleType
-                    ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20'
-                    : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900'
-                )}
-              >
-                <option value="" disabled>
-                  {selectedSection ? 'Select Category...' : 'Select Section first...'}
-                </option>
-                {(selectedSection === 'semi-base'
-                  ? SEMI_BASE_STAGES
-                  : selectedSection === 'formulation'
-                  ? FORMULATION_STAGES
-                  : []
-                ).map((stg) => (
-                  <option key={stg} value={stg} className="text-slate-800">
-                    {stg}
-                  </option>
-                ))}
-              </select>
-              {errors.sampleType && (
-                <p className="text-[11px] text-red-600 mt-1 font-medium">
-                  {errors.sampleType.message}
-                </p>
-              )}
-
-              {/* When "Other" is selected, render manual text input */}
-              {watchedSampleType === 'Other' && (
-                <div className="mt-2 animate-in fade-in duration-150" id="customStage-container">
-                  <label className="block text-[10px] font-bold text-blue-700 mb-0.5">
-                    Specify Custom Stage <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    id="customStage"
-                    autoComplete="off"
-                    {...register('customStage')}
-                    placeholder="Enter stage name"
-                    className={cn(
-                      'w-full px-2.5 py-1.5 text-xs rounded-lg border outline-none font-medium text-slate-900',
-                      errors.customStage
-                        ? 'border-red-500 focus:border-red-500 bg-red-50/20'
-                        : 'border-blue-400 bg-blue-50/40 focus:border-blue-600'
-                    )}
-                  />
-                  {errors.customStage && (
-                    <p className="text-[10px] text-red-600 mt-0.5">
-                      {errors.customStage.message}
-                    </p>
-                  )}
+                    </div>
+                  </div>
                 </div>
-              )}
-            </div>
 
-            {/* Batch / Lot No. */}
-            <div id="lotNumber-container">
-              <label className="block text-xs font-bold text-slate-800 mb-1">
-                Batch No. / Lot No. <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="text"
-                id="lotNumber"
-                autoComplete="off"
-                {...register('lotNumber')}
-                onChange={(e) => {
-                  setValue('lotNumber', e.target.value.toUpperCase(), { shouldValidate: true, shouldDirty: true });
-                }}
-                className={cn(
-                  'w-full px-2.5 py-2 text-xs font-mono uppercase rounded-lg border outline-none transition-all',
-                  errors.lotNumber
-                    ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20 text-slate-900'
-                    : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 bg-white text-slate-800'
-                )}
-              />
-              {errors.lotNumber && (
-                <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1 font-medium">
-                  <AlertCircle className="h-3 w-3 shrink-0" />
-                  <span>{errors.lotNumber.message}</span>
-                </p>
-              )}
-            </div>
+                {/* Section 3: Context-Aware Product / Material Name & Batch Size */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div id="nomenclature-container" ref={productDropdownRef} className="relative">
+                    <div className="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
+                      <label className="block text-xs font-bold text-slate-800">
+                        {selectedSection === 'semi-base'
+                          ? 'Material / Bulk Name'
+                          : selectedSection === 'formulation'
+                            ? 'Product / Formulation Name'
+                            : 'Material / Product Name'}{' '}
+                        <span className="text-red-500">*</span>
+                      </label>
+                      <div className="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200">
+                        {(['API', 'FORMULATION', 'MANUAL'] as const).map((mode) => (
+                          <button
+                            key={mode}
+                            type="button"
+                            onClick={() => {
+                              setProductMode(mode);
+                              if (mode === 'MANUAL') {
+                                setSelectedProductCategory('MANUAL');
+                              } else {
+                                setSelectedProductCategory(mode);
+                              }
+                              setProductDropdownOpen(mode !== 'MANUAL');
+                              setProductSearchText('');
+                              setSelectedENumber('');
+                              setSelectedSpecification('');
+                              setValue('nomenclature', '', { shouldValidate: false });
+                            }}
+                            className={cn(
+                              'px-2 py-0.5 rounded-md text-[10px] font-bold transition-all cursor-pointer',
+                              productMode === mode
+                                ? 'bg-white text-navy-950 shadow-2xs border border-slate-200/80'
+                                : 'text-slate-600 hover:text-slate-900'
+                            )}
+                          >
+                            {mode === 'API' ? 'API' : mode === 'FORMULATION' ? 'Formulation' : 'Manual'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
 
-            {/* Qty. of Sample */}
-            <div id="sampleQty-container">
-              <label className="block text-xs font-bold text-slate-800 mb-1">
-                Qty. of Sample <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="number"
-                id="sampleQty"
-                autoComplete="off"
-                step="any"
-                min="0.01"
-                {...register('sampleQty')}
-                className={cn(
-                  'w-full px-2.5 py-2 text-xs font-mono rounded-lg border outline-none transition-all',
-                  errors.sampleQty
-                    ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20 text-slate-900'
-                    : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 bg-white text-slate-800'
-                )}
-              />
-              {errors.sampleQty && (
-                <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1 font-medium">
-                  <AlertCircle className="h-3 w-3 shrink-0" />
-                  <span>{errors.sampleQty.message}</span>
-                </p>
-              )}
-            </div>
+                    {productMode === 'MANUAL' ? (
+                      <div className="space-y-2">
+                        <input
+                          type="text"
+                          id="nomenclature"
+                          autoComplete="off"
+                          placeholder=""
+                          {...register('nomenclature')}
+                          className={cn(
+                            'w-full px-3 py-2 text-xs rounded-lg border outline-none font-medium transition-all',
+                            errors.nomenclature
+                              ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20 text-slate-900'
+                              : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 bg-white text-slate-900'
+                          )}
+                        />
+                        <input
+                          type="text"
+                          autoComplete="off"
+                          value={selectedENumber}
+                          onChange={(e) => setSelectedENumber(e.target.value)}
+                          placeholder=""
+                          className="w-full px-3 py-1.5 text-[11px] font-mono rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:border-navy-900 outline-none text-slate-800"
+                        />
+                      </div>
+                    ) : (
+                      <div className="relative">
+                        <input
+                          type="hidden"
+                          {...register('nomenclature')}
+                        />
+                        <div className="relative">
+                          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <input
+                            type="text"
+                            id="nomenclature"
+                            autoComplete="off"
+                            value={
+                              productDropdownOpen
+                                ? productSearchText
+                                : selectedENumber && selectedProductCategory === 'FORMULATION' && watchedNomenclature
+                                  ? `${selectedENumber} - ${watchedNomenclature}`
+                                  : watchedNomenclature || productSearchText
+                            }
+                            placeholder=""
+                            onFocus={() => {
+                              setProductDropdownOpen(true);
+                              if (!productSearchText && watchedNomenclature) {
+                                setProductSearchText('');
+                              }
+                            }}
+                            onChange={(e) => {
+                              setProductSearchText(e.target.value);
+                              setProductDropdownOpen(true);
+                              if (!e.target.value.trim()) {
+                                setSelectedENumber('');
+                                setValue('nomenclature', '', { shouldValidate: true });
+                              }
+                            }}
+                            className={cn(
+                              'w-full pl-8 pr-8 py-2 text-xs rounded-lg border outline-none font-medium transition-all',
+                              errors.nomenclature
+                                ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20 text-slate-900'
+                                : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 bg-white text-slate-900'
+                            )}
+                          />
+                          <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        </div>
 
-            {/* Quantity Unit */}
-            <div id="unit-container">
-              <label className="block text-xs font-bold text-slate-800 mb-1">
-                Quantity Unit <span className="text-red-500">*</span>
-              </label>
-              <select
-                id="unit"
-                {...register('unit')}
-                className={cn(
-                  'w-full px-2.5 py-2 text-xs rounded-lg border outline-none bg-white font-medium transition-all',
-                  !watchedUnit ? 'text-slate-400' : 'text-slate-800',
-                  errors.unit
-                    ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20'
-                    : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900'
-                )}
-              >
-                <option value="" disabled>
-                  Select Unit...
-                </option>
-                <option value="tablets" className="text-slate-800">Tablets</option>
-                <option value="capsules" className="text-slate-800">Capsules</option>
-                <option value="kg" className="text-slate-800">Kilograms (kg)</option>
-                <option value="g" className="text-slate-800">Grams (g)</option>
-                <option value="L" className="text-slate-800">Liters (L)</option>
-                <option value="mL" className="text-slate-800">Milliliters (mL)</option>
-                <option value="vials" className="text-slate-800">Vials</option>
-                <option value="ampoules" className="text-slate-800">Ampoules</option>
-                <option value="strips" className="text-slate-800">Strips</option>
-                <option value="Other" className="text-slate-800">Other</option>
-              </select>
-              {errors.unit && (
-                <p className="text-[11px] text-red-600 mt-1 font-medium">
-                  {errors.unit.message}
-                </p>
-              )}
+                        {selectedProductCategory === 'FORMULATION' && (selectedENumber || selectedSpecification) && (
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                            {selectedENumber && (
+                              <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-teal-50 border border-teal-200 text-[10px] font-bold text-teal-800">
+                                <span>E. Number:</span>
+                                <span className="font-mono">{selectedENumber}</span>
+                              </div>
+                            )}
+                            {selectedSpecification && (
+                              <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-[10px] font-bold text-indigo-800">
+                                <span>Specification:</span>
+                                <span>{selectedSpecification}</span>
+                              </div>
+                            )}
+                          </div>
+                        )}
 
-              {/* When "Other" is selected, render manual text input */}
-              {watchedUnit === 'Other' && (
-                <div className="mt-2 animate-in fade-in duration-150" id="customUnit-container">
-                  <label className="block text-[10px] font-bold text-blue-700 mb-0.5">
-                    Specify Custom Unit <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    id="customUnit"
-                    autoComplete="off"
-                    {...register('customUnit')}
-                    placeholder="Enter custom unit"
-                    className={cn(
-                      'w-full px-2.5 py-1.5 text-xs rounded-lg border outline-none font-medium text-slate-900',
-                      errors.customUnit
-                        ? 'border-red-500 focus:border-red-500 bg-red-50/20'
-                        : 'border-blue-400 bg-blue-50/40 focus:border-blue-600'
+                        {productDropdownOpen && (
+                          <div className="absolute z-40 mt-1 w-full max-h-60 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl divide-y divide-slate-100">
+                            {isCatalogLoading ? (
+                              <div className="px-3 py-3 text-xs text-slate-500">
+                                Loading products catalog...
+                              </div>
+                            ) : filteredCatalogItems.length === 0 ? (
+                              <div className="px-3 py-3 text-xs text-slate-500">
+                                No matching products found. Switch to{' '}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setProductMode('MANUAL');
+                                    setSelectedProductCategory('MANUAL');
+                                    setProductDropdownOpen(false);
+                                    setValue('nomenclature', productSearchText, { shouldValidate: true });
+                                  }}
+                                  className="text-teal-700 font-bold underline cursor-pointer"
+                                >
+                                  Manual
+                                </button>{' '}
+                                to enter custom product.
+                              </div>
+                            ) : (
+                              filteredCatalogItems.map((item) => {
+                                const isFormulation = item.category === 'FORMULATION';
+                                const baseLabel =
+                                  isFormulation && item.eNumber
+                                    ? `${item.eNumber} - ${item.name}`
+                                    : item.name;
+                                const displayLabel =
+                                  isFormulation && item.specification
+                                    ? `${baseLabel} (${item.specification})`
+                                    : baseLabel;
+                                const isSelected =
+                                  watchedNomenclature === item.name &&
+                                  selectedProductCategory === item.category;
+                                return (
+                                  <button
+                                    key={item.id}
+                                    type="button"
+                                    onClick={() => {
+                                      setValue('nomenclature', item.name, {
+                                        shouldValidate: true,
+                                        shouldDirty: true,
+                                      });
+                                      setSelectedProductCategory(
+                                        isFormulation ? 'FORMULATION' : 'API'
+                                      );
+                                      setSelectedENumber(item.eNumber || '');
+                                      setSelectedSpecification(item.specification || '');
+                                      setProductSearchText(baseLabel);
+                                      setProductDropdownOpen(false);
+                                    }}
+                                    className={cn(
+                                      'w-full text-left px-3 py-2 text-xs hover:bg-teal-50/70 transition-colors cursor-pointer flex items-center justify-between gap-2',
+                                      isSelected && 'bg-teal-50 font-bold text-teal-900'
+                                    )}
+                                  >
+                                    <span className="truncate">{displayLabel}</span>
+                                    {isSelected && <CheckCircle2 className="w-3.5 h-3.5 text-teal-600 shrink-0" />}
+                                  </button>
+                                );
+                              })
+                            )}
+                          </div>
+                        )}
+                      </div>
                     )}
-                  />
-                  {errors.customUnit && (
-                    <p className="text-[10px] text-red-600 mt-0.5">
-                      {errors.customUnit.message}
-                    </p>
-                  )}
+
+                    {errors.nomenclature && (
+                      <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1 font-medium">
+                        <AlertCircle className="h-3 w-3 shrink-0" />
+                        <span>{errors.nomenclature.message}</span>
+                      </p>
+                    )}
+                  </div>
+
+                  <div id="batchSize-container">
+                    <label className="block text-xs font-bold text-slate-800 mb-1">
+                      Batch Size
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      id="batchSize"
+                      autoComplete="off"
+                      {...register('batchSize')}
+                      className={cn(
+                        'w-full min-w-0 px-2.5 py-2 text-xs font-mono rounded-lg border outline-none transition-all',
+                        errors.batchSize
+                          ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20 text-slate-900'
+                          : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 bg-white text-slate-800'
+                      )}
+                    />
+                    {errors.batchSize && (
+                      <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1 font-medium">
+                        <AlertCircle className="h-3 w-3 shrink-0" />
+                        <span>{errors.batchSize.message}</span>
+                      </p>
+                    )}
+                  </div>
                 </div>
-              )}
-            </div>
-          </div>
 
-          {/* Section 5: Dates with Validation (Never accept expiry earlier than manufacturing) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
-            <div id="mfgDate-container">
-              <label className="block text-xs font-bold text-slate-800 mb-1 flex items-center gap-1.5">
-                <Calendar className="h-3.5 w-3.5 text-navy-900" />
-                <span>Manufacturing Date (MFG Date) <span className="text-red-500">*</span></span>
-              </label>
-              <input
-                type="text"
-                inputMode="numeric"
-                maxLength={10}
-                placeholder="dd/mm/yyyy"
-                autoComplete="off"
-                id="mfgDate"
-                {...register('mfgDate')}
-                onChange={(e) => {
-                  const formatted = formatDigitsToDDMMYYYY(e.target.value);
-                  setValue('mfgDate', formatted, { shouldValidate: false, shouldDirty: true });
-                  clearErrors('mfgDate');
-                  if (formatted.length === 10) {
-                    void trigger('mfgDate');
-                    if (watch('expDate')?.length === 10) {
-                      void trigger('expDate');
-                    }
-                  }
-                }}
-                onBlur={(e) => {
-                  if (e.target.value.trim().length > 0) {
-                    void trigger('mfgDate');
-                    if (watch('expDate')?.length === 10) {
-                      void trigger('expDate');
-                    }
-                  }
-                }}
-                className={cn(
-                  'w-full px-3 py-2 text-xs font-mono rounded-lg border outline-none bg-white placeholder:text-slate-400 transition-all',
-                  errors.mfgDate
-                    ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20 text-slate-900'
-                    : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 text-slate-800'
-                )}
-              />
-              {errors.mfgDate && (
-                <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1 font-medium">
-                  <AlertCircle className="h-3 w-3 shrink-0" />
-                  <span>{errors.mfgDate.message}</span>
-                </p>
-              )}
-            </div>
-
-            <div id="expDate-container">
-              <label className="block text-xs font-bold text-slate-800 mb-1 flex items-center gap-1.5">
-                <Calendar className="h-3.5 w-3.5 text-navy-900" />
-                <span>Expiry Date (EXP Date) <span className="text-red-500">*</span></span>
-              </label>
-              <input
-                type="text"
-                inputMode="numeric"
-                maxLength={10}
-                placeholder="dd/mm/yyyy"
-                autoComplete="off"
-                id="expDate"
-                {...register('expDate')}
-                onChange={(e) => {
-                  const formatted = formatDigitsToDDMMYYYY(e.target.value);
-                  setValue('expDate', formatted, { shouldValidate: false, shouldDirty: true });
-                  clearErrors('expDate');
-                  if (formatted.length === 10) {
-                    void trigger('expDate');
-                  }
-                }}
-                onBlur={(e) => {
-                  if (e.target.value.trim().length > 0) {
-                    void trigger('expDate');
-                  }
-                }}
-                className={cn(
-                  'w-full px-3 py-2 text-xs font-mono rounded-lg border outline-none bg-white placeholder:text-slate-400 transition-all',
-                  errors.expDate
-                    ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20 text-slate-900'
-                    : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 text-slate-800'
-                )}
-              />
-              {errors.expDate && (
-                <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1 font-medium">
-                  <AlertCircle className="h-3 w-3 shrink-0" />
-                  <span>{errors.expDate.message}</span>
-                </p>
-              )}
-            </div>
-          </div>
-
-          {/* Section 7: Personnel & Traceability (Submitted By & Locked Received By) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div id="submittedBy-container">
-              <label className="block text-xs font-bold text-slate-800 mb-1 flex items-center gap-1.5">
-                <User className="h-3.5 w-3.5 text-navy-900" />
-                <span>Submitted By <span className="text-red-500">*</span></span>
-              </label>
-              <input
-                type="text"
-                id="submittedBy"
-                autoComplete="off"
-                {...register('submittedBy')}
-                className={cn(
-                  'w-full px-3 py-2 text-xs rounded-lg border outline-none transition-all',
-                  errors.submittedBy
-                    ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20 text-slate-900'
-                    : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 bg-white text-slate-800'
-                )}
-              />
-              {errors.submittedBy && (
-                <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1 font-medium">
-                  <AlertCircle className="h-3 w-3 shrink-0" />
-                  <span>{errors.submittedBy.message}</span>
-                </p>
-              )}
-            </div>
-
-            <div id="receivedBy-container">
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                  <ShieldCheck className="h-3.5 w-3.5 text-teal-700" />
-                  <span>Received By <span className="text-red-500">*</span></span>
-                </label>
-                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-teal-700 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200">
-                  <Lock className="h-2.5 w-2.5" />
-                  <span>Session Locked</span>
-                </span>
-              </div>
-              <input
-                type="text"
-                id="receivedBy"
-                readOnly
-                tabIndex={-1}
-                autoComplete="off"
-                {...register('receivedBy')}
-                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 bg-slate-100 text-slate-700 font-semibold cursor-not-allowed outline-none"
-              />
-              {errors.receivedBy && (
-                <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1 font-medium">
-                  <AlertCircle className="h-3 w-3 shrink-0" />
-                  <span>{errors.receivedBy.message}</span>
-                </p>
-              )}
-            </div>
-          </div>
-
-          {/* Section 8: Testing Priority */}
-          <div id="priority-container">
-            <div className="flex items-center justify-between mb-1">
-              <label className="block text-xs font-bold text-slate-800">
-                Priority <span className="text-red-500">*</span>
-              </label>
-              {watchedPriority && (
-                <span
-                  className={cn(
-                    'px-2 py-0.5 rounded text-[10px] font-bold font-mono border',
-                    watchedPriority === 'URGENT' || watchedPriority === 'STAT'
-                      ? 'bg-amber-100 text-amber-800 border-amber-300 animate-pulse'
-                      : 'bg-blue-100 text-blue-800 border-blue-300'
-                  )}
-                >
-                  {watchedPriority === 'URGENT' || watchedPriority === 'STAT'
-                    ? '1 Hr - 2 Days'
-                    : '5 - 15 Days'}
-                </span>
-              )}
-            </div>
-            <select
-              id="priority"
-              {...register('priority')}
-              className={cn(
-                'w-full px-3 py-2 text-xs rounded-lg border outline-none bg-white font-medium transition-all',
-                !watchedPriority ? 'text-slate-400' : 'text-slate-800',
-                errors.priority
-                  ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20'
-                  : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900'
-              )}
-            >
-              <option value="" disabled>
-                Select Priority...
-              </option>
-              <option value="ROUTINE" className="text-slate-800">Routine (5 - 15 Days)</option>
-              <option value="URGENT" className="text-slate-800">Urgent (1 Hr - 2 Days)</option>
-            </select>
-            {errors.priority && (
-              <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1 font-medium">
-                <AlertCircle className="h-3 w-3 shrink-0" />
-                <span>{errors.priority.message}</span>
-              </p>
-            )}
-          </div>
-
-          {/* Priority SLA Turnaround Notice (Shown once Priority is selected) */}
-          {watchedPriority && (
-            <div
-              className={cn(
-                'p-3 rounded-xl border flex items-center justify-between gap-3 text-xs transition-all',
-                watchedPriority === 'URGENT' || watchedPriority === 'STAT'
-                  ? 'bg-amber-50/90 border-amber-300 text-amber-950 shadow-2xs'
-                  : 'bg-blue-50/80 border-blue-200 text-blue-950'
-              )}
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
+                {/* Section 4: Lab Subsection (Semi Basics vs Formulation), Stage / Category, Batch / Lot No., Quantity & Units */}
                 <div
+                  id="section-container"
                   className={cn(
-                    'h-8 w-8 rounded-lg flex items-center justify-center shrink-0 font-bold',
-                    watchedPriority === 'URGENT' || watchedPriority === 'STAT'
-                      ? 'bg-amber-500 text-white animate-pulse'
-                      : 'bg-blue-600 text-white'
+                    'p-3 rounded-xl bg-gradient-to-r from-slate-50 to-blue-50/40 border space-y-2',
+                    errors.section ? 'border-red-400 bg-red-50/20' : 'border-slate-200/90'
                   )}
                 >
-                  {watchedPriority === 'URGENT' || watchedPriority === 'STAT' ? (
-                    <AlertTriangle className="h-4 w-4" />
-                  ) : (
-                    <Clock className="h-4 w-4" />
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                      <Layers className="h-4 w-4 text-blue-600" />
+                      <span>Laboratory Section</span>
+                      <span className="text-red-500">*</span>
+                    </label>
+                    <span
+                      className={cn(
+                        'text-[11px] font-semibold px-2 py-0.5 rounded-md border',
+                        selectedSection === 'semi-base' || selectedSection === 'formulation'
+                          ? 'text-blue-700 bg-blue-100/60 border-blue-200/60'
+                          : 'text-slate-500 bg-white border-slate-200'
+                      )}
+                    >
+                      {selectedSection === 'semi-base'
+                        ? 'Semi Basics Active'
+                        : selectedSection === 'formulation'
+                          ? 'Formulation Active'
+                          : 'Select Section'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (selectedSection !== 'semi-base') {
+                          setSelectedSection('semi-base');
+                          setValue('section', 'semi-base', { shouldValidate: true, shouldDirty: true });
+                          setValue('sampleType', '', { shouldValidate: false });
+                          setValue('customStage', '');
+                        }
+                      }}
+                      className={cn(
+                        'px-3 py-2 rounded-xl text-xs font-bold transition-all border flex items-center justify-center gap-2 cursor-pointer',
+                        selectedSection === 'semi-base'
+                          ? 'bg-blue-600 text-white border-blue-600 shadow-xs ring-2 ring-blue-500/20'
+                          : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
+                      )}
+                    >
+                      <Layers className="h-3.5 w-3.5" />
+                      <span>1. Semi Basics (In-Process / Bulk)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (selectedSection !== 'formulation') {
+                          setSelectedSection('formulation');
+                          setValue('section', 'formulation', { shouldValidate: true, shouldDirty: true });
+                          setValue('sampleType', '', { shouldValidate: false });
+                          setValue('customStage', '');
+                        }
+                      }}
+                      className={cn(
+                        'px-3 py-2 rounded-xl text-xs font-bold transition-all border flex items-center justify-center gap-2 cursor-pointer',
+                        selectedSection === 'formulation'
+                          ? 'bg-blue-600 text-white border-blue-600 shadow-xs ring-2 ring-blue-500/20'
+                          : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
+                      )}
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      <span>2. Formulation (Finished Product)</span>
+                    </button>
+                  </div>
+                  {errors.section && (
+                    <p className="text-[11px] text-red-600 flex items-center gap-1 font-medium">
+                      <AlertCircle className="h-3 w-3 shrink-0" />
+                      <span>{errors.section.message}</span>
+                    </p>
                   )}
                 </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="font-bold text-slate-900">
-                      {watchedPriority === 'URGENT' || watchedPriority === 'STAT'
-                        ? 'Urgent Fast-Track Testing Target (1 Hr - 2 Days)'
-                        : 'Standard Routine Testing Target (5 - 15 Days)'}
-                    </span>
-                    {(watchedPriority === 'URGENT' || watchedPriority === 'STAT') && (
-                      <span className="px-1.5 py-0.2 rounded text-[9px] font-bold uppercase tracking-wider bg-amber-600 text-white">
-                        Analyst Alert Active
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {/* Stage / Type */}
+                  <div id="sampleType-container">
+                    <label className="block text-xs font-bold text-slate-800 mb-1">
+                      {selectedSection === 'semi-base'
+                        ? 'Semi Basics Category'
+                        : selectedSection === 'formulation'
+                          ? 'Formulation Category'
+                          : 'Category'}{' '}
+                      <span className="text-red-500">*</span>
+                    </label>
+                    <select
+                      id="sampleType"
+                      {...register('sampleType')}
+                      disabled={!selectedSection}
+                      className={cn(
+                        'w-full px-2.5 py-2 text-xs rounded-lg border outline-none bg-white font-medium transition-all',
+                        !watchedSampleType ? 'text-slate-400' : 'text-slate-800',
+                        !selectedSection && 'bg-slate-100 cursor-not-allowed',
+                        errors.sampleType
+                          ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20'
+                          : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900'
+                      )}
+                    >
+                      <option value="" disabled>
+                        {selectedSection ? 'Select Category...' : 'Select Section first...'}
+                      </option>
+                      {(selectedSection === 'semi-base'
+                        ? SEMI_BASE_STAGES
+                        : selectedSection === 'formulation'
+                          ? FORMULATION_STAGES
+                          : []
+                      ).map((stg) => (
+                        <option key={stg} value={stg} className="text-slate-800">
+                          {stg}
+                        </option>
+                      ))}
+                    </select>
+                    {errors.sampleType && (
+                      <p className="text-[11px] text-red-600 mt-1 font-medium">
+                        {errors.sampleType.message}
+                      </p>
+                    )}
+
+                    {/* When "Other" is selected, render manual text input */}
+                    {watchedSampleType === 'Other' && (
+                      <div className="mt-2 animate-in fade-in duration-150" id="customStage-container">
+                        <label className="block text-[10px] font-bold text-blue-700 mb-0.5">
+                          Specify Custom Stage <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          id="customStage"
+                          autoComplete="off"
+                          {...register('customStage')}
+                          placeholder="Enter stage name"
+                          className={cn(
+                            'w-full px-2.5 py-1.5 text-xs rounded-lg border outline-none font-medium text-slate-900',
+                            errors.customStage
+                              ? 'border-red-500 focus:border-red-500 bg-red-50/20'
+                              : 'border-blue-400 bg-blue-50/40 focus:border-blue-600'
+                          )}
+                        />
+                        {errors.customStage && (
+                          <p className="text-[10px] text-red-600 mt-0.5">
+                            {errors.customStage.message}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Batch / Lot No. */}
+                  <div id="lotNumber-container">
+                    <label className="block text-xs font-bold text-slate-800 mb-1">
+                      Batch No. / Lot No. <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      id="lotNumber"
+                      autoComplete="off"
+                      {...register('lotNumber')}
+                      onChange={(e) => {
+                        setValue('lotNumber', e.target.value.toUpperCase(), { shouldValidate: true, shouldDirty: true });
+                      }}
+                      className={cn(
+                        'w-full px-2.5 py-2 text-xs font-mono uppercase rounded-lg border outline-none transition-all',
+                        errors.lotNumber
+                          ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20 text-slate-900'
+                          : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 bg-white text-slate-800'
+                      )}
+                    />
+                    {errors.lotNumber && (
+                      <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1 font-medium">
+                        <AlertCircle className="h-3 w-3 shrink-0" />
+                        <span>{errors.lotNumber.message}</span>
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Qty. of Sample */}
+                  <div id="sampleQty-container">
+                    <label className="block text-xs font-bold text-slate-800 mb-1">
+                      Qty. of Sample <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="number"
+                      id="sampleQty"
+                      autoComplete="off"
+                      step="any"
+                      min="0.01"
+                      {...register('sampleQty')}
+                      className={cn(
+                        'w-full px-2.5 py-2 text-xs font-mono rounded-lg border outline-none transition-all',
+                        errors.sampleQty
+                          ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20 text-slate-900'
+                          : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 bg-white text-slate-800'
+                      )}
+                    />
+                    {errors.sampleQty && (
+                      <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1 font-medium">
+                        <AlertCircle className="h-3 w-3 shrink-0" />
+                        <span>{errors.sampleQty.message}</span>
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Quantity Unit */}
+                  <div id="unit-container">
+                    <label className="block text-xs font-bold text-slate-800 mb-1">
+                      Quantity Unit <span className="text-red-500">*</span>
+                    </label>
+                    <select
+                      id="unit"
+                      {...register('unit')}
+                      className={cn(
+                        'w-full px-2.5 py-2 text-xs rounded-lg border outline-none bg-white font-medium transition-all',
+                        !watchedUnit ? 'text-slate-400' : 'text-slate-800',
+                        errors.unit
+                          ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20'
+                          : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900'
+                      )}
+                    >
+                      <option value="" disabled>
+                        Select Unit...
+                      </option>
+                      <option value="tablets" className="text-slate-800">Tablets</option>
+                      <option value="capsules" className="text-slate-800">Capsules</option>
+                      <option value="kg" className="text-slate-800">Kilograms (kg)</option>
+                      <option value="g" className="text-slate-800">Grams (g)</option>
+                      <option value="L" className="text-slate-800">Liters (L)</option>
+                      <option value="mL" className="text-slate-800">Milliliters (mL)</option>
+                      <option value="vials" className="text-slate-800">Vials</option>
+                      <option value="ampoules" className="text-slate-800">Ampoules</option>
+                      <option value="strips" className="text-slate-800">Strips</option>
+                      <option value="Other" className="text-slate-800">Other</option>
+                    </select>
+                    {errors.unit && (
+                      <p className="text-[11px] text-red-600 mt-1 font-medium">
+                        {errors.unit.message}
+                      </p>
+                    )}
+
+                    {/* When "Other" is selected, render manual text input */}
+                    {watchedUnit === 'Other' && (
+                      <div className="mt-2 animate-in fade-in duration-150" id="customUnit-container">
+                        <label className="block text-[10px] font-bold text-blue-700 mb-0.5">
+                          Specify Custom Unit <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          id="customUnit"
+                          autoComplete="off"
+                          {...register('customUnit')}
+                          placeholder="Enter custom unit"
+                          className={cn(
+                            'w-full px-2.5 py-1.5 text-xs rounded-lg border outline-none font-medium text-slate-900',
+                            errors.customUnit
+                              ? 'border-red-500 focus:border-red-500 bg-red-50/20'
+                              : 'border-blue-400 bg-blue-50/40 focus:border-blue-600'
+                          )}
+                        />
+                        {errors.customUnit && (
+                          <p className="text-[10px] text-red-600 mt-0.5">
+                            {errors.customUnit.message}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Section 5: Dates with Validation (Never accept expiry earlier than manufacturing) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
+                  <div id="mfgDate-container">
+                    <label className="block text-xs font-bold text-slate-800 mb-1 flex items-center gap-1.5">
+                      <Calendar className="h-3.5 w-3.5 text-navy-900" />
+                      <span>Manufacturing Date (MFG Date) <span className="text-red-500">*</span></span>
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={10}
+                      placeholder="dd/mm/yyyy"
+                      autoComplete="off"
+                      id="mfgDate"
+                      {...register('mfgDate')}
+                      onChange={(e) => {
+                        const formatted = formatDigitsToDDMMYYYY(e.target.value);
+                        setValue('mfgDate', formatted, { shouldValidate: false, shouldDirty: true });
+                        clearErrors('mfgDate');
+                        if (formatted.length === 10) {
+                          void trigger('mfgDate');
+                          if (watch('expDate')?.length === 10) {
+                            void trigger('expDate');
+                          }
+                        }
+                      }}
+                      onBlur={(e) => {
+                        if (e.target.value.trim().length > 0) {
+                          void trigger('mfgDate');
+                          if (watch('expDate')?.length === 10) {
+                            void trigger('expDate');
+                          }
+                        }
+                      }}
+                      className={cn(
+                        'w-full px-3 py-2 text-xs font-mono rounded-lg border outline-none bg-white placeholder:text-slate-400 transition-all',
+                        errors.mfgDate
+                          ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20 text-slate-900'
+                          : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 text-slate-800'
+                      )}
+                    />
+                    {errors.mfgDate && (
+                      <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1 font-medium">
+                        <AlertCircle className="h-3 w-3 shrink-0" />
+                        <span>{errors.mfgDate.message}</span>
+                      </p>
+                    )}
+                  </div>
+
+                  <div id="expDate-container">
+                    <label className="block text-xs font-bold text-slate-800 mb-1 flex items-center gap-1.5">
+                      <Calendar className="h-3.5 w-3.5 text-navy-900" />
+                      <span>Expiry Date (EXP Date) <span className="text-red-500">*</span></span>
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={10}
+                      placeholder="dd/mm/yyyy"
+                      autoComplete="off"
+                      id="expDate"
+                      {...register('expDate')}
+                      onChange={(e) => {
+                        const formatted = formatDigitsToDDMMYYYY(e.target.value);
+                        setValue('expDate', formatted, { shouldValidate: false, shouldDirty: true });
+                        clearErrors('expDate');
+                        if (formatted.length === 10) {
+                          void trigger('expDate');
+                        }
+                      }}
+                      onBlur={(e) => {
+                        if (e.target.value.trim().length > 0) {
+                          void trigger('expDate');
+                        }
+                      }}
+                      className={cn(
+                        'w-full px-3 py-2 text-xs font-mono rounded-lg border outline-none bg-white placeholder:text-slate-400 transition-all',
+                        errors.expDate
+                          ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20 text-slate-900'
+                          : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 text-slate-800'
+                      )}
+                    />
+                    {errors.expDate && (
+                      <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1 font-medium">
+                        <AlertCircle className="h-3 w-3 shrink-0" />
+                        <span>{errors.expDate.message}</span>
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Section 7: Personnel & Traceability (Submitted By & Locked Received By) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div id="submittedBy-container">
+                    <label className="block text-xs font-bold text-slate-800 mb-1 flex items-center gap-1.5">
+                      <User className="h-3.5 w-3.5 text-navy-900" />
+                      <span>Submitted By <span className="text-red-500">*</span></span>
+                    </label>
+                    <input
+                      type="text"
+                      id="submittedBy"
+                      autoComplete="off"
+                      {...register('submittedBy')}
+                      className={cn(
+                        'w-full px-3 py-2 text-xs rounded-lg border outline-none transition-all',
+                        errors.submittedBy
+                          ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20 text-slate-900'
+                          : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 bg-white text-slate-800'
+                      )}
+                    />
+                    {errors.submittedBy && (
+                      <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1 font-medium">
+                        <AlertCircle className="h-3 w-3 shrink-0" />
+                        <span>{errors.submittedBy.message}</span>
+                      </p>
+                    )}
+                  </div>
+
+                  <div id="receivedBy-container">
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                        <ShieldCheck className="h-3.5 w-3.5 text-teal-700" />
+                        <span>Received By <span className="text-red-500">*</span></span>
+                      </label>
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-teal-700 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200">
+                        <Lock className="h-2.5 w-2.5" />
+                        <span>Session Locked</span>
+                      </span>
+                    </div>
+                    <input
+                      type="text"
+                      id="receivedBy"
+                      readOnly
+                      tabIndex={-1}
+                      autoComplete="off"
+                      {...register('receivedBy')}
+                      className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 bg-slate-100 text-slate-700 font-semibold cursor-not-allowed outline-none"
+                    />
+                    {errors.receivedBy && (
+                      <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1 font-medium">
+                        <AlertCircle className="h-3 w-3 shrink-0" />
+                        <span>{errors.receivedBy.message}</span>
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Section 8: Testing Priority */}
+                <div id="priority-container">
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-bold text-slate-800">
+                      Priority <span className="text-red-500">*</span>
+                    </label>
+                    {watchedPriority && (
+                      <span
+                        className={cn(
+                          'px-2 py-0.5 rounded text-[10px] font-bold font-mono border',
+                          watchedPriority === 'URGENT' || watchedPriority === 'STAT'
+                            ? 'bg-amber-100 text-amber-800 border-amber-300 animate-pulse'
+                            : 'bg-blue-100 text-blue-800 border-blue-300'
+                        )}
+                      >
+                        {watchedPriority === 'URGENT' || watchedPriority === 'STAT'
+                          ? '1 Hr - 2 Days'
+                          : '5 - 15 Days'}
                       </span>
                     )}
                   </div>
-                  {(watchedPriority === 'URGENT' || watchedPriority === 'STAT') && (
-                    <p className="text-[11px] text-amber-800 mt-0.5">
-                      Live notification and top header alert will be sent directly to the QC Analyst and Administration.
+                  <select
+                    id="priority"
+                    {...register('priority')}
+                    className={cn(
+                      'w-full px-3 py-2 text-xs rounded-lg border outline-none bg-white font-medium transition-all',
+                      !watchedPriority ? 'text-slate-400' : 'text-slate-800',
+                      errors.priority
+                        ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20'
+                        : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900'
+                    )}
+                  >
+                    <option value="" disabled>
+                      Select Priority...
+                    </option>
+                    <option value="ROUTINE" className="text-slate-800">Routine (5 - 15 Days)</option>
+                    <option value="URGENT" className="text-slate-800">Urgent (1 Hr - 2 Days)</option>
+                  </select>
+                  {errors.priority && (
+                    <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1 font-medium">
+                      <AlertCircle className="h-3 w-3 shrink-0" />
+                      <span>{errors.priority.message}</span>
                     </p>
                   )}
                 </div>
-              </div>
-              <div className="text-right shrink-0">
-                <span
-                  className={cn(
-                    'inline-flex items-center px-3 py-1.5 rounded-lg font-mono font-bold text-xs shadow-2xs',
-                    watchedPriority === 'URGENT' || watchedPriority === 'STAT'
-                      ? 'bg-amber-500 text-white animate-pulse'
-                      : 'bg-blue-600 text-white'
-                  )}
-                >
-                  {watchedPriority === 'URGENT' || watchedPriority === 'STAT'
-                    ? '1 Hr - 2 Days'
-                    : '5 - 15 Days'}
-                </span>
-              </div>
-            </div>
-          )}
 
-          {/* Footer Actions */}
-          <div className="flex items-center justify-between pt-3.5 border-t border-slate-200">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleExitAndReset}
-              disabled={isSubmitting || createMutation.isPending}
-              className="text-xs border-slate-300 text-slate-700 cursor-pointer"
-            >
-              Cancel
-            </Button>
-
-            <div className="flex items-center gap-2">
-              <Button
-                type="submit"
-                variant="primary"
-                disabled={isSubmitting || createMutation.isPending || idCheckStatus === 'duplicate'}
-                className="bg-navy-900 hover:bg-navy-800 text-white font-semibold text-xs shadow-xs cursor-pointer px-4 py-2"
-              >
-                {isSubmitting || createMutation.isPending ? (
-                  <div className="flex items-center gap-2">
-                    <div className="h-3.5 w-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    <span>Submitting to PostgreSQL...</span>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-1.5">
-                    <Sparkles className="h-3.5 w-3.5 text-teal-400 mr-1" />
-                    <span>Review & Confirm Details</span>
+                {/* Priority SLA Turnaround Notice (Shown once Priority is selected) */}
+                {watchedPriority && (
+                  <div
+                    className={cn(
+                      'p-3 rounded-xl border flex items-center justify-between gap-3 text-xs transition-all',
+                      watchedPriority === 'URGENT' || watchedPriority === 'STAT'
+                        ? 'bg-amber-50/90 border-amber-300 text-amber-950 shadow-2xs'
+                        : 'bg-blue-50/80 border-blue-200 text-blue-950'
+                    )}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div
+                        className={cn(
+                          'h-8 w-8 rounded-lg flex items-center justify-center shrink-0 font-bold',
+                          watchedPriority === 'URGENT' || watchedPriority === 'STAT'
+                            ? 'bg-amber-500 text-white animate-pulse'
+                            : 'bg-blue-600 text-white'
+                        )}
+                      >
+                        {watchedPriority === 'URGENT' || watchedPriority === 'STAT' ? (
+                          <AlertTriangle className="h-4 w-4" />
+                        ) : (
+                          <Clock className="h-4 w-4" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-bold text-slate-900">
+                            {watchedPriority === 'URGENT' || watchedPriority === 'STAT'
+                              ? 'Urgent Fast-Track Testing Target (1 Hr - 2 Days)'
+                              : 'Standard Routine Testing Target (5 - 15 Days)'}
+                          </span>
+                          {(watchedPriority === 'URGENT' || watchedPriority === 'STAT') && (
+                            <span className="px-1.5 py-0.2 rounded text-[9px] font-bold uppercase tracking-wider bg-amber-600 text-white">
+                              Analyst Alert Active
+                            </span>
+                          )}
+                        </div>
+                        {(watchedPriority === 'URGENT' || watchedPriority === 'STAT') && (
+                          <p className="text-[11px] text-amber-800 mt-0.5">
+                            Live notification and top header alert will be sent directly to the QC Analyst and Administration.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span
+                        className={cn(
+                          'inline-flex items-center px-3 py-1.5 rounded-lg font-mono font-bold text-xs shadow-2xs',
+                          watchedPriority === 'URGENT' || watchedPriority === 'STAT'
+                            ? 'bg-amber-500 text-white animate-pulse'
+                            : 'bg-blue-600 text-white'
+                        )}
+                      >
+                        {watchedPriority === 'URGENT' || watchedPriority === 'STAT'
+                          ? '1 Hr - 2 Days'
+                          : '5 - 15 Days'}
+                      </span>
+                    </div>
                   </div>
                 )}
-              </Button>
+
+                {/* Footer Actions */}
+                <div className="flex items-center justify-between pt-3.5 border-t border-slate-200">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleExitAndReset}
+                    disabled={isSubmitting || createMutation.isPending}
+                    className="text-xs border-slate-300 text-slate-700 cursor-pointer"
+                  >
+                    Cancel
+                  </Button>
+
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      disabled={isSubmitting || createMutation.isPending || idCheckStatus === 'duplicate'}
+                      className="bg-navy-900 hover:bg-navy-800 text-white font-semibold text-xs shadow-xs cursor-pointer px-4 py-2"
+                    >
+                      {isSubmitting || createMutation.isPending ? (
+                        <div className="flex items-center gap-2">
+                          <div className="h-3.5 w-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                          <span>Submitting to PostgreSQL...</span>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-1.5">
+                          <Sparkles className="h-3.5 w-3.5 text-teal-400 mr-1" />
+                          <span>Review & Confirm Details</span>
+                        </div>
+                      )}
+                    </Button>
+                  </div>
+                </div>
+              </form>
             </div>
-          </div>
-        </form>
-          </div>
           )}
         </main>
       </div>
@@ -1940,8 +2185,8 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
                     {selectedSection === 'formulation'
                       ? 'Product / Formulation Name:'
                       : selectedSection === 'semi-base'
-                      ? 'Material / Bulk Name:'
-                      : 'Material / Product Name:'}
+                        ? 'Material / Bulk Name:'
+                        : 'Material / Product Name:'}
                   </span>
                   <span className="font-bold text-slate-900 text-right max-w-[220px] truncate">{pendingConfirmationData.nomenclature}</span>
                 </div>
@@ -1955,8 +2200,8 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
                     {selectedLab === 'PENICILLIN'
                       ? 'Penicillin Lab'
                       : selectedLab === 'CEPHALOSPORIN'
-                      ? 'Cephalosporin Lab'
-                      : 'General Lab'}
+                        ? 'Cephalosporin Lab'
+                        : 'General Lab'}
                   </span>
                 </div>
                 <div className="flex items-center justify-between border-b border-slate-200 pb-2">
@@ -2118,8 +2363,8 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
           (watchedLab === 'PENICILLIN'
             ? 'Penicillin Lab'
             : watchedLab === 'CEPHALOSPORIN'
-            ? 'Cephalosporin Lab'
-            : 'General Lab')
+              ? 'Cephalosporin Lab'
+              : 'General Lab')
         }
         sectionName={
           completedSample?.sectionName ||

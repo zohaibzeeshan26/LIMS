@@ -312,7 +312,9 @@ function TaskAssignmentPageInner() {
     const r = (a.role || '').toUpperCase();
     const roleLabel =
       r === 'DEPUTY_MANAGER'
-        ? 'Deputy Manager'
+        ? a.lab === 'CEPHALOSPORIN'
+          ? 'Manager'
+          : 'Deputy Manager'
         : r === 'ASSISTANT_MANAGER' || r === 'SHIFT_INCHARGE'
         ? 'Assistant Manager'
         : r === 'TESTING_ANALYST'
@@ -325,7 +327,8 @@ function TaskAssignmentPageInner() {
         ? 'Penicillin Lab'
         : 'General Lab';
     const handle = a.username ? `@${a.username}` : a.employeeId || a.name;
-    return `${handle} — ${a.name} (${roleLabel} • ${labLabel})`;
+    const isSelf = a.id === user?.id || (a.username && a.username.toLowerCase() === (user?.username || '').toLowerCase());
+    return `${handle} — ${a.name} (${roleLabel} • ${labLabel})${isSelf ? ' [Self]' : ''}`;
   };
 
   // Row-level Sample Assignment Modal State

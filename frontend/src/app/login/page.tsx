@@ -39,7 +39,9 @@ function formatQuickRoleLabel(role: string, displayTitle?: string | null, lab?: 
       : r === 'MANAGER' || r === 'QC_MANAGER'
       ? 'QC Manager'
       : r === 'DEPUTY_MANAGER'
-      ? 'Deputy Manager'
+      ? lab === 'CEPHALOSPORIN'
+        ? 'Manager'
+        : 'Deputy Manager'
       : r === 'ASSISTANT_MANAGER'
       ? 'Assistant Manager'
       : r === 'DOCUMENTATION_MANAGER'
@@ -89,7 +91,7 @@ const PENICILLIN_DEMO_ACCOUNTS = [
 ];
 
 const CEPHALOSPORIN_DEMO_ACCOUNTS = [
-  { role: 'Deputy Manager (Cephalosporin)', name: 'Shahbaz', id: 'shahbaz.ceph', pass: 'admin123', color: 'border-sky-300 text-sky-700 bg-sky-50' },
+  { role: 'Manager (Cephalosporin)', name: 'Shahbaz', id: 'shahbaz.ceph', pass: 'admin123', color: 'border-sky-300 text-sky-700 bg-sky-50' },
   { role: 'Sample Intake / Tech (Cephalosporin)', name: 'Nadeem', id: 'nadeem.ceph', pass: 'admin123', color: 'border-amber-300 text-amber-700 bg-amber-50' },
   { role: 'QC Analyst (Cephalosporin)', name: 'Ehsan', id: 'ehsan.ceph', pass: 'admin123', color: 'border-emerald-300 text-emerald-700 bg-emerald-50' },
   { role: 'QC Analyst (Cephalosporin)', name: 'Aqsa', id: 'aqsa.ceph', pass: 'admin123', color: 'border-emerald-300 text-emerald-700 bg-emerald-50' },

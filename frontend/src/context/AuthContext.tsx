@@ -75,27 +75,11 @@ function syncUserWithDemo(u: User | null): User | null {
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<User | null>(() => {
-    if (typeof window !== 'undefined') {
-      const stored = getStoredUser<User>();
-      return syncUserWithDemo(stored);
-    }
-    return null;
-  });
-  const [token, setToken] = useState<string | null>(() => {
-    if (typeof window !== 'undefined') {
-      return getStoredToken();
-    }
-    return null;
-  });
-  const [isLoading, setIsLoading] = useState<boolean>(() => {
-    if (typeof window !== 'undefined') {
-      const storedToken = getStoredToken();
-      const storedUser = getStoredUser<User>();
-      return !(storedToken && storedUser);
-    }
-    return true;
-  });
+  // Initialize identically on SSR and client first render to prevent hydration mismatches;
+  // restoreSession() populates from localStorage/sessionStorage inside useEffect.
+  const [user, setUser] = useState<User | null>(null);
+  const [token, setToken] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [rememberedIdentifier, setRememberedIdentifier] = useState<string | null>(null);
   const [isLoggingOut, setIsLoggingOut] = useState<boolean>(false);
 

@@ -3,6 +3,7 @@ import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
 import { productsService } from '../services/products.service';
+import { prisma } from '../config/prisma';
 import { renderDocumentToHtml } from '../services/document-viewer.service';
 import { AppError } from '../middlewares/error.middleware';
 
@@ -108,6 +109,29 @@ function assertLabAccess(user: any, targetLab?: string | null): void {
 export class ProductsController {
   async getAllProducts(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
+      const rawCategory = req.query.category ? String(req.query.category).trim().toUpperCase() : '';
+      const isCatalogAll = rawCategory === 'ALL' || req.query.catalog === 'true';
+      if (rawCategory === 'API' || rawCategory === 'FORMULATION' || isCatalogAll) {
+        const search = req.query.search ? String(req.query.search).trim() : '';
+        const items = await prisma.masterCatalogProduct.findMany({
+          where: {
+            ...(isCatalogAll ? { category: { in: ['API', 'FORMULATION'] } } : { category: rawCategory }),
+            isActive: true,
+            ...(search
+              ? {
+                  OR: [
+                    { name: { contains: search, mode: 'insensitive' } },
+                    { eNumber: { contains: search, mode: 'insensitive' } },
+                  ],
+                }
+              : {}),
+          },
+          orderBy: { name: 'asc' },
+        });
+        res.json({ data: items, total: items.length });
+        return;
+      }
+
       const search = req.query.search as string | undefined;
       const searchBy = req.query.searchBy as string | undefined;
       const requestedLab = req.query.laboratory as string | undefined;

@@ -1284,182 +1284,37 @@ function TestingPageContent() {
 
                             {/* 12. Analyst Execution Actions */}
                             <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
-                              <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                                <button
-                                  type="button"
-                                  onClick={() => setCalcSampleId(sample.id)}
-                                  className="h-7 px-2.5 rounded-lg text-xs font-bold border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 inline-flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
-                                  title="Open Multi-Sheet Calculation Workbook"
-                                >
-                                  <FileSpreadsheet className="h-3 w-3 text-indigo-600" />
-                                  <span>Calculation Sheet</span>
-                                </button>
-
+                              <div className="flex items-center justify-end gap-1.5">
                                 {(() => {
                                   const excelSheets = ((sample as any).sampleCalcSheets || []) as any[];
                                   const doneCount = excelSheets.filter((s) =>
                                     ['SUBMITTED', 'CHECKED', 'APPROVED'].includes(s.status)
                                   ).length;
-                                  return (
-                                    <>
-                                      <button
-                                        type="button"
-                                        disabled={atmLoadingId === sample.id}
-                                        onClick={() => handleOpenViewAtm(sample)}
-                                        className="h-7 px-2.5 rounded-lg text-xs font-bold border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-800 inline-flex items-center gap-1 transition-colors cursor-pointer shadow-2xs disabled:opacity-50"
-                                        title="View Linked Master ATM PDF (Read-Only)"
-                                      >
-                                        <FileText className="h-3 w-3 text-teal-600" />
-                                        <span>{atmLoadingId === sample.id ? 'Loading...' : 'View ATM'}</span>
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => setWorkspaceSampleId(sample.id)}
-                                        className="h-7 px-2.5 rounded-lg text-xs font-bold border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 inline-flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
-                                        title="Open Embedded Excel Calculation Sheets & ATM Workspace"
-                                      >
-                                        <FileSpreadsheet className="h-3 w-3 text-emerald-600" />
-                                        <span>
-                                          Calculation Sheets{excelSheets.length > 0 ? ` (${doneCount}/${excelSheets.length})` : ''}
-                                        </span>
-                                      </button>
-                                    </>
-                                  );
-                                })()}
-
-                                {canViewDocs && (() => {
-                                  const statusStr = String(sample.status || '');
-                                  const isDone = isSampleCompletedStatus(statusStr);
-                                  const isInProgress = isSampleInProgressStatus(statusStr);
-
-                                  if (isDone) {
-                                    return (
-                                      <span className="h-7 px-2.5 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-300 inline-flex items-center gap-1 shadow-2xs">
-                                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                                        <span>Completed</span>
-                                      </span>
-                                    );
-                                  }
-
-                                  if (isInProgress) {
-                                    return (
-                                      <>
-                                        <span className="h-7 px-2 rounded-lg text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-300 inline-flex items-center gap-1.5 shadow-2xs">
-                                          <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-                                          <span>In Progress</span>
-                                        </span>
-                                        {canExecuteTesting && (
-                                          <Button
-                                            size="sm"
-                                            variant="primary"
-                                            onClick={() => handleOpenWorksheetModal(sample)}
-                                            className="h-7 text-xs bg-navy-900 hover:bg-navy-800 text-white font-semibold inline-flex items-center gap-1 cursor-pointer shadow-2xs"
-                                          >
-                                            <FileSpreadsheet className="h-3 w-3 text-teal-400" />
-                                            <span>Execute Test</span>
-                                          </Button>
-                                        )}
-                                      </>
-                                    );
-                                  }
-
-                                  if (!canExecuteTesting) {
-                                    return (
-                                      <span className="h-7 px-2 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200 inline-flex items-center">
-                                        View Only
-                                      </span>
-                                    );
-                                  }
-
-                                  return (
-                                    <Button
-                                      size="sm"
-                                      variant="primary"
-                                      onClick={async () => {
-                                        await handleExecuteAnalysis(sample);
-                                        handleOpenWorksheetModal(sample);
-                                      }}
-                                      disabled={executingSampleId === sample.id}
-                                      className="h-7 text-xs bg-navy-900 hover:bg-navy-800 text-white font-semibold inline-flex items-center gap-1 cursor-pointer shadow-2xs"
-                                    >
-                                      {executingSampleId === sample.id ? (
-                                        <Loader2 className="h-3 w-3 animate-spin text-teal-300" />
-                                      ) : (
-                                        <Play className="h-3 w-3 text-teal-400" />
-                                      )}
-                                      <span>Execute Test</span>
-                                    </Button>
-                                  );
-                                })()}
-
-                                <button
-                                  type="button"
-                                  onClick={() => setCalcSampleId(sample.id)}
-                                  className="h-7 px-2.5 rounded-lg text-xs font-bold border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 inline-flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
-                                  title="Open Multi-Sheet Calculation Workbook"
-                                >
-                                  <FileSpreadsheet className="h-3 w-3 text-indigo-600" />
-                                  <span>Calculation Sheet</span>
-                                </button>
-
-                                {(() => {
-                                  const excelSheets = ((sample as any).sampleCalcSheets || []) as any[];
-                                  const doneCount = excelSheets.filter((s) =>
-                                    ['SUBMITTED', 'CHECKED', 'APPROVED'].includes(s.status)
-                                  ).length;
-                                  return (
-                                    <>
-                                      <button
-                                        type="button"
-                                        disabled={atmLoadingId === sample.id}
-                                        onClick={() => handleOpenViewAtm(sample)}
-                                        className="h-7 px-2.5 rounded-lg text-xs font-bold border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-800 inline-flex items-center gap-1 transition-colors cursor-pointer shadow-2xs disabled:opacity-50"
-                                        title="View Linked Master ATM PDF (Read-Only)"
-                                      >
-                                        <FileText className="h-3 w-3 text-teal-600" />
-                                        <span>{atmLoadingId === sample.id ? 'Loading...' : 'View ATM'}</span>
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => setWorkspaceSampleId(sample.id)}
-                                        className="h-7 px-2.5 rounded-lg text-xs font-bold border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 inline-flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
-                                        title="Open Embedded Excel Calculation Sheets & ATM Workspace"
-                                      >
-                                        <FileSpreadsheet className="h-3 w-3 text-emerald-600" />
-                                        <span>
-                                          Calculation Sheets{excelSheets.length > 0 ? ` (${doneCount}/${excelSheets.length})` : ''}
-                                        </span>
-                                      </button>
-                                    </>
-                                  );
-                                })()}
-
-                                {canViewDocs && (() => {
-                                  const rowProd = getProductForTest(sample);
-                                  const rowDocs = rowProd?.documents || [];
                                   return (
                                     <button
                                       type="button"
-                                      onClick={() => openMethodDocsForSample(sample)}
-                                      className="h-7 px-2 rounded-lg text-xs font-bold border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-800 inline-flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
-                                      title="View Product Specification & STP"
+                                      onClick={() => setWorkspaceSampleId(sample.id)}
+                                      className="h-7 px-2.5 rounded-lg text-xs font-bold border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 inline-flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
+                                      title="Open Linked Calculation Sheet Workbook"
                                     >
-                                      <FileText className="h-3 w-3 text-teal-600" />
-                                      <span>View STP{rowDocs.length > 0 ? ` (${rowDocs.length})` : ''}</span>
+                                      <FileSpreadsheet className="h-3 w-3 text-emerald-600" />
+                                      <span>
+                                        Calculation Sheet{excelSheets.length > 0 ? ` (${doneCount}/${excelSheets.length})` : ''}
+                                      </span>
                                     </button>
                                   );
                                 })()}
 
-                                {isAskprolItem && (
-                                  <Link
-                                    href={`/askprol?batchNumber=${batchLotText}&sampleCode=${sample.sampleCode}&stage=${sample.stageType || sample.sampleType}`}
-                                    className="h-7 px-2 rounded-lg text-xs font-bold bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-300 inline-flex items-center gap-1 transition-colors shadow-2xs"
-                                    title="Open official ATM-003 testing worksheet"
-                                  >
-                                    <Beaker className="h-3 w-3 text-purple-600" />
-                                    <span>ATM-003</span>
-                                  </Link>
-                                )}
+                                <button
+                                  type="button"
+                                  disabled={atmLoadingId === sample.id}
+                                  onClick={() => handleOpenViewAtm(sample)}
+                                  className="h-7 px-2.5 rounded-lg text-xs font-bold border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-800 inline-flex items-center gap-1 transition-colors cursor-pointer shadow-2xs disabled:opacity-50"
+                                  title="View Linked Master ATM PDF (Read-Only)"
+                                >
+                                  <FileText className="h-3 w-3 text-teal-600" />
+                                  <span>{atmLoadingId === sample.id ? 'Loading...' : 'View ATM'}</span>
+                                </button>
                               </div>
                             </td>
                           </tr>

@@ -619,6 +619,10 @@ function SidebarInner({ isOpen, onClose }: SidebarProps) {
                     ? 'Documentation Manager'
                     : userRole === 'LAB_TECHNICIAN'
                     ? 'Sample Intake'
+                    : userRole === 'DEPUTY_MANAGER' &&
+                      ((user?.assignedLab || '').toUpperCase().includes('CEPH') ||
+                        (user?.username || '').toLowerCase().includes('ceph'))
+                    ? 'Manager'
                     : userRole.replace(/_/g, ' '))} &bull; @{user?.username || 'user'}
                 </p>
               </div>

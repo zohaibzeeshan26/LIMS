@@ -2138,7 +2138,7 @@ function formatReceiverRoleLabel(rawName: string, role?: string | null): string 
   const r = (role || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
   if (r === 'LAB_TECHNICIAN' || r === 'SAMPLE_INTAKE' || r === 'SAMPLE_REGISTRATION' || r === 'SAMPLE_REGISTRATION_ANALYST') return 'Sample Intake';
   if (r === 'ASSISTANT_MANAGER' || r === 'SHIFT_INCHARGE') return 'Assistant Manager';
-  if (r === 'DEPUTY_MANAGER') return 'Deputy Manager';
+  if (r === 'DEPUTY_MANAGER') return rawName.toLowerCase().includes('shahbaz') ? 'Manager' : 'Deputy Manager';
   if (r === 'MANAGER' || r === 'QC_MANAGER') return 'QC Manager';
   if (r === 'HOD') return 'HOD';
   if (r === 'ADMIN') return 'Admin';

@@ -301,7 +301,12 @@ export function PortalHubView() {
                   if (r === 'ADMIN') return 'Admin';
                   if (r === 'HOD') return 'HOD';
                   if (r === 'MANAGER' || r === 'QC_MANAGER') return 'QC Manager';
-                  if (r === 'DEPUTY_MANAGER') return 'Deputy Manager';
+                  if (r === 'DEPUTY_MANAGER') {
+                    const isCeph =
+                      (user.assignedLab || '').toUpperCase().includes('CEPH') ||
+                      (user.username || '').toLowerCase().includes('ceph');
+                    return isCeph ? 'Manager' : 'Deputy Manager';
+                  }
                   if (r === 'ASSISTANT_MANAGER' || r === 'SHIFT_INCHARGE') return 'Assistant Manager';
                   if (r === 'DOCUMENTATION_MANAGER') return 'Documentation Manager';
                   return (user.role || 'Staff').replace(/_/g, ' ');
