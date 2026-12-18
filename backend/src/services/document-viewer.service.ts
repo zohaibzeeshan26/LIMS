@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { excelSheetService } from './excel-sheet.service';
 
 // Require mammoth and xlsx dynamically
 const mammoth = require('mammoth');
@@ -328,37 +329,86 @@ export async function renderDocumentToHtml(options: {
     }
   }
 
-  // 2. Handle Excel (.xlsx / .xls / .csv)
-  if (ext === '.xlsx' || ext === '.xls' || ext === '.csv') {
+  // 2. Handle Excel (.xlsx / .xlsm / .xls / .csv)
+  if (ext === '.xlsx' || ext === '.xlsm' || ext === '.xls' || ext === '.csv') {
     try {
-      const workbook = xlsx.readFile(filePath);
-      const sheetNames: string[] = workbook.SheetNames || [];
-
+      let sheetNames: string[] = [];
       let tabsHtml = '';
       let panelsHtml = '';
 
-      sheetNames.forEach((sheetName, index) => {
-        const sheet = workbook.Sheets[sheetName];
-        const sheetTableHtml = xlsx.utils.sheet_to_html(sheet);
-        const isActive = index === 0;
+      if (ext === '.xlsx' || ext === '.xlsm') {
+        const parsed = await excelSheetService.parseWorkbook(filePath);
+        sheetNames = parsed.sheets.map((s) => s.name);
+        parsed.sheets.forEach((ws, index) => {
+          const isActive = index === 0;
+          tabsHtml += `
+            <button
+              type="button"
+              class="sheet-tab-btn ${isActive ? 'active' : ''}"
+              onclick="switchSheetTab(${index})"
+              id="tab-btn-${index}"
+            >
+              📊 ${escapeHtml(ws.name)}
+            </button>
+          `;
 
-        tabsHtml += `
-          <button
-            type="button"
-            class="sheet-tab-btn ${isActive ? 'active' : ''}"
-            onclick="switchSheetTab(${index})"
-            id="tab-btn-${index}"
-          >
-            📊 ${escapeHtml(sheetName)}
-          </button>
-        `;
+          const rowsHtml = ws.cells
+            .map((row) => {
+              const tds = row
+                .map((cell) => {
+                  if (cell.hiddenByMerge) return '';
+                  const styles: string[] = ['border:1px solid #cbd5e1', 'padding:5px 8px'];
+                  if (cell.bgColor) styles.push(`background-color:${cell.bgColor}`);
+                  if (cell.textColor) styles.push(`color:${cell.textColor}`);
+                  if (cell.bold) styles.push('font-weight:700');
+                  if (cell.italic) styles.push('font-style:italic');
+                  if (cell.align) styles.push(`text-align:${cell.align}`);
+                  const colW = ws.colWidths[cell.col - 1];
+                  if (colW) styles.push(`min-width:${Math.max(64, Math.round(colW * 7))}px`);
+                  const valStr =
+                    cell.value === null || cell.value === undefined ? '' : escapeHtml(String(cell.value));
+                  const rs = cell.rowSpan && cell.rowSpan > 1 ? ` rowspan="${cell.rowSpan}"` : '';
+                  const cs = cell.colSpan && cell.colSpan > 1 ? ` colspan="${cell.colSpan}"` : '';
+                  return `<td${rs}${cs} style="${styles.join(';')}">${valStr}</td>`;
+                })
+                .join('');
+              return `<tr>${tds}</tr>`;
+            })
+            .join('');
 
-        panelsHtml += `
-          <div class="excel-sheet-panel ${isActive ? 'active' : ''}" id="sheet-panel-${index}">
-            ${sheetTableHtml}
-          </div>
-        `;
-      });
+          panelsHtml += `
+            <div class="excel-sheet-panel ${isActive ? 'active' : ''}" id="sheet-panel-${index}">
+              <table style="border-collapse:collapse;font-size:11.5px;background:#fff;">${rowsHtml}</table>
+            </div>
+          `;
+        });
+      } else {
+        const workbook = xlsx.readFile(filePath);
+        sheetNames = workbook.SheetNames || [];
+
+        sheetNames.forEach((sheetName, index) => {
+          const sheet = workbook.Sheets[sheetName];
+          const sheetTableHtml = xlsx.utils.sheet_to_html(sheet);
+          const isActive = index === 0;
+
+          tabsHtml += `
+            <button
+              type="button"
+              class="sheet-tab-btn ${isActive ? 'active' : ''}"
+              onclick="switchSheetTab(${index})"
+              id="tab-btn-${index}"
+            >
+              📊 ${escapeHtml(sheetName)}
+            </button>
+          `;
+
+          panelsHtml += `
+            <div class="excel-sheet-panel ${isActive ? 'active' : ''}" id="sheet-panel-${index}">
+              ${sheetTableHtml}
+            </div>
+          `;
+        });
+      }
 
       return `<!DOCTYPE html>
 <html lang="en">

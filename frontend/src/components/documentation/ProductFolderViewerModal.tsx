@@ -1201,10 +1201,11 @@ export function ProductFolderViewerModal({
                     href={productService.getDocumentDownloadUrl(activeViewingDoc.id)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 shadow-2xs transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white shadow-2xs transition-colors"
+                    title="Open or download the exact original uploaded file"
                   >
-                    <Download className="w-3.5 h-3.5 text-teal-600" />
-                    <span>Download</span>
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Open / Download Original File</span>
                   </a>
                   <button
                     onClick={() => setActiveViewingDoc(null)}
