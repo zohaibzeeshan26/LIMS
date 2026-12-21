@@ -158,10 +158,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const normalizedRole = (user.role || '').toUpperCase();
+  const normalizedRole = (user.role || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
   const isQcAnalystUser = normalizedRole === 'QC_ANALYST';
   const isSampleIntakeUser =
     normalizedRole === 'LAB_TECHNICIAN' ||
+    normalizedRole === 'REGISTRATION_ANALYST' ||
+    normalizedRole === 'SAMPLE_INTAKE' ||
     normalizedRole === 'SAMPLE_REGISTRATION' ||
     normalizedRole === 'SAMPLE_REGISTRATION_ANALYST' ||
     (user.username || '').toLowerCase() === 'reg.analyst';

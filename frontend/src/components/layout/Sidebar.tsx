@@ -182,7 +182,7 @@ function SidebarInner({ isOpen, onOpen, onClose }: SidebarProps) {
   }, [expeditedSamplesData, userAccess]);
 
   // Sidebar navigation items tailored to RBAC
-  const userRole = (user?.role || 'QC_ANALYST').toUpperCase();
+  const userRole = (user?.role || 'QC_ANALYST').trim().toUpperCase().replace(/[\s-]+/g, '_');
   const isSuperAdmin = userRole === 'SUPER_ADMIN';
 
   const canSeeDocTabs = canAccessDocumentationManagement(user?.role);
@@ -288,6 +288,8 @@ function SidebarInner({ isOpen, onOpen, onClose }: SidebarProps) {
   // Strictly filter menu items to only permitted modules for the active user
   const isSampleIntake =
     userRole === 'LAB_TECHNICIAN' ||
+    userRole === 'REGISTRATION_ANALYST' ||
+    userRole === 'SAMPLE_INTAKE' ||
     userRole === 'SAMPLE_REGISTRATION' ||
     userRole === 'SAMPLE_REGISTRATION_ANALYST' ||
     (user?.username || '').toLowerCase() === 'reg.analyst';

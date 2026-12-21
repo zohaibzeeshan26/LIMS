@@ -61,13 +61,22 @@ export function getRoleDashboardPath(user: UserRoutingInfo | null | undefined): 
   }
 
   // Analyst & Sr. Analyst -> Assigned Testing Work
-  if (role === 'ANALYST' || role === 'TESTING_ANALYST' || role === 'QC_ANALYST') {
+  if (
+    role === 'ANALYST' ||
+    role === 'TESTING_ANALYST' ||
+    role === 'QC_ANALYST' ||
+    role === 'SR_EXECUTIVE_ANALYST' ||
+    role === 'SENIOR_ANALYST' ||
+    role === 'SR_ANALYST'
+  ) {
     return '/testing';
   }
 
-  // Sample Intake (@reg.analyst / LAB_TECHNICIAN) -> Sample Registration
+  // Sample Intake (@reg.analyst / LAB_TECHNICIAN / REGISTRATION_ANALYST) -> Sample Registration
   if (
     role === 'LAB_TECHNICIAN' ||
+    role === 'REGISTRATION_ANALYST' ||
+    role === 'SAMPLE_INTAKE' ||
     role === 'SAMPLE_REGISTRATION' ||
     role === 'SAMPLE_REGISTRATION_ANALYST' ||
     (user.username || '').toLowerCase() === 'reg.analyst'

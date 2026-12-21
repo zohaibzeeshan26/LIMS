@@ -46,8 +46,22 @@ export class SampleCalcSheetsService {
 
   private async resolveProductForSample(sample: any) {
     if (sample.linkedProduct) return sample.linkedProduct;
-    const searchName = (sample.nomenclature || sample.materialName || '').trim();
     const lab = String(sample.laboratoryType || 'GENERAL').toUpperCase();
+
+    if (sample.masterCatalogProductId) {
+      const byMaster = await prisma.product.findFirst({
+        where: { masterCatalogProductId: sample.masterCatalogProductId, laboratory: lab },
+      });
+      if (byMaster) {
+        await prisma.sample.update({
+          where: { id: sample.id },
+          data: { productId: byMaster.id },
+        });
+        return byMaster;
+      }
+    }
+
+    const searchName = (sample.nomenclature || sample.materialName || '').trim();
     if (!searchName) return null;
 
     const matched = await prisma.product.findFirst({
@@ -166,10 +180,10 @@ export class SampleCalcSheetsService {
 
     const product = await this.resolveProductForSample(sample);
 
-    // Zero-duplication Master ATM lookup via productId + lab
-    let masterAtm: any = null;
+    // Zero-duplication Master ATM lookup via productId + lab (supports 1 or multiple ATM documents)
+    let masterAtms: any[] = [];
     if (product) {
-      masterAtm = await prisma.productDocument.findFirst({
+      masterAtms = await prisma.productDocument.findMany({
         where: {
           productId: product.id,
           isCurrent: true,
@@ -177,9 +191,10 @@ export class SampleCalcSheetsService {
           OR: [{ docType: 'ATM' }, { category: { contains: 'ATM', mode: 'insensitive' } }, { category: { contains: 'STP', mode: 'insensitive' } }],
           AND: [{ OR: [{ deleteStatus: null }, { deleteStatus: { notIn: ['DELETED', 'APPROVED'] } }] }],
         },
-        orderBy: { updatedAt: 'desc' },
+        orderBy: [{ createdAt: 'asc' }, { updatedAt: 'desc' }],
       });
     }
+    const masterAtm = masterAtms[0] || null;
 
     const sheets = await this.provisionSheetsForSample(sample.id);
 
@@ -187,6 +202,7 @@ export class SampleCalcSheetsService {
       sample,
       linkedProduct: product,
       masterAtm,
+      masterAtms,
       sheets,
     };
   }

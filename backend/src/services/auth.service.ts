@@ -110,10 +110,11 @@ export class AuthService {
         },
       },
     });
+    const normalizedRole = String(user.role || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
     const explicitKeys = (userWithAccess?.permissions || []).map((p) => p.permissionKey);
     const hasExplicitConfig =
       explicitKeys.length > 0 || (userWithAccess?.accessAuditsTarget?.length || 0) > 0;
-    const permissions = resolveEffectivePermissions(user.role, explicitKeys, hasExplicitConfig);
+    const permissions = resolveEffectivePermissions(normalizedRole as any, explicitKeys, hasExplicitConfig);
     const allowedLabs =
       userWithAccess?.allowedLabs && userWithAccess.allowedLabs.length > 0
         ? userWithAccess.allowedLabs
@@ -121,7 +122,7 @@ export class AuthService {
         ? [user.assignedLab]
         : [];
 
-    const payload = { sub: user.id, email: user.email, role: user.role };
+    const payload = { sub: user.id, email: user.email, role: normalizedRole };
     const accessToken = jwt.sign(payload, ENV.JWT_SECRET, {
       expiresIn: ENV.JWT_EXPIRES_IN as any,
     });
@@ -170,6 +171,7 @@ export class AuthService {
       expiresIn: ENV.JWT_EXPIRES_IN,
       user: {
         ...user,
+        role: normalizedRole as any,
         permissions,
         allowedLabs,
       },
@@ -201,7 +203,8 @@ export class AuthService {
       throw new AppError('Invalid refresh token signature', 403);
     }
 
-    const payload = { sub: user.id, email: user.email, role: user.role };
+    const normalizedRefreshRole = String(user.role || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
+    const payload = { sub: user.id, email: user.email, role: normalizedRefreshRole };
     const newAccessToken = jwt.sign(payload, ENV.JWT_SECRET, {
       expiresIn: ENV.JWT_EXPIRES_IN as any,
     });

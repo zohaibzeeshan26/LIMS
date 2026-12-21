@@ -149,6 +149,7 @@ export class ProductsController {
       }
       const laboratory = assignedLab !== 'ALL' ? assignedLab : requestedLab;
       const category = req.query.category as string | undefined;
+      const productCategory = req.query.productCategory as string | undefined;
       const fileType = req.query.fileType as string | undefined;
       const recentlyUpdated = req.query.recentlyUpdated === 'true';
       const pageParam = req.query.page ? parseInt(String(req.query.page), 10) : undefined;
@@ -162,6 +163,7 @@ export class ProductsController {
           searchBy,
           laboratory,
           category,
+          productCategory,
           fileType,
           recentlyUpdated,
         });
@@ -310,7 +312,7 @@ export class ProductsController {
     try {
       const rawProductId = req.body.productId || req.params.id;
       const productId = rawProductId ? String(rawProductId) : '';
-      const { title, versionNotes, laboratory, labName, category, docType, documentNumber, versionNumber, sheetOrder, testTitle } = req.body;
+      const { title, versionNotes, laboratory, labName, category, docType, documentNumber, versionNumber, sheetOrder, testTitle, masterCatalogProductId, productCategory } = req.body;
       const file = req.file;
 
       if (!productId) {
@@ -328,6 +330,8 @@ export class ProductsController {
 
       const document = await productsService.uploadDocument({
         productId,
+        masterCatalogProductId: masterCatalogProductId ? String(masterCatalogProductId) : undefined,
+        productCategory: productCategory ? String(productCategory) : undefined,
         title,
         versionNotes,
         laboratory: effectiveLab,

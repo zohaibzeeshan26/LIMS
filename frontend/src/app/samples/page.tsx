@@ -824,6 +824,7 @@ function SamplesPageInner() {
         'SAMPLE_INTAKE' as any,
         'SAMPLE_REGISTRATION' as any,
         'SAMPLE_REGISTRATION_ANALYST' as any,
+        'REGISTRATION_ANALYST' as any,
         'LAB_TECHNICIAN',
       ]}
       moduleName="Sample Registration & Accessioning"

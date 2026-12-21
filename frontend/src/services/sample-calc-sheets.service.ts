@@ -83,6 +83,14 @@ export interface SampleWorkspaceResponse {
     versionNumber?: string | null;
     mimeType?: string | null;
   } | null;
+  masterAtms?: Array<{
+    id: string;
+    title: string;
+    fileName: string;
+    documentNumber?: string | null;
+    versionNumber?: string | null;
+    mimeType?: string | null;
+  }>;
   sheets: SampleCalcSheetSummary[];
 }
 

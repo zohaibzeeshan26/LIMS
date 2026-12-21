@@ -43,7 +43,14 @@ export function RoleRouteGuard({ allowedRoles, requiredPermissions, children, mo
     return null;
   }
 
-  const userRole = (user?.role || 'QC_ANALYST') as Role;
+  const userRole = (user?.role || 'QC_ANALYST')
+    .toString()
+    .trim()
+    .toUpperCase()
+    .replace(/[\s-]+/g, '_') as Role;
+  const normalizedAllowed = allowedRoles.map((r) =>
+    String(r).trim().toUpperCase().replace(/[\s-]+/g, '_')
+  );
   const isSuperAdmin = userRole === 'SUPER_ADMIN';
   const isAdminOrHod = userRole === 'ADMIN' || (userRole as string) === 'HOD';
   const hasPermissionMatch = requiredPermissions && requiredPermissions.length > 0
@@ -52,8 +59,8 @@ export function RoleRouteGuard({ allowedRoles, requiredPermissions, children, mo
   const isAllowed =
     isSuperAdmin ||
     hasPermissionMatch ||
-    allowedRoles.includes(userRole) ||
-    (isAdminOrHod && (allowedRoles.includes('ADMIN') || allowedRoles.includes('SUPER_ADMIN')));
+    normalizedAllowed.includes(userRole) ||
+    (isAdminOrHod && (normalizedAllowed.includes('ADMIN') || normalizedAllowed.includes('SUPER_ADMIN')));
 
   if (!isAllowed) {
     return (

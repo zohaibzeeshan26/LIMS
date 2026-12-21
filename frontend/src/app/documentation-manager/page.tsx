@@ -4,6 +4,7 @@ import React, { useState, useMemo, useRef, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { api } from '@/lib/api';
 import { productService } from '@/services/product.service';
 import { Product, getUserLabAccess } from '@/types/lims';
 import { useAuth } from '@/context/AuthContext';
@@ -80,6 +81,12 @@ function DocumentationManagerContent() {
 
   // Form states
   const [selectedProductId, setSelectedProductId] = useState<string>('');
+  const [selectedMasterProductId, setSelectedMasterProductId] = useState<string>('');
+  const [docProductMode, setDocProductMode] = useState<'API' | 'FORMULATION' | 'CUSTOM'>('API');
+  const [masterDropdownOpen, setMasterDropdownOpen] = useState<boolean>(false);
+  const [masterSearchText, setMasterSearchText] = useState<string>('');
+  const [debouncedMasterSearch, setDebouncedMasterSearch] = useState<string>('');
+  const masterDropdownRef = useRef<HTMLDivElement>(null);
   const [productInput, setProductInput] = useState<string>('');
   const [selectedLab, setSelectedLab] = useState<string>('GENERAL');
   const [selectedCategory, setSelectedCategory] = useState<string>('');
@@ -119,6 +126,11 @@ function DocumentationManagerContent() {
   const resetUploadForm = () => {
     setProductInput('');
     setSelectedProductId('');
+    setSelectedMasterProductId('');
+    setDocProductMode('API');
+    setMasterDropdownOpen(false);
+    setMasterSearchText('');
+    setDebouncedMasterSearch('');
     setSelectedLab(isLabRestricted ? userLabAccess : 'GENERAL');
     setSelectedCategory('');
     setCustomCategory('');
@@ -140,6 +152,7 @@ function DocumentationManagerContent() {
   const [searchBy, setSearchBy] = useState<'ALL' | 'NAME' | 'DOC_NUMBER' | 'VERSION'>('ALL');
   const [labFilter, setLabFilter] = useState(isLabRestricted ? userLabAccess : 'ALL');
   const [docTypeFilter, setDocTypeFilter] = useState<string>('ALL');
+  const [productCategoryFilter, setProductCategoryFilter] = useState<'ALL' | 'API' | 'FORMULATION' | 'CUSTOM'>('ALL');
   const [recentlyUpdatedOnly, setRecentlyUpdatedOnly] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const ITEMS_PER_PAGE = 25;
@@ -184,6 +197,56 @@ function DocumentationManagerContent() {
 
   const [catalogLoading, setCatalogLoading] = useState(false);
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedMasterSearch(masterSearchText.trim());
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [masterSearchText]);
+
+  // Master Product Catalog (filtered by API | FORMULATION + debounced server search)
+  const { data: masterCatalogRes, isLoading: isMasterCatalogLoading } = useQuery({
+    queryKey: ['master-catalog-products', docProductMode, debouncedMasterSearch],
+    queryFn: () => {
+      const qs = new URLSearchParams({ category: docProductMode });
+      if (debouncedMasterSearch) qs.set('search', debouncedMasterSearch);
+      return api.get<{
+        data: Array<{
+          id: string;
+          name: string;
+          category: string;
+          eNumber?: string | null;
+          specification?: string | null;
+        }>;
+      }>(`/products?${qs.toString()}`);
+    },
+    enabled: uploadModalOpen && docProductMode !== 'CUSTOM',
+    staleTime: 30000,
+  });
+
+  const filteredMasterCatalog = useMemo(() => {
+    const items = masterCatalogRes?.data || [];
+    const q = masterSearchText.trim().toLowerCase();
+    if (!q) return items;
+    return items.filter(
+      (item) =>
+        item.name.toLowerCase().includes(q) ||
+        (item.eNumber && item.eNumber.toLowerCase().includes(q)) ||
+        (item.eNumber && `${item.eNumber} - ${item.name}`.toLowerCase().includes(q))
+    );
+  }, [masterCatalogRes, masterSearchText]);
+
+  useEffect(() => {
+    if (!masterDropdownOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (masterDropdownRef.current && !masterDropdownRef.current.contains(e.target as Node)) {
+        setMasterDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [masterDropdownOpen]);
+
   // Server-Side Paginated Products Query
   const {
     data: paginatedResponse,
@@ -200,6 +263,7 @@ function DocumentationManagerContent() {
       searchBy,
       labFilter,
       docTypeFilter,
+      productCategoryFilter,
       recentlyUpdatedOnly,
     ],
     queryFn: async () => {
@@ -212,6 +276,7 @@ function DocumentationManagerContent() {
           searchBy,
           laboratory: labFilter,
           category: docTypeFilter,
+          productCategory: productCategoryFilter,
           recentlyUpdated: recentlyUpdatedOnly,
         });
         return {
@@ -419,6 +484,10 @@ function DocumentationManagerContent() {
         const formData = new FormData();
         formData.append('file', selectedFile);
         formData.append('productId', resolvedProductId);
+        formData.append('productCategory', docProductMode);
+        if (docProductMode !== 'CUSTOM' && selectedMasterProductId) {
+          formData.append('masterCatalogProductId', selectedMasterProductId);
+        }
         formData.append('title', docTitle.trim() || `${cleanName} Document`);
         formData.append('laboratory', selectedLab);
         formData.append('labName', labLabel);
@@ -440,6 +509,10 @@ function DocumentationManagerContent() {
         const formData = new FormData();
         formData.append('file', firstCalc);
         formData.append('productId', resolvedProductId);
+        formData.append('productCategory', docProductMode);
+        if (docProductMode !== 'CUSTOM' && selectedMasterProductId) {
+          formData.append('masterCatalogProductId', selectedMasterProductId);
+        }
         formData.append('title', firstCalc.name.replace(/\.[^/.]+$/, ''));
         formData.append('testTitle', firstCalc.name.replace(/\.[^/.]+$/, ''));
         formData.append('laboratory', selectedLab);
@@ -755,6 +828,35 @@ function DocumentationManagerContent() {
         {activeTab === 'master-files' && (
           <div className="w-full">
             <div className="w-full bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3 sm:p-3.5 space-y-2.5">
+              {/* Product Category Filter Tabs (All | API | Formulation | Custom) */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                <div className="inline-flex items-center gap-1 rounded-lg bg-slate-100 p-1 border border-slate-200/80">
+                  {([
+                    { key: 'ALL', label: 'All' },
+                    { key: 'API', label: 'API' },
+                    { key: 'FORMULATION', label: 'Formulation' },
+                    { key: 'CUSTOM', label: 'Custom' },
+                  ] as const).map((tab) => (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => {
+                        setProductCategoryFilter(tab.key);
+                        setCurrentPage(1);
+                      }}
+                      className={cn(
+                        'px-3 py-1 rounded-md text-xs font-bold transition-all cursor-pointer',
+                        productCategoryFilter === tab.key
+                          ? 'bg-white text-navy-950 shadow-2xs border border-slate-200/80'
+                          : 'text-slate-600 hover:text-slate-900'
+                      )}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               {/* Compact Search & Upload Actions Bar */}
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2 pb-2 border-b border-slate-100">
                 <div className="flex flex-wrap items-center gap-1.5 flex-1 min-w-0">
@@ -1406,35 +1508,131 @@ function DocumentationManagerContent() {
               }}
               className="space-y-4"
             >
-              {/* Step 1: Manual Product Entry (no autocomplete or browser history) */}
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  1. Product / Material Name <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  ref={productInputRef}
-                  type="text"
-                  name="lims_manual_entry_1"
-                  autoComplete="new-password"
-                  aria-autocomplete="none"
-                  readOnly
-                  onFocus={(e) => e.currentTarget.removeAttribute('readOnly')}
-                  value={productInput}
-                  onChange={(e) => {
-                    handleProductInputChange(e.target.value);
-                    if (e.target.value.trim()) {
-                      setFormErrors((prev) => ({ ...prev, productInput: '' }));
-                    }
-                  }}
-                  placeholder="Enter product name..."
-                  className={cn(
-                    'w-full text-xs rounded-lg border py-2 px-3 focus:outline-none focus:ring-2 bg-white text-slate-900 font-medium',
-                    formErrors.productInput
-                      ? 'border-red-500 focus:ring-red-500 focus:border-red-500'
-                      : 'border-slate-300 focus:ring-teal-500 focus:border-teal-500'
-                  )}
-                  required
-                />
+              {/* Step 1: Category-Filtered Master Product Selector (API | Formulation | Custom) */}
+              <div ref={masterDropdownRef} className="relative">
+                <div className="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    1. Select Product <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200">
+                    {(['API', 'FORMULATION', 'CUSTOM'] as const).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => {
+                          setDocProductMode(mode);
+                          setMasterDropdownOpen(mode !== 'CUSTOM');
+                          setSelectedMasterProductId('');
+                          setSelectedProductId('');
+                          setProductInput('');
+                          setMasterSearchText('');
+                          setDebouncedMasterSearch('');
+                        }}
+                        className={cn(
+                          'px-2.5 py-0.5 rounded-md text-[10px] font-bold transition-all cursor-pointer',
+                          docProductMode === mode
+                            ? 'bg-white text-navy-950 shadow-2xs border border-slate-200/80'
+                            : 'text-slate-600 hover:text-slate-900'
+                        )}
+                      >
+                        {mode === 'API' ? 'API' : mode === 'FORMULATION' ? 'Formulation' : 'Custom'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {docProductMode === 'CUSTOM' ? (
+                  <input
+                    ref={productInputRef}
+                    type="text"
+                    name="lims_manual_entry_1"
+                    autoComplete="new-password"
+                    aria-autocomplete="none"
+                    value={productInput}
+                    onChange={(e) => {
+                      handleProductInputChange(e.target.value);
+                      if (e.target.value.trim()) {
+                        setFormErrors((prev) => ({ ...prev, productInput: '' }));
+                      }
+                    }}
+                    placeholder="Enter custom product name..."
+                    className={cn(
+                      'w-full text-xs rounded-lg border py-2 px-3 focus:outline-none focus:ring-2 bg-white text-slate-900 font-medium',
+                      formErrors.productInput
+                        ? 'border-red-500 focus:ring-red-500 focus:border-red-500'
+                        : 'border-slate-300 focus:ring-teal-500 focus:border-teal-500'
+                    )}
+                  />
+                ) : (
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      ref={productInputRef}
+                      type="text"
+                      autoComplete="off"
+                      value={masterDropdownOpen ? masterSearchText : productInput || masterSearchText}
+                      onFocus={() => setMasterDropdownOpen(true)}
+                      onChange={(e) => {
+                        setMasterSearchText(e.target.value);
+                        setMasterDropdownOpen(true);
+                        if (!e.target.value.trim()) {
+                          setSelectedMasterProductId('');
+                          setSelectedProductId('');
+                          setProductInput('');
+                        }
+                      }}
+                      placeholder="Search Master Product by Name or E. Number..."
+                      className={cn(
+                        'w-full text-xs rounded-lg border py-2 pl-8 pr-3 focus:outline-none focus:ring-2 bg-white text-slate-900 font-medium',
+                        formErrors.productInput
+                          ? 'border-red-500 focus:ring-red-500 focus:border-red-500'
+                          : 'border-slate-300 focus:ring-teal-500 focus:border-teal-500'
+                      )}
+                    />
+                    {masterDropdownOpen && (
+                      <div className="absolute z-50 mt-1 w-full max-h-60 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl divide-y divide-slate-100">
+                        {isMasterCatalogLoading ? (
+                          <div className="px-3 py-3 text-xs text-slate-500">
+                            Loading Master Products...
+                          </div>
+                        ) : filteredMasterCatalog.length === 0 ? (
+                          <div className="px-3 py-3 text-xs text-slate-500">
+                            No matching master products found.
+                          </div>
+                        ) : (
+                          filteredMasterCatalog.map((item) => {
+                            const isForm = item.category === 'FORMULATION';
+                            const label =
+                              isForm && item.eNumber
+                                ? `${item.eNumber} - ${item.name}${item.specification ? ` (${item.specification})` : ''}`
+                                : item.name;
+                            const isSel = selectedMasterProductId === item.id;
+                            return (
+                              <button
+                                key={item.id}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedMasterProductId(item.id);
+                                  handleProductInputChange(item.name);
+                                  setMasterSearchText(label);
+                                  setMasterDropdownOpen(false);
+                                  setFormErrors((prev) => ({ ...prev, productInput: '' }));
+                                }}
+                                className={cn(
+                                  'w-full text-left px-3 py-2 text-xs hover:bg-teal-50 transition-colors cursor-pointer flex items-center justify-between gap-2',
+                                  isSel && 'bg-teal-50 font-bold text-teal-900'
+                                )}
+                              >
+                                <span className="truncate">{label}</span>
+                                {isSel && <CheckCircle2 className="w-3.5 h-3.5 text-teal-600 shrink-0" />}
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
                 {formErrors.productInput && (
                   <p className="text-[11px] text-red-600 font-medium mt-1">{formErrors.productInput}</p>
                 )}

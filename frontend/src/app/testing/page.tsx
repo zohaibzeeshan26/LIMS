@@ -390,8 +390,8 @@ function TestingPageContent() {
   const [atmModal, setAtmModal] = useState<{
     sampleCode: string;
     productName: string;
-    docId: string;
-    title: string;
+    docs: Array<{ id: string; title: string; fileName: string }>;
+    activeIdx: number;
   } | null>(null);
   const [atmLoadingId, setAtmLoadingId] = useState<string | null>(null);
 
@@ -399,12 +399,22 @@ function TestingPageContent() {
     setAtmLoadingId(sample.id);
     try {
       const ws = await sampleCalcSheetsService.getWorkspace(sample.id);
-      if (ws.masterAtm) {
+      const allAtms =
+        ws.masterAtms && ws.masterAtms.length > 0
+          ? ws.masterAtms
+          : ws.masterAtm
+          ? [ws.masterAtm]
+          : [];
+      if (allAtms.length > 0) {
         setAtmModal({
           sampleCode: sample.sampleCode,
           productName: ws.linkedProduct?.brandName || sample.materialName,
-          docId: ws.masterAtm.id,
-          title: ws.masterAtm.title || ws.masterAtm.fileName,
+          docs: allAtms.map((d) => ({
+            id: d.id,
+            title: d.title || d.fileName,
+            fileName: d.fileName,
+          })),
+          activeIdx: 0,
         });
       } else {
         openMethodDocsForSample(sample);
@@ -1602,40 +1612,64 @@ function TestingPageContent() {
       />
 
       {/* Read-Only ATM PDF Viewer Modal (No Download / Edit / Delete) */}
-      {atmModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
-          <div className="w-full max-w-5xl h-[88vh] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
-            <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <h3 className="text-sm font-bold truncate">
-                  Master ATM (Read-Only) — {atmModal.sampleCode} ({atmModal.productName})
-                </h3>
-                <p className="text-[11px] text-slate-300 truncate">{atmModal.title}</p>
+      {atmModal && (() => {
+        const activeAtm = atmModal.docs[atmModal.activeIdx] || atmModal.docs[0];
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+            <div className="w-full max-w-5xl h-[88vh] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
+              <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold truncate">
+                    Master ATM (Read-Only) — {atmModal.sampleCode} ({atmModal.productName})
+                  </h3>
+                  <p className="text-[11px] text-slate-300 truncate">{activeAtm?.title}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-bold text-teal-300">
+                    View-Only • Download Disabled
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setAtmModal(null)}
+                    className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white cursor-pointer"
+                    aria-label="Close ATM Viewer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <span className="px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-bold text-teal-300">
-                  View-Only • Download Disabled
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setAtmModal(null)}
-                  className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white cursor-pointer"
-                  aria-label="Close ATM Viewer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+              {atmModal.docs.length > 1 && (
+                <div className="px-4 py-2 bg-slate-100 border-b border-slate-200 flex items-center gap-1.5 overflow-x-auto">
+                  {atmModal.docs.map((doc, idx) => (
+                    <button
+                      key={doc.id}
+                      type="button"
+                      onClick={() => setAtmModal((prev) => (prev ? { ...prev, activeIdx: idx } : prev))}
+                      className={cn(
+                        'px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer',
+                        idx === atmModal.activeIdx
+                          ? 'bg-teal-600 text-white shadow-2xs'
+                          : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
+                      )}
+                    >
+                      {idx + 1}. {doc.title}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="flex-1 bg-slate-100">
+                {activeAtm && (
+                  <iframe
+                    src={`${productService.getDocumentViewUrl(activeAtm.id)}#toolbar=0&navpanes=0`}
+                    className="w-full h-full border-0 bg-white"
+                    title={activeAtm.title}
+                  />
+                )}
               </div>
-            </div>
-            <div className="flex-1 bg-slate-100">
-              <iframe
-                src={`${productService.getDocumentViewUrl(atmModal.docId)}#toolbar=0&navpanes=0`}
-                className="w-full h-full border-0 bg-white"
-                title={atmModal.title}
-              />
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
     </RoleRouteGuard>
   );

@@ -49,6 +49,7 @@ export const productService = {
     searchBy?: string;
     laboratory?: string;
     category?: string;
+    productCategory?: string;
     fileType?: string;
     recentlyUpdated?: boolean;
     noCache?: boolean;
@@ -60,6 +61,7 @@ export const productService = {
     if (params.searchBy && params.searchBy !== 'ALL') query.set('searchBy', params.searchBy);
     if (params.laboratory && params.laboratory !== 'ALL') query.set('laboratory', params.laboratory);
     if (params.category && params.category !== 'ALL') query.set('category', params.category);
+    if (params.productCategory && params.productCategory !== 'ALL') query.set('productCategory', params.productCategory);
     if (params.fileType && params.fileType !== 'ALL') query.set('fileType', params.fileType);
     if (params.recentlyUpdated) query.set('recentlyUpdated', 'true');
     if (params.noCache) query.set('_t', String(Date.now()));

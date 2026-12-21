@@ -231,12 +231,14 @@ model Sample {
   eNumber          String?         @map("e_number")
   productCategory  String?         @map("product_category")
   specification    String?
-  productId        String?         @map("product_id")
-  createdAt        DateTime        @default(now())
-  updatedAt        DateTime        @updatedAt
+  productId              String?         @map("product_id")
+  masterCatalogProductId String?         @map("master_catalog_product_id")
+  createdAt              DateTime        @default(now())
+  updatedAt              DateTime        @updatedAt
 
   batch                Batch?                  @relation(fields: [batchId], references: [id], onDelete: SetNull)
   linkedProduct        Product?                @relation(fields: [productId], references: [id], onDelete: SetNull)
+  masterCatalogProduct MasterCatalogProduct?   @relation(fields: [masterCatalogProductId], references: [id], onDelete: SetNull)
   accessionedBy        User?                   @relation("AccessionedBy", fields: [accessionedById], references: [id], onDelete: SetNull)
   assignedBy           User?                   @relation("AssignedBy", fields: [assignedById], references: [id], onDelete: SetNull)
   assignedTo           User?                   @relation("AssignedTo", fields: [assignedToId], references: [id], onDelete: SetNull)
@@ -587,15 +589,19 @@ model Product {
   status      String
   specs       String
   description String
-  parameters  String[] @default([])
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  parameters             String[] @default([])
+  masterCatalogProductId String?  @map("master_catalog_product_id")
+  productCategory        String?  @map("product_category")
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
 
   documents             ProductDocument[]
   samples               Sample[]
   calculationExecutions CalculationExecution[]
+  masterCatalogProduct  MasterCatalogProduct? @relation(fields: [masterCatalogProductId], references: [id], onDelete: SetNull)
 
   @@index([brandName])
+  @@index([masterCatalogProductId])
   @@index([laboratory])
   @@index([laboratory, status])
   @@index([updatedAt])
@@ -759,6 +765,9 @@ model MasterCatalogProduct {
   specification String?
   isActive      Boolean  @default(true) @map("is_active")
   createdAt     DateTime @default(now()) @map("created_at")
+
+  products      Product[]
+  samples       Sample[]
 
   @@index([category, isActive])
   @@index([name])

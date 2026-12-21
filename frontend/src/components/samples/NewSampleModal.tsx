@@ -305,6 +305,7 @@ export function NewSampleModal({
 
   // Master Product Selector (API | Formulation | Manual)
   const [productMode, setProductMode] = useState<'API' | 'FORMULATION' | 'MANUAL'>('API');
+  const [selectedMasterProductId, setSelectedMasterProductId] = useState<string>('');
   const [selectedProductCategory, setSelectedProductCategory] = useState<'API' | 'FORMULATION' | 'MANUAL'>('API');
   const [selectedENumber, setSelectedENumber] = useState<string>('');
   const [selectedSpecification, setSelectedSpecification] = useState<string>('');
@@ -912,6 +913,7 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
       samplingDate: new Date().toISOString(),
       nomenclature: data.nomenclature.trim(),
       materialName: data.nomenclature.trim(),
+      masterCatalogProductId: selectedMasterProductId || undefined,
       eNumber: selectedENumber.trim() || undefined,
       productCategory: productMode === 'MANUAL' ? 'MANUAL' : selectedProductCategory,
       specification: selectedSpecification.trim() || undefined,
@@ -950,6 +952,7 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
     setDuplicateMessage(null);
     setSelectedSection('');
     setProductMode('API');
+    setSelectedMasterProductId('');
     setSelectedProductCategory('API');
     setSelectedENumber('');
     setSelectedSpecification('');
@@ -1333,6 +1336,7 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
                               } else {
                                 setSelectedProductCategory(mode);
                               }
+                              setSelectedMasterProductId('');
                               setProductDropdownOpen(mode !== 'MANUAL');
                               setProductSearchText('');
                               setSelectedENumber('');
@@ -1483,6 +1487,7 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
                                         shouldValidate: true,
                                         shouldDirty: true,
                                       });
+                                      setSelectedMasterProductId(item.id);
                                       setSelectedProductCategory(
                                         isFormulation ? 'FORMULATION' : 'API'
                                       );

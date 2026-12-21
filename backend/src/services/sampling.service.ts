@@ -861,19 +861,33 @@ export class SamplingService {
     const qty = createDto.sampleQty ? parseFloat(createDto.sampleQty) : 1;
     const unitStr = createDto.unit || 'units';
     const productSearchName = (createDto.nomenclature || createDto.materialName || '').trim();
-    const matchedProduct = productSearchName
+    const masterCatalogProductId = createDto.masterCatalogProductId
+      ? String(createDto.masterCatalogProductId).trim()
+      : null;
+
+    let matchedProduct = masterCatalogProductId
       ? await prisma.product.findFirst({
           where: {
+            masterCatalogProductId,
             laboratory: laboratoryType,
-            OR: [
-              { brandName: { equals: productSearchName, mode: 'insensitive' } },
-              { brandName: { contains: productSearchName, mode: 'insensitive' } },
-              { genericName: { contains: productSearchName, mode: 'insensitive' } },
-            ],
           },
           select: { id: true },
         })
       : null;
+
+    if (!matchedProduct && productSearchName) {
+      matchedProduct = await prisma.product.findFirst({
+        where: {
+          laboratory: laboratoryType,
+          OR: [
+            { brandName: { equals: productSearchName, mode: 'insensitive' } },
+            { brandName: { contains: productSearchName, mode: 'insensitive' } },
+            { genericName: { contains: productSearchName, mode: 'insensitive' } },
+          ],
+        },
+        select: { id: true },
+      });
+    }
 
     const createdSample = await prisma.$transaction(async (tx) => {
       const sample = await tx.sample.create({
@@ -892,6 +906,7 @@ export class SamplingService {
           laboratoryId: labRecord?.id || null,
           laboratoryType: laboratoryType as any,
           productId: matchedProduct?.id || null,
+          masterCatalogProductId,
           eNumber: createDto.eNumber ? String(createDto.eNumber).trim() : null,
           productCategory: createDto.productCategory ? String(createDto.productCategory).trim() : null,
           specification: createDto.specification ? String(createDto.specification).trim() : null,

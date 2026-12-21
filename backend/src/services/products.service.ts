@@ -75,6 +75,7 @@ export class ProductsService {
     searchBy?: string;
     laboratory?: string;
     category?: string;
+    productCategory?: string;
     fileType?: string;
     recentlyUpdated?: boolean;
   }) {
@@ -87,6 +88,10 @@ export class ProductsService {
 
     if (query.laboratory && query.laboratory.toUpperCase() !== 'ALL') {
       andConditions.push({ laboratory: query.laboratory.toUpperCase() });
+    }
+
+    if (query.productCategory && query.productCategory.toUpperCase() !== 'ALL') {
+      andConditions.push({ productCategory: query.productCategory.toUpperCase() });
     }
 
     const trimmedSearch = query.search ? query.search.trim() : '';
@@ -525,6 +530,8 @@ export class ProductsService {
 
   async uploadDocument(data: {
     productId: string;
+    masterCatalogProductId?: string;
+    productCategory?: string;
     title?: string;
     versionNotes?: string;
     laboratory?: string;
@@ -558,7 +565,7 @@ export class ProductsService {
         ? 'Semi-Automated Formulation Lab'
         : `${targetLab.charAt(0) + targetLab.slice(1).toLowerCase()} Lab`);
 
-    // 1. Resolve product brand name if an existing ID was passed
+    // 1. Resolve product brand name if an existing ID or masterCatalogProductId was passed
     let existingById: any = null;
     if (data.productId) {
       existingById = await prisma.product.findUnique({
@@ -567,17 +574,61 @@ export class ProductsService {
       });
     }
 
-    const targetBrandName = (existingById ? existingById.brandName : data.productId).trim();
+    let masterCatalogItem: any = null;
+    if (data.masterCatalogProductId) {
+      masterCatalogItem = await prisma.masterCatalogProduct.findUnique({
+        where: { id: data.masterCatalogProductId },
+      });
+    }
+
+    const targetBrandName = (
+      masterCatalogItem?.name ||
+      (existingById ? existingById.brandName : data.productId)
+    ).trim();
+
+    if (!masterCatalogItem && targetBrandName) {
+      masterCatalogItem = await prisma.masterCatalogProduct.findFirst({
+        where: { name: { equals: targetBrandName, mode: 'insensitive' }, isActive: true },
+      });
+    }
 
     // 2. Find product specifically in the TARGET laboratory
     let product: any = null;
     if (existingById && existingById.laboratory === targetLab) {
       product = existingById;
-    } else {
+    } else if (masterCatalogItem?.id) {
+      product = await prisma.product.findFirst({
+        where: {
+          masterCatalogProductId: masterCatalogItem.id,
+          laboratory: targetLab,
+        },
+        include: { documents: true },
+      });
+    }
+    if (!product) {
       product = await prisma.product.findFirst({
         where: {
           brandName: { equals: targetBrandName, mode: 'insensitive' },
           laboratory: targetLab,
+        },
+        include: { documents: true },
+      });
+    }
+
+    const requestedProductCategory = data.productCategory
+      ? String(data.productCategory).trim().toUpperCase()
+      : null;
+    const effectiveProductCategory =
+      requestedProductCategory === 'CUSTOM'
+        ? 'CUSTOM'
+        : masterCatalogItem?.category || requestedProductCategory || null;
+
+    if (product && ((masterCatalogItem?.id && !product.masterCatalogProductId) || (effectiveProductCategory && !product.productCategory))) {
+      product = await prisma.product.update({
+        where: { id: product.id },
+        data: {
+          ...(masterCatalogItem?.id && !product.masterCatalogProductId ? { masterCatalogProductId: masterCatalogItem.id } : {}),
+          ...(effectiveProductCategory && !product.productCategory ? { productCategory: effectiveProductCategory } : {}),
         },
         include: { documents: true },
       });
@@ -598,6 +649,8 @@ export class ProductsService {
         data: {
           id: newId,
           brandName: targetBrandName,
+          masterCatalogProductId: requestedProductCategory === 'CUSTOM' ? null : (masterCatalogItem?.id || null),
+          productCategory: effectiveProductCategory,
           genericName: existingById ? existingById.genericName : targetBrandName,
           dosageForm: existingById ? existingById.dosageForm : 'Pharmaceutical Document / Spec',
           strength: existingById ? existingById.strength : 'Standard',

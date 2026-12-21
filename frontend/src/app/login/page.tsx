@@ -72,7 +72,7 @@ const DEMO_ACCOUNTS = [
   { role: 'Assistant Manager', name: 'Mehwish', id: 'mehwish.am', pass: 'admin123', color: 'border-cyan-300 text-cyan-700 bg-cyan-50' },
   { role: 'Assistant Manager', name: 'Numra', id: 'numra.am', pass: 'admin123', color: 'border-cyan-300 text-cyan-700 bg-cyan-50' },
   { role: 'Documentation Manager', name: 'Asim', id: 'doc.manager', pass: 'admin123', color: 'border-emerald-300 text-emerald-700 bg-emerald-50' },
-  { role: 'Sample Intake / Tech', name: 'Sami', id: 'reg.analyst', pass: 'analyst123', color: 'border-amber-300 text-amber-700 bg-amber-50' },
+  { role: 'Sample Intake / Tech', name: 'Sami', id: 'reg.analyst', pass: 'admin123', color: 'border-amber-300 text-amber-700 bg-amber-50' },
   { role: 'Sr. Executive Analyst', name: 'Abtisam', id: 'abtisam.analyst', pass: 'admin123', color: 'border-emerald-300 text-emerald-700 bg-emerald-50' },
   { role: 'QC Analyst', name: 'Rizwan', id: 'qc.analyst', pass: 'admin123', color: 'border-emerald-300 text-emerald-700 bg-emerald-50' },
   { role: 'QC Analyst', name: 'Shagufta', id: 'shagufta.analyst', pass: 'admin123', color: 'border-emerald-300 text-emerald-700 bg-emerald-50' },
