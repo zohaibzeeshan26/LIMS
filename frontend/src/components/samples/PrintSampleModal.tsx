@@ -307,7 +307,8 @@ export function PrintSampleModal({ isOpen, onClose, sample }: PrintSampleModalPr
               <span>Official Business Intake Fields</span>
             </h4>
 
-            <table className="w-full text-left border-collapse text-xs border border-slate-300">
+            <div className="w-full overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs border border-slate-300">
               <tbody>
                 <tr className="border-b border-slate-200">
                   <td className="py-2 px-3 bg-slate-50 font-bold text-slate-700 w-1/4 border-r border-slate-200">
@@ -417,6 +418,7 @@ export function PrintSampleModal({ isOpen, onClose, sample }: PrintSampleModalPr
                 </tr>
               </tbody>
             </table>
+            </div>
           </div>
 
           {/* Compendial Tests Attached */}
@@ -425,6 +427,7 @@ export function PrintSampleModal({ isOpen, onClose, sample }: PrintSampleModalPr
               <h4 className="text-xs font-bold uppercase text-navy-950 tracking-wider mb-2 border-b border-slate-200 pb-1">
                 Compendial Test Worksheets & Acceptance Criteria ({sample.tests.length})
               </h4>
+              <div className="w-full overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs border border-slate-300">
                 <thead>
                   <tr className="bg-slate-100 border-b border-slate-300 text-slate-700 font-bold">
@@ -455,6 +458,7 @@ export function PrintSampleModal({ isOpen, onClose, sample }: PrintSampleModalPr
                   ))}
                 </tbody>
               </table>
+            </div>
             </div>
           )}
 

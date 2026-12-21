@@ -36,6 +36,7 @@ import {
   Hash,
   ArrowLeft,
   KeyRound,
+  Download,
 } from 'lucide-react';
 
 export default function QualityReviewAndCoaPage() {
@@ -69,6 +70,7 @@ export default function QualityReviewAndCoaPage() {
 
   // Viewing Official CoA Modal state
   const [viewingCoa, setViewingCoa] = useState<any | null>(null);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
 
   // Fetch all batches with samples and tests
   const { data: batchesData = [], isLoading: isBatchesLoading, refetch: refetchBatches } = useQuery({
@@ -198,6 +200,36 @@ export default function QualityReviewAndCoaPage() {
     window.print();
   };
 
+  const handleDownloadCoaPdf = async () => {
+    const element = document.getElementById('printable-coa-sheet');
+    if (!element || isDownloadingPdf) return;
+    setIsDownloadingPdf(true);
+    try {
+      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+        import('html2canvas'),
+        import('jspdf'),
+      ]);
+      const canvas = await html2canvas(element, { scale: 2, useCORS: true, backgroundColor: '#ffffff' });
+      const imgData = canvas.toDataURL('image/png');
+      const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeight = (canvas.height * pageWidth) / canvas.width;
+      pdf.addImage(imgData, 'PNG', 0, 0, pageWidth, pageHeight);
+      pdf.save(`${viewingCoa?.certificateNumber || 'Certificate-of-Analysis'}.pdf`);
+      setActionNotice({
+        type: 'success',
+        message: `Certificate ${viewingCoa?.certificateNumber || ''} downloaded as PDF.`,
+      });
+    } catch (err: any) {
+      setActionNotice({
+        type: 'error',
+        message: err?.message || 'Failed to export Certificate of Analysis PDF.',
+      });
+    } finally {
+      setIsDownloadingPdf(false);
+    }
+  };
+
   return (
     <RoleRouteGuard
       allowedRoles={[
@@ -210,6 +242,7 @@ export default function QualityReviewAndCoaPage() {
         'ASSISTANT_MANAGER',
         'SHIFT_INCHARGE',
       ]}
+      requiredPermissions={['batches.view', 'batches.create', 'batches.approve']}
       moduleName="Quality Review & Certificate of Analysis (CoA)"
     >
       <div className="space-y-6 pb-16 animate-in fade-in duration-300">
@@ -414,7 +447,8 @@ export default function QualityReviewAndCoaPage() {
                   ) : (
                     filteredBatches.map((b) => {
                       const totalSamples = b.samples?.length || 0;
-                      const hasCoa = b.coas && b.coas.length > 0;
+                      const coaRecord = b.coa || b.coas?.[0] || null;
+                      const hasCoa = Boolean(coaRecord);
                       const isReleased = b.status === 'RELEASED';
                       const isRejected = b.status === 'REJECTED';
 
@@ -490,9 +524,9 @@ export default function QualityReviewAndCoaPage() {
                               </button>
 
                               {/* Direct CoA View if Issued */}
-                              {hasCoa && (
+                              {hasCoa && coaRecord && (
                                 <button
-                                  onClick={() => setViewingCoa({ ...b.coas[0], batch: b })}
+                                  onClick={() => setViewingCoa({ ...coaRecord, batch: coaRecord.batch || b })}
                                   className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer"
                                   title="View Certificate of Analysis"
                                 >
@@ -668,15 +702,22 @@ export default function QualityReviewAndCoaPage() {
                             {t.testSpecification?.pharmacopeiaMethod || 'USP / BP'}
                           </td>
                           <td className="py-2.5 px-3 font-mono text-slate-700">
-                            {t.minLimit !== null ? `${t.minLimit} - ${t.maxLimit} ${t.unit || ''}` : 'Qualitative Conformance'}
+                            {t.minLimit != null ? `${t.minLimit} - ${t.maxLimit ?? ''} ${t.unit || ''}`.trim() : 'Qualitative Conformance'}
                           </td>
                           <td className="py-2.5 px-3 font-mono font-bold text-slate-900">
-                            {t.numericResult !== null ? `${t.numericResult} ${t.unit || ''}` : t.textResult || 'Complies'}
+                            {t.numericResult != null ? `${t.numericResult} ${t.unit || ''}`.trim() : t.textResult || 'Complies'}
                           </td>
                           <td className="py-2.5 px-3 text-right">
-                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                              <Check className="w-3 h-3 text-emerald-600" />
-                              Pass
+                            <span
+                              className={cn(
+                                'inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded border',
+                                t.resultStatus === 'FAIL'
+                                  ? 'text-rose-700 bg-rose-50 border-rose-200'
+                                  : 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                              )}
+                            >
+                              <Check className={cn('w-3 h-3', t.resultStatus === 'FAIL' ? 'text-rose-600' : 'text-emerald-600')} />
+                              {t.resultStatus === 'FAIL' ? 'Fail' : 'Pass'}
                             </span>
                           </td>
                         </tr>
@@ -762,15 +803,30 @@ export default function QualityReviewAndCoaPage() {
                       {releaseMutation.isPending ? 'Saving Disposition...' : `Save ${qaDecision} Disposition`}
                     </button>
 
-                    <button
-                      type="button"
-                      disabled={issueCoaMutation.isPending}
-                      onClick={() => issueCoaMutation.mutate({ batchId: reviewingBatch.id })}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer"
-                    >
-                      <Award className="w-3.5 h-3.5 text-purple-200" />
-                      <span>{issueCoaMutation.isPending ? 'Generating CoA...' : 'Issue Release Certificate (CoA)'}</span>
-                    </button>
+                    {(reviewingBatch.coa || reviewingBatch.coas?.[0]) ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const existingCoa = reviewingBatch.coa || reviewingBatch.coas?.[0];
+                          setReviewingBatch(null);
+                          setViewingCoa({ ...existingCoa, batch: existingCoa.batch || reviewingBatch });
+                        }}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer"
+                      >
+                        <Award className="w-3.5 h-3.5 text-purple-200" />
+                        <span>View Issued CoA</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={issueCoaMutation.isPending}
+                        onClick={() => issueCoaMutation.mutate({ batchId: reviewingBatch.id })}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        <Award className="w-3.5 h-3.5 text-purple-200" />
+                        <span>{issueCoaMutation.isPending ? 'Generating CoA...' : 'Issue Release Certificate (CoA)'}</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -796,17 +852,29 @@ export default function QualityReviewAndCoaPage() {
         >
           <div className="space-y-6">
             {/* Action Bar for Modal Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
               <span className="text-xs font-semibold text-slate-500">
                 Official Release Certificate &bull; 21 CFR Part 11 Validated
               </span>
-              <button
-                onClick={handlePrintCoa}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0B1A30] hover:bg-slate-800 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
-              >
-                <Printer className="w-3.5 h-3.5 text-teal-300" />
-                <span>Print Official Certificate (CoA)</span>
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleDownloadCoaPdf}
+                  disabled={isDownloadingPdf}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>{isDownloadingPdf ? 'Generating PDF...' : 'Download PDF'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePrintCoa}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0B1A30] hover:bg-slate-800 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5 text-teal-300" />
+                  <span>Print Official Certificate (CoA)</span>
+                </button>
+              </div>
             </div>
 
             {/* PRINTABLE OFFICIAL COA DOCUMENT CONTAINER */}
@@ -892,46 +960,46 @@ export default function QualityReviewAndCoaPage() {
                   Analytical Evaluation &amp; Release Specifications
                 </h4>
 
-                <div className="w-full overflow-x-auto">
-                  <table className="w-full text-left text-xs border border-slate-300">
-                  <thead className="bg-slate-100 text-[10px] uppercase font-bold text-slate-700 border-b border-slate-300">
-                    <tr>
-                      <th className="py-2 px-3 border-r border-slate-300">Analytical Test Parameter</th>
-                      <th className="py-2 px-3 border-r border-slate-300">Compendial Reference Method</th>
-                      <th className="py-2 px-3 border-r border-slate-300">Pharmacopeial Release Specification</th>
-                      <th className="py-2 px-3 border-r border-slate-300">Observed Test Result</th>
-                      <th className="py-2 px-3 text-center">Conformance</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200 text-xs">
-                    {viewingCoa.batch?.samples?.flatMap((s: any) => s.tests || []).length === 0 ? (
+                <div className="w-full overflow-x-auto rounded-lg border border-slate-300">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead className="bg-slate-100 text-[10px] uppercase font-bold text-slate-700 border-b border-slate-300">
                       <tr>
-                        <td colSpan={5} className="py-4 text-center text-slate-400">
-                          Complete test specifications on record.
-                        </td>
+                        <th className="py-2 px-3 border-r border-slate-300">Analytical Test Parameter</th>
+                        <th className="py-2 px-3 border-r border-slate-300">Compendial Reference Method</th>
+                        <th className="py-2 px-3 border-r border-slate-300">Pharmacopeial Release Specification</th>
+                        <th className="py-2 px-3 border-r border-slate-300">Observed Test Result</th>
+                        <th className="py-2 px-3 text-center">Conformance</th>
                       </tr>
-                    ) : (
-                      viewingCoa.batch?.samples?.flatMap((s: any) => s.tests || []).map((t: any) => (
-                        <tr key={t.id}>
-                          <td className="py-2 px-3 font-semibold text-slate-900 border-r border-slate-200">
-                            {t.testSpecification?.name || 'Monograph Test'}
-                          </td>
-                          <td className="py-2 px-3 font-mono text-[11px] text-slate-600 border-r border-slate-200">
-                            {t.testSpecification?.pharmacopeiaMethod || 'USP 2026 / BP 2025'}
-                          </td>
-                          <td className="py-2 px-3 font-mono text-slate-700 border-r border-slate-200">
-                            {t.minLimit !== null ? `${t.minLimit} - ${t.maxLimit} ${t.unit || ''}` : 'Conforms to Monograph'}
-                          </td>
-                          <td className="py-2 px-3 font-mono font-bold text-slate-900 border-r border-slate-200">
-                            {t.numericResult !== null ? `${t.numericResult} ${t.unit || ''}` : t.textResult || 'Complies'}
-                          </td>
-                          <td className="py-2 px-3 text-center font-bold text-emerald-700">
-                            COMPLIES
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 text-xs">
+                      {viewingCoa.batch?.samples?.flatMap((s: any) => s.tests || []).length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="py-4 text-center text-slate-400">
+                            Complete test specifications on record.
                           </td>
                         </tr>
-                      ))
-                    )}
-                  </tbody>
+                      ) : (
+                        viewingCoa.batch?.samples?.flatMap((s: any) => s.tests || []).map((t: any) => (
+                          <tr key={t.id}>
+                            <td className="py-2 px-3 font-semibold text-slate-900 border-r border-slate-200">
+                              {t.testSpecification?.name || 'Monograph Test'}
+                            </td>
+                            <td className="py-2 px-3 font-mono text-[11px] text-slate-600 border-r border-slate-200">
+                              {t.testSpecification?.pharmacopeiaMethod || 'USP 2026 / BP 2025'}
+                            </td>
+                            <td className="py-2 px-3 font-mono text-slate-700 border-r border-slate-200">
+                              {t.minLimit != null ? `${t.minLimit} - ${t.maxLimit ?? ''} ${t.unit || ''}`.trim() : 'Conforms to Monograph'}
+                            </td>
+                            <td className="py-2 px-3 font-mono font-bold text-slate-900 border-r border-slate-200">
+                              {t.numericResult != null ? `${t.numericResult} ${t.unit || ''}`.trim() : t.textResult || 'Complies'}
+                            </td>
+                            <td className="py-2 px-3 text-center font-bold text-emerald-700">
+                              COMPLIES
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
                   </table>
                 </div>
               </div>

@@ -252,8 +252,11 @@ function TestingPageContent() {
     };
   }, []);
 
-  // Track in-progress execution triggers
+  // Track in-progress execution triggers & user notices
   const [executingSampleId, setExecutingSampleId] = useState<string | null>(null);
+  const [testingNotice, setTestingNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [worksheetError, setWorksheetError] = useState<string | null>(null);
+  const [detailSample, setDetailSample] = useState<Sample | null>(null);
 
   // Pagination state
   const [page, setPage] = useState(1);
@@ -519,15 +522,17 @@ function TestingPageContent() {
     setWorksheetResult('');
     setWorksheetRemarks('');
     setWorksheetOutcome('WITHIN_SPEC');
+    setWorksheetError(null);
   };
 
   const handleSubmitWorksheet = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!worksheetSample) return;
     setIsSubmittingWorksheet(true);
+    setWorksheetError(null);
     try {
       await samplingService.update(worksheetSample.id, {
-        status: 'TESTING_COMPLETE' as any,
+        status: 'REVIEW_PENDING',
         remarks: worksheetResult
           ? `Result: ${worksheetResult} (${worksheetOutcome})${worksheetRemarks ? ` — ${worksheetRemarks}` : ''}`
           : worksheetRemarks || undefined,
@@ -535,9 +540,13 @@ function TestingPageContent() {
       });
       await queryClient.invalidateQueries({ queryKey: ['samples-for-testing'] });
       await refetch();
+      setTestingNotice({
+        type: 'success',
+        text: `Test result submitted for ${worksheetSample.sampleCode || worksheetSample.id} and forwarded for review.`,
+      });
       setWorksheetSample(null);
-    } catch (err) {
-      console.error('Failed to submit test result:', err);
+    } catch (err: any) {
+      setWorksheetError(err?.message || 'Failed to submit test result. Please try again.');
     } finally {
       setIsSubmittingWorksheet(false);
     }
@@ -704,8 +713,15 @@ function TestingPageContent() {
 
       await queryClient.invalidateQueries({ queryKey: ['samples-for-testing'] });
       await refetch();
+      setTestingNotice({
+        type: 'success',
+        text: `Analysis execution started for ${sample.sampleCode || sample.id}.`,
+      });
     } catch (err: any) {
-      console.error('Error starting analysis execution:', err);
+      setTestingNotice({
+        type: 'error',
+        text: err?.message || 'Failed to start analysis execution.',
+      });
       await queryClient.invalidateQueries({ queryKey: ['samples-for-testing'] });
       await refetch();
     } finally {
@@ -742,15 +758,45 @@ function TestingPageContent() {
         'SHIFT_INCHARGE',
         'ASSISTANT_MANAGER',
       ]}
+      requiredPermissions={['testing.view', 'testing.execute', 'testing.edit', 'testing.verify']}
       moduleName="Analytical Testing Workstation"
     >
-      <div className="space-y-6">
-      {/* Title & Navigation Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-navy-950 tracking-tight flex items-center gap-2">
-            <FileSpreadsheet className="h-6 w-6 text-teal-700" />
-            <span>Analyst Execution &amp; Testing Worksheets</span>
+      <div className="space-y-2.5 w-full max-w-full min-w-0">
+      {testingNotice && (
+        <div
+          className={cn(
+            'flex items-center justify-between gap-3 px-3 py-2 rounded-xl border text-xs font-semibold',
+            testingNotice.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : 'bg-rose-50 border-rose-200 text-rose-800'
+          )}
+        >
+          <div className="flex items-center gap-2">
+            {testingNotice.type === 'success' ? (
+              <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+            ) : (
+              <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
+            )}
+            <span>{testingNotice.text}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setTestingNotice(null)}
+            className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* 1. Compact Header Banner */}
+      <div className="bg-white px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl border border-slate-200/90 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="h-8 w-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs shadow-blue-500/20">
+            <FileSpreadsheet className="h-4 w-4" />
+          </div>
+          <h1 className="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight truncate">
+            Analyst Execution &amp; Testing
           </h1>
         </div>
         <div className="flex items-center gap-2 shrink-0">
@@ -759,616 +805,648 @@ function TestingPageContent() {
             variant="outline"
             size="sm"
             onClick={() => setIsLabDocsModalOpen(true)}
-            className="border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-800 font-bold text-xs cursor-pointer"
+            className="h-8 px-2.5 border-blue-200 bg-blue-50/70 hover:bg-blue-100 text-blue-800 font-semibold text-xs cursor-pointer"
           >
-            <BookOpen className="h-3.5 w-3.5 mr-1.5 text-teal-700" />
+            <BookOpen className="h-3.5 w-3.5 mr-1.5 text-blue-700" />
             <span>Lab Documentation</span>
           </Button>
         </div>
       </div>
 
-      {/* Laboratory Tabs (All Labs hidden for QC_ANALYST; shows only assigned lab(s)) */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
-        {!isQcAnalyst && (
-          <button
-            onClick={() => handleLabChange('all')}
-            className={cn(
-              'flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all border cursor-pointer',
-              isAllLabs
-                ? 'bg-navy-950 text-white border-navy-950 shadow-sm'
-                : 'bg-white text-slate-600 border-slate-200/90 hover:bg-slate-50 hover:text-slate-900'
-            )}
-          >
-            <Layers className={cn('h-3.5 w-3.5', isAllLabs ? 'text-teal-400' : 'text-slate-400')} />
-            <span>All Labs</span>
-          </button>
-        )}
-
-        {visibleLabTabs.map((tab) => {
-          const Icon = tab.icon;
-          const isActive = !isAllLabs && activeLab.id === tab.id;
-          return (
+      {/* 2. Laboratory & Section Filter Tabs */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {!isQcAnalyst && (
             <button
-              key={tab.id}
-              onClick={() => handleLabChange(tab.id)}
+              type="button"
+              onClick={() => handleLabChange('all')}
               className={cn(
-                'flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all border cursor-pointer',
-                isActive
-                  ? 'bg-navy-950 text-white border-navy-950 shadow-sm'
-                  : 'bg-white text-slate-600 border-slate-200/90 hover:bg-slate-50 hover:text-slate-900'
+                'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all border cursor-pointer',
+                isAllLabs
+                  ? 'bg-gradient-to-r from-[#0B3D91] to-[#0066FF] border-[#0052CC] text-white shadow-xs'
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-slate-900 hover:border-blue-300'
               )}
             >
-              <Icon className={cn('h-3.5 w-3.5', isActive ? 'text-teal-400' : 'text-slate-400')} />
-              <span>{tab.name}</span>
+              <Layers className={cn('h-3.5 w-3.5', isAllLabs ? 'text-white' : 'text-slate-500')} />
+              <span>All Labs</span>
             </button>
-          );
-        })}
-      </div>
-
-          {/* Section Sub-Tabs (All, Semi Basics, Formulation) */}
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mr-1">Section:</span>
-            {[
-              { id: 'all', label: 'All Sections' },
-              { id: 'semi-base', label: 'Semi Basics' },
-              { id: 'formulation', label: 'Formulation' },
-            ].map((sec) => (
-              <button
-                key={sec.id}
-                onClick={() => handleSectionChange(sec.id as any)}
-                className={cn(
-                  'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border',
-                  activeSection === sec.id
-                    ? 'bg-blue-50 text-blue-800 border-blue-200 font-bold shadow-2xs'
-                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                )}
-              >
-                {sec.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Work Assignment & View Mode Filter */}
-          {isManager ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-xl border border-slate-200/90 shadow-2xs">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Assignment:</span>
-                <button
-                  type="button"
-                  onClick={() => setSelectedAnalystFilter('ALL')}
-                  className={cn(
-                    'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border inline-flex items-center gap-1.5',
-                    selectedAnalystFilter === 'ALL'
-                      ? 'bg-navy-950 text-white border-navy-950 font-bold shadow-2xs'
-                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                  )}
-                >
-                  <Layers className="w-3.5 h-3.5" />
-                  <span>All Samples</span>
-                  <span className={cn(
-                    'text-[10px] px-1.5 py-0.2 rounded-full font-mono',
-                    selectedAnalystFilter === 'ALL' ? 'bg-teal-500/30 text-teal-200 font-bold' : 'bg-slate-100 text-slate-600'
-                  )}>
-                    {allLabSamples.length}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setSelectedAnalystFilter('MY_WORK')}
-                  className={cn(
-                    'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border inline-flex items-center gap-1.5',
-                    selectedAnalystFilter === 'MY_WORK'
-                      ? 'bg-teal-700 text-white border-teal-700 font-bold shadow-2xs ring-2 ring-teal-200'
-                      : 'bg-white text-teal-800 border-teal-200 hover:bg-teal-50'
-                  )}
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5 text-teal-400" />
-                  <span>Assigned to Me</span>
-                  <span className={cn(
-                    'text-[10px] px-1.5 py-0.2 rounded-full font-mono font-bold',
-                    selectedAnalystFilter === 'MY_WORK' ? 'bg-white text-teal-900' : 'bg-teal-100 text-teal-900'
-                  )}>
-                    {myAssignedCount}
-                  </span>
-                </button>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] text-slate-500 font-medium">Filter by Analyst:</span>
-                <select
-                  value={selectedAnalystFilter}
-                  onChange={(e) => setSelectedAnalystFilter(e.target.value)}
-                  className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 focus:border-teal-500 focus:ring-1 focus:ring-teal-500 outline-none bg-white font-medium text-slate-700 cursor-pointer"
-                >
-                  <option value="ALL">All Analysts (Facility)</option>
-                  <option value="MY_WORK">★ Assigned to Me ({myAssignedCount})</option>
-                  {allAnalystsList.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name} ({a.lab})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-teal-50/70 p-3 rounded-xl border border-teal-200/80 shadow-2xs">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-teal-700 text-white inline-flex items-center gap-1.5 shadow-2xs">
-                  <UserCheck className="w-3.5 h-3.5" />
-                  <span>My Assigned Testing Queue</span>
-                </span>
-                <span className="text-xs font-semibold text-teal-900 bg-white px-2.5 py-1 rounded-lg border border-teal-200 shadow-2xs">
-                  Assigned to Me: <strong className="font-mono">{samplesList.length}</strong>
-                </span>
-                <span className="text-xs font-semibold text-amber-800 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200 shadow-2xs">
-                  In Progress:{' '}
-                  <strong className="font-mono">
-                    {samplesList.filter((s) => isSampleInProgressStatus(s.status)).length}
-                  </strong>
-                </span>
-                <span className="text-xs font-semibold text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 shadow-2xs">
-                  Completed:{' '}
-                  <strong className="font-mono">
-                    {samplesList.filter((s) => isSampleCompletedStatus(s.status)).length}
-                  </strong>
-                </span>
-              </div>
-              <div className="text-xs font-bold text-teal-900 bg-white px-3 py-1 rounded-lg border border-teal-200 shadow-2xs">
-                {samplesList.length} {samplesList.length === 1 ? 'Assigned Sample' : 'Assigned Samples'}
-              </div>
-            </div>
           )}
 
-          {/* Universal Search & Quick Filters Toolbar */}
-          <div className="bg-white rounded-xl border border-slate-200/90 p-4 shadow-2xs space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <div className="relative">
-                <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-                <input
-                  type="text"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Search by A. No., Sample ID, Product Title, or Batch No..."
-                  className="w-full pl-9 pr-3 py-2 text-xs rounded-lg border border-slate-200 focus:border-teal-500 focus:ring-1 focus:ring-teal-500 outline-none text-slate-900 placeholder:text-slate-400 bg-white font-medium"
-                />
-              </div>
+          {visibleLabTabs.map((tab) => {
+            const Icon = tab.icon;
+            const isActive = !isAllLabs && activeLab.id === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => handleLabChange(tab.id)}
+                className={cn(
+                  'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all border cursor-pointer',
+                  isActive
+                    ? 'bg-gradient-to-r from-[#0B3D91] to-[#0066FF] border-[#0052CC] text-white shadow-xs'
+                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-slate-900 hover:border-blue-300'
+                )}
+              >
+                <Icon className={cn('h-3.5 w-3.5', isActive ? 'text-white' : 'text-slate-500')} />
+                <span>{tab.name}</span>
+              </button>
+            );
+          })}
+        </div>
 
-              <div>
-                <select
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 focus:border-teal-500 focus:ring-1 focus:ring-teal-500 outline-none bg-white font-medium text-slate-700 cursor-pointer"
-                >
-                  <option value="">All Sample Statuses</option>
-                  <option value="REGISTERED">Registered / Pending Analysis</option>
-                  <option value="IN_TESTING">In Testing / Analysis</option>
-                  <option value="TESTING_COMPLETE">Testing Complete</option>
-                  <option value="UNDER_REVIEW">Under Quality Review</option>
-                  <option value="APPROVED">Approved / Released</option>
-                </select>
-              </div>
+        {/* Section Sub-Tabs */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-semibold text-slate-500 mr-0.5">Section:</span>
+          {[
+            { id: 'all', label: 'All Sections' },
+            { id: 'semi-base', label: 'Semi Basics' },
+            { id: 'formulation', label: 'Formulation' },
+          ].map((sec) => (
+            <button
+              key={sec.id}
+              type="button"
+              onClick={() => handleSectionChange(sec.id as any)}
+              className={cn(
+                'px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer border',
+                activeSection === sec.id
+                  ? 'bg-gradient-to-r from-[#0B3D91] to-[#0066FF] border-[#0052CC] text-white shadow-xs'
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:border-blue-300'
+              )}
+            >
+              {sec.label}
+            </button>
+          ))}
+        </div>
+      </div>
 
-              <div>
-                <select
-                  value={stageFilter}
-                  onChange={(e) => setStageFilter(e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 focus:border-teal-500 focus:ring-1 focus:ring-teal-500 outline-none bg-white font-medium text-slate-700 cursor-pointer"
-                >
-                  <option value="">All Stages / Types</option>
-                  <option value="RAW_MATERIAL">Raw Material</option>
-                  <option value="PACKING_MATERIAL">Packing Material</option>
-                  <option value="INTERMEDIATE">Intermediate / Semi Base</option>
-                  <option value="IN_PROCESS">In-Process</option>
-                  <option value="FINISHED_PRODUCT">Finished Product</option>
-                  <option value="STABILITY">Stability Protocol</option>
-                </select>
-              </div>
+      {/* 3. Work Assignment / Queue Strip */}
+      {isManager ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-white p-2.5 rounded-xl border border-slate-200/90 shadow-2xs">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="text-[11px] font-semibold text-slate-500 mr-0.5">Assignment:</span>
+            <button
+              type="button"
+              onClick={() => setSelectedAnalystFilter('ALL')}
+              className={cn(
+                'px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer border inline-flex items-center gap-1.5',
+                selectedAnalystFilter === 'ALL'
+                  ? 'bg-gradient-to-r from-[#0B3D91] to-[#0066FF] border-[#0052CC] text-white shadow-xs'
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:border-blue-300'
+              )}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>All Samples</span>
+              <span
+                className={cn(
+                  'text-[10px] px-1.5 py-0.2 rounded-full font-mono',
+                  selectedAnalystFilter === 'ALL' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+                )}
+              >
+                {allLabSamples.length}
+              </span>
+            </button>
 
-              <div className="flex items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    setSearchTerm('');
-                    setStatusFilter('');
-                    setStageFilter('');
-                    setActiveSection('all');
-                  }}
-                  className="w-full text-xs border-slate-200 text-slate-700 hover:bg-slate-50"
-                >
-                  <RotateCcw className="h-3 w-3 mr-1.5 text-slate-400" />
-                  <span>Reset Filters</span>
-                </Button>
-              </div>
-            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedAnalystFilter('MY_WORK')}
+              className={cn(
+                'px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer border inline-flex items-center gap-1.5',
+                selectedAnalystFilter === 'MY_WORK'
+                  ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                  : 'bg-white text-emerald-800 border-emerald-200 hover:bg-emerald-50'
+              )}
+            >
+              <CheckCircle2 className={cn('w-3.5 h-3.5', selectedAnalystFilter === 'MY_WORK' ? 'text-white' : 'text-emerald-600')} />
+              <span>Assigned to Me</span>
+              <span
+                className={cn(
+                  'text-[10px] px-1.5 py-0.2 rounded-full font-mono font-bold',
+                  selectedAnalystFilter === 'MY_WORK' ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-900'
+                )}
+              >
+                {myAssignedCount}
+              </span>
+            </button>
           </div>
 
-          {/* MAIN SAMPLES & ANALYST EXECUTION TABLE — EXACT MATCH TO SAMPLE REGISTRATION */}
-          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-slate-200/80 bg-slate-50/90 text-slate-600 uppercase tracking-wider font-bold select-none whitespace-nowrap">
-                    {/* 1. A. No. */}
-                    <th className="py-2.5 px-2.5">
-                      <span>A. No.</span>
-                    </th>
+          <div className="flex items-center gap-1.5">
+            <span className="text-[11px] text-slate-500 font-medium">Analyst:</span>
+            <select
+              value={selectedAnalystFilter}
+              onChange={(e) => setSelectedAnalystFilter(e.target.value)}
+              className="h-8 px-2.5 text-[11px] rounded-lg border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none bg-white font-medium text-slate-700 cursor-pointer"
+            >
+              <option value="ALL">All Analysts (Facility)</option>
+              <option value="MY_WORK">Assigned to Me ({myAssignedCount})</option>
+              {allAnalystsList.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name} ({a.lab})
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-white p-2.5 rounded-xl border border-slate-200/90 shadow-2xs">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-blue-600 text-white inline-flex items-center gap-1.5">
+              <UserCheck className="w-3.5 h-3.5" />
+              <span>My Assigned Queue</span>
+            </span>
+            <span className="text-[11px] font-semibold text-slate-700 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200">
+              Assigned: <strong className="font-mono">{samplesList.length}</strong>
+            </span>
+            <span className="text-[11px] font-semibold text-amber-800 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200">
+              In Progress:{' '}
+              <strong className="font-mono">
+                {samplesList.filter((s) => isSampleInProgressStatus(s.status)).length}
+              </strong>
+            </span>
+            <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
+              Completed:{' '}
+              <strong className="font-mono">
+                {samplesList.filter((s) => isSampleCompletedStatus(s.status)).length}
+              </strong>
+            </span>
+          </div>
+        </div>
+      )}
 
-                    {/* 2. Date & Time */}
-                    <th className="py-2.5 px-2.5">
-                      <span>Date &amp; Time</span>
-                    </th>
+      {/* 4. Compact Search & Quick Filters Toolbar */}
+      <div className="bg-white rounded-xl border border-slate-200/90 p-2.5 sm:p-3 shadow-2xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+          <div className="relative">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search A. No., Sample ID, Product, or Batch..."
+              className="w-full h-8 pl-8 pr-3 text-[11px] rounded-lg border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none text-slate-900 placeholder:text-slate-400 bg-white font-medium"
+            />
+          </div>
 
-                    {/* 3. Product Title */}
-                    <th className="py-2.5 px-2.5 min-w-[150px] max-w-[210px]">
-                      <span>Product Title</span>
-                    </th>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="w-full h-8 px-2.5 text-[11px] rounded-lg border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none bg-white font-medium text-slate-700 cursor-pointer"
+          >
+            <option value="">All Sample Statuses</option>
+            <option value="REGISTERED">Registered / Pending Analysis</option>
+            <option value="IN_TESTING">In Testing / Analysis</option>
+            <option value="TESTING_COMPLETE">Testing Complete</option>
+            <option value="UNDER_REVIEW">Under Quality Review</option>
+            <option value="APPROVED">Approved / Released</option>
+          </select>
 
-                    {/* 4. Sample ID */}
-                    <th className="py-2.5 px-2.5">
-                      <span>Sample ID</span>
-                    </th>
+          <select
+            value={stageFilter}
+            onChange={(e) => setStageFilter(e.target.value)}
+            className="w-full h-8 px-2.5 text-[11px] rounded-lg border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none bg-white font-medium text-slate-700 cursor-pointer"
+          >
+            <option value="">All Stages / Types</option>
+            <option value="RAW_MATERIAL">Raw Material</option>
+            <option value="PACKING_MATERIAL">Packing Material</option>
+            <option value="INTERMEDIATE">Intermediate / Semi Base</option>
+            <option value="IN_PROCESS">In-Process</option>
+            <option value="FINISHED_PRODUCT">Finished Product</option>
+            <option value="STABILITY">Stability Protocol</option>
+          </select>
 
-                    {/* 5. Stage / Type */}
-                    <th className="py-2.5 px-2.5">
-                      <span>Stage / Type</span>
-                    </th>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setSearchTerm('');
+              setStatusFilter('');
+              setStageFilter('');
+              setActiveSection('all');
+            }}
+            className="w-full h-8 text-[11px] border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer"
+          >
+            <RotateCcw className="h-3 w-3 mr-1.5 text-slate-400" />
+            <span>Reset Filters</span>
+          </Button>
+        </div>
+      </div>
 
-                    {/* 6. Qty. of Sample */}
-                    <th className="py-2.5 px-2.5">
-                      <span>Qty. of Sample</span>
-                    </th>
+      {/* 5. Streamlined Analyst Execution Table (Essential columns + Zebra striping) */}
+      <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden">
+        <div className="w-full overflow-x-auto">
+          <table className="w-full text-left border-collapse text-[11px]">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-100/85 text-slate-700 font-bold select-none whitespace-nowrap">
+                <th className="py-2 px-2.5">A. No.</th>
+                <th className="py-2 px-2.5">Sample ID</th>
+                <th className="py-2 px-2.5 min-w-[160px]">Product Title</th>
+                <th className="py-2 px-2.5">Batch / Lot No.</th>
+                <th className="py-2 px-2.5">Stage / Type</th>
+                <th className="py-2 px-2.5">Assigned</th>
+                <th className="py-2 px-2.5 text-right">Actions</th>
+              </tr>
+            </thead>
 
-                    {/* 7. Batch No. / Lot No. */}
-                    <th className="py-2.5 px-2.5">
-                      <span>Batch No. / Lot No.</span>
-                    </th>
-
-                    {/* 8. MFG Date */}
-                    <th className="py-2.5 px-2.5">
-                      <span>MFG Date</span>
-                    </th>
-
-                    {/* 9. EXP Date */}
-                    <th className="py-2.5 px-2.5">
-                      <span>EXP Date</span>
-                    </th>
-
-                    {/* 10. Submitted By */}
-                    <th className="py-2.5 px-2.5">
-                      <span>Submitted By</span>
-                    </th>
-
-                    {/* 11. Received By */}
-                    <th className="py-2.5 px-2.5">
-                      <span>Received By</span>
-                    </th>
-
-                    {/* 12. Analyst Execution & Actions */}
-                    <th className="py-2.5 px-2.5 text-right">
-                      <span>Analysis Execution</span>
-                    </th>
+            <tbody className="divide-y divide-slate-100">
+              {isLoading ? (
+                Array.from({ length: 6 }).map((_, idx) => (
+                  <tr key={`skeleton-${idx}`} className="animate-pulse">
+                    <td className="py-3 px-2.5"><div className="h-4 bg-slate-200 rounded w-14" /></td>
+                    <td className="py-3 px-2.5"><div className="h-4 bg-slate-200 rounded w-24" /></td>
+                    <td className="py-3 px-2.5"><div className="h-4 bg-slate-200 rounded w-40" /></td>
+                    <td className="py-3 px-2.5"><div className="h-4 bg-slate-200 rounded w-20" /></td>
+                    <td className="py-3 px-2.5"><div className="h-5 bg-slate-200 rounded-full w-20" /></td>
+                    <td className="py-3 px-2.5"><div className="h-4 bg-slate-200 rounded w-24" /></td>
+                    <td className="py-3 px-2.5 text-right"><div className="h-7 bg-slate-200 rounded w-36 ml-auto" /></td>
                   </tr>
-                </thead>
-
-                <tbody className="divide-y divide-slate-100">
-                  {isLoading ? (
-                    Array.from({ length: 6 }).map((_, idx) => (
-                      <tr key={`skeleton-${idx}`} className="animate-pulse">
-                        <td className="py-3.5 px-3.5"><div className="h-4 bg-slate-200 rounded w-14" /></td>
-                        <td className="py-3.5 px-3.5"><div className="h-4 bg-slate-200 rounded w-24" /></td>
-                        <td className="py-3.5 px-3.5"><div className="h-4 bg-slate-200 rounded w-44" /></td>
-                        <td className="py-3.5 px-3.5"><div className="h-4 bg-slate-200 rounded w-24" /></td>
-                        <td className="py-3.5 px-3.5"><div className="h-5 bg-slate-200 rounded-full w-20" /></td>
-                        <td className="py-3.5 px-3.5"><div className="h-4 bg-slate-200 rounded w-16" /></td>
-                        <td className="py-3.5 px-3.5"><div className="h-4 bg-slate-200 rounded w-20" /></td>
-                        <td className="py-3.5 px-3.5"><div className="h-4 bg-slate-200 rounded w-16" /></td>
-                        <td className="py-3.5 px-3.5"><div className="h-4 bg-slate-200 rounded w-16" /></td>
-                        <td className="py-3.5 px-3.5"><div className="h-4 bg-slate-200 rounded w-24" /></td>
-                        <td className="py-3.5 px-3.5"><div className="h-4 bg-slate-200 rounded w-20" /></td>
-                        <td className="py-3.5 px-3.5 text-right"><div className="h-7 bg-slate-200 rounded w-28 ml-auto" /></td>
-                      </tr>
-                    ))
-                  ) : isError ? (
-                    <tr>
-                      <td colSpan={12} className="py-12 px-4 text-center">
-                        <div className="max-w-md mx-auto p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 space-y-2">
-                          <div className="flex items-center justify-center gap-2 font-bold text-sm">
-                            <AlertTriangle className="h-5 w-5 text-rose-600" />
-                            <span>Failed to Load Sampling Records</span>
-                          </div>
-                          <p className="text-xs text-rose-600">
-                            Could not synchronize with laboratory database. Please verify backend connection.
-                          </p>
-                          <Button size="sm" variant="outline" onClick={() => refetch()} className="border-rose-300 text-rose-700 bg-white">
-                            <RotateCcw className="h-3.5 w-3.5 mr-1" />
-                            <span>Retry</span>
+                ))
+              ) : isError ? (
+                <tr>
+                  <td colSpan={7} className="py-10 px-4 text-center">
+                    <div className="max-w-md mx-auto p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 space-y-2">
+                      <div className="flex items-center justify-center gap-2 font-bold text-sm">
+                        <AlertTriangle className="h-5 w-5 text-rose-600" />
+                        <span>Failed to Load Sampling Records</span>
+                      </div>
+                      <p className="text-xs text-rose-600">
+                        Could not synchronize with laboratory database. Please verify backend connection.
+                      </p>
+                      <Button size="sm" variant="outline" onClick={() => refetch()} className="border-rose-300 text-rose-700 bg-white">
+                        <RotateCcw className="h-3.5 w-3.5 mr-1" />
+                        <span>Retry</span>
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              ) : samplesList.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-12 px-4 text-center">
+                    <div className="max-w-sm mx-auto space-y-2.5">
+                      <div className="h-10 w-10 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+                        <FlaskConical className="h-5 w-5 text-slate-400" />
+                      </div>
+                      <h4 className="text-sm font-bold text-navy-950">No Assigned Samples in Queue</h4>
+                      <p className="text-xs text-slate-500 leading-relaxed">
+                        {isAnalyst
+                          ? `No active samples are currently assigned to you (${(user?.fullName || 'Personnel').replace(/\s*\([^)]*\)/g, '').trim()}) for ${isAllLabs ? 'any laboratory' : activeLab.name}.`
+                          : selectedAnalystFilter === 'MY_WORK'
+                          ? `No active samples are currently assigned to you (${(user?.fullName || 'Personnel').replace(/\s*\([^)]*\)/g, '').trim()}) for ${isAllLabs ? 'any laboratory' : activeLab.name}.`
+                          : `No analytical samples have been registered for ${isAllLabs ? 'any laboratory' : activeLab.name} yet.`}
+                      </p>
+                      {isManager && (
+                        <Link href="/samples">
+                          <Button size="sm" variant="primary" className="bg-blue-600 text-white text-xs font-semibold">
+                            <PlusCircle className="h-3.5 w-3.5 mr-1" />
+                            <span>Go to Sample Registration</span>
                           </Button>
-                        </div>
+                        </Link>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                samplesList.map((sample) => {
+                  const batchLotText = sample.lotNumber || sample.batch?.batchNumber || '—';
+                  const matchingStoredTask = storedTasks.find((t) => {
+                    const tCode = (t.sampleId || t.accessionNo || '').toUpperCase();
+                    const sCode = (sample.sampleCode || sample.accessionNo || sample.sampleId || '').toUpperCase();
+                    return tCode === sCode;
+                  });
+                  const isMine =
+                    isAssignedToUser(sample, user) ||
+                    (matchingStoredTask && isAssignedToUser(matchingStoredTask, user));
+                  const rawAssignedName = sample.assignedTo?.fullName || matchingStoredTask?.assignedAnalystName;
+                  const cleanAssignedName = rawAssignedName
+                    ? rawAssignedName.replace(/\s*\([^)]*\)\s*/g, '').trim()
+                    : '';
+                  const excelSheets = ((sample as any).sampleCalcSheets || []) as any[];
+                  const doneCount = excelSheets.filter((s) =>
+                    ['SUBMITTED', 'CHECKED', 'APPROVED'].includes(s.status)
+                  ).length;
+
+                  return (
+                    <tr
+                      key={sample.id}
+                      onClick={() => setDetailSample(sample)}
+                      className="odd:bg-white even:bg-slate-100/55 hover:bg-blue-50/60 transition-colors cursor-pointer group"
+                    >
+                      {/* 1. A. No. */}
+                      <td className="py-2 px-2.5 font-mono font-bold text-navy-950 group-hover:text-blue-700 text-xs whitespace-nowrap">
+                        {sample.accessionNo || 'A-0001'}
                       </td>
-                    </tr>
-                  ) : samplesList.length === 0 ? (
-                    <tr>
-                      <td colSpan={12} className="py-14 px-4 text-center">
-                        <div className="max-w-sm mx-auto space-y-3">
-                          <div className="h-12 w-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto shadow-2xs">
-                            <FlaskConical className="h-6 w-6 text-slate-400" />
-                          </div>
-                          <h4 className="text-sm font-bold text-navy-950">No Assigned Samples in Queue</h4>
-                          <p className="text-xs text-slate-500 leading-relaxed">
-                            {isAnalyst
-                              ? `No active samples are currently assigned to you (${(user?.fullName || 'Personnel').replace(/\s*\([^)]*\)/g, '').trim()}) for ${isAllLabs ? 'any laboratory' : activeLab.name}.`
-                              : selectedAnalystFilter === 'MY_WORK'
-                              ? `No active samples are currently assigned to you (${(user?.fullName || 'Personnel').replace(/\s*\([^)]*\)/g, '').trim()}) for ${isAllLabs ? 'any laboratory' : activeLab.name}.`
-                              : `No analytical samples have been registered for ${isAllLabs ? 'any laboratory' : activeLab.name} yet.`}
-                          </p>
-                          {isManager && (
-                            <Link href="/samples">
-                              <Button size="sm" variant="primary" className="bg-navy-900 text-white text-xs font-semibold">
-                                <PlusCircle className="h-3.5 w-3.5 text-teal-400 mr-1" />
-                                <span>Go to Sample Registration</span>
-                              </Button>
-                            </Link>
+
+                      {/* 2. Sample ID */}
+                      <td className="py-2 px-2.5 font-mono font-bold text-teal-800 whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <span>{sample.sampleCode}</span>
+                          {(sample.priority === 'URGENT' || sample.priority === 'STAT' || matchingStoredTask?.priority === 'URGENT') && (
+                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 leading-none shrink-0">
+                              Urgent
+                            </span>
                           )}
                         </div>
                       </td>
+
+                      {/* 3. Product Title */}
+                      <td className="py-2 px-2.5 min-w-[160px] max-w-[230px]">
+                        <div
+                          className="font-semibold text-slate-900 truncate leading-tight"
+                          title={sample.nomenclature || sample.materialName}
+                        >
+                          {sample.nomenclature || sample.materialName}
+                        </div>
+                      </td>
+
+                      {/* 4. Batch No. / Lot No. */}
+                      <td className="py-2 px-2.5 whitespace-nowrap">
+                        <span className="font-mono text-[11px] font-semibold px-2 py-0.5 rounded bg-white/90 text-slate-800 border border-slate-200 inline-block">
+                          {batchLotText}
+                        </span>
+                      </td>
+
+                      {/* 5. Stage / Type */}
+                      <td className="py-2 px-2.5 whitespace-nowrap">
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-blue-50/70 text-blue-800 border border-blue-200/80 inline-block">
+                          {(sample.stageType || (sample.sampleType ? sample.sampleType.replace(/_/g, ' ') : '—')).replace(/^\[(Semi Basics?|Semi Base|Formulation)\]\s*/i, '')}
+                        </span>
+                      </td>
+
+                      {/* 6. Assigned Analyst */}
+                      <td className="py-2 px-2.5 whitespace-nowrap">
+                        {isMine ? (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+                            <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600" />
+                            <span>Assigned to You</span>
+                          </span>
+                        ) : cleanAssignedName ? (
+                          <span className="inline-flex items-center text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                            {cleanAssignedName}
+                          </span>
+                        ) : (
+                          <span className="text-[10px] text-slate-400 italic">Unassigned</span>
+                        )}
+                      </td>
+
+                      {/* 7. Actions */}
+                      <td className="py-2 px-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setDetailSample(sample)}
+                            className="h-7 px-2 rounded-lg text-[10px] font-semibold border border-slate-200 bg-white hover:bg-blue-600 hover:border-blue-600 hover:text-white text-slate-700 inline-flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
+                            title="View all sample details"
+                          >
+                            <Eye className="h-3 w-3" />
+                            <span>View</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setWorkspaceSampleId(sample.id)}
+                            className="h-7 px-2 rounded-lg text-[10px] font-bold border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 inline-flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
+                            title="Open Linked Calculation Sheet Workbook"
+                          >
+                            <FileSpreadsheet className="h-3 w-3 text-emerald-600" />
+                            <span>
+                              Calc Sheet{excelSheets.length > 0 ? ` (${doneCount}/${excelSheets.length})` : ''}
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={atmLoadingId === sample.id}
+                            onClick={() => handleOpenViewAtm(sample)}
+                            className="h-7 px-2 rounded-lg text-[10px] font-bold border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-800 inline-flex items-center gap-1 transition-colors cursor-pointer shadow-2xs disabled:opacity-50"
+                            title="View Linked Master ATM PDF (Read-Only)"
+                          >
+                            <FileText className="h-3 w-3 text-teal-600" />
+                            <span>{atmLoadingId === sample.id ? 'Loading...' : 'View ATM'}</span>
+                          </button>
+                        </div>
+                      </td>
                     </tr>
-                  ) : (
-                    samplesList.map((sample) => {
-                      const mfgFormatted = sample.mfgDate
-                        ? formatDateTime(sample.mfgDate, 'dd/MM/yyyy')
-                        : sample.batch?.manufacturingDate
-                        ? formatDateTime(sample.batch.manufacturingDate, 'dd/MM/yyyy')
-                        : '—';
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
 
-                      const expFormatted = sample.expDate
-                        ? formatDateTime(sample.expDate, 'dd/MM/yyyy')
-                        : sample.batch?.expiryDate
-                        ? formatDateTime(sample.batch.expiryDate, 'dd/MM/yyyy')
-                        : '—';
+        {/* Pagination Bar */}
+        <div className="px-3 py-2 border-t border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white text-[11px]">
+          <div className="text-slate-500">
+            {meta.total > 0 ? (
+              <span>
+                Showing <strong className="text-slate-800">{(meta.page - 1) * meta.limit + 1}</strong> to{' '}
+                <strong className="text-slate-800">
+                  {Math.min(meta.page * meta.limit, meta.total)}
+                </strong>{' '}
+                of <strong className="text-slate-800">{meta.total}</strong> records
+              </span>
+            ) : (
+              <span>No records to display</span>
+            )}
+          </div>
 
-                      const batchLotText = sample.lotNumber || sample.batch?.batchNumber || '—';
-                      const submittedText = sample.submittedBy || 'Plant Production';
-                      const receivedText = sample.accessionedBy?.fullName || sample.assignedTo?.fullName || 'QC Intake Officer';
-
-                      const sampleTests = getTestsForSample(sample);
-
-                      const isAskprolItem =
-                        (sample.sampleCode || '').toUpperCase().includes('ASK') ||
-                        (sample.nomenclature || '').toLowerCase().includes('askprol') ||
-                        (sample.materialName || '').toLowerCase().includes('askprol');
-
-                      return (
-                        <React.Fragment key={sample.id}>
-                          <tr className="hover:bg-slate-50/90 transition-colors group">
-                            {/* 1. A. No. */}
-                            <td className="py-2.5 px-2.5 font-mono font-bold text-navy-950 group-hover:text-teal-700 text-xs whitespace-nowrap">
-                              <span>{sample.accessionNo || 'A-0001'}</span>
-                            </td>
-
-                            {/* 2. Date & Time */}
-                            <td className="py-2.5 px-2.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">
-                              {formatDateTime(sample.samplingDate, 'dd/MM/yyyy HH:mm')}
-                            </td>
-
-                            {/* 3. Product Title */}
-                            <td className="py-2.5 px-2.5 min-w-[150px] max-w-[210px]">
-                              <div className="font-semibold text-slate-900 line-clamp-1 group-hover:text-navy-950">
-                                {sample.nomenclature || sample.materialName}
-                              </div>
-                              {sample.submissions && sample.submissions.length > 0 && (
-                                <div className="flex flex-wrap gap-1 mt-1.5">
-                                  {sample.submissions.slice(0, 2).map((s) => (
-                                    <span
-                                      key={s.id}
-                                      className="inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded-sm bg-teal-50 text-teal-800 border border-teal-200"
-                                    >
-                                      <Send className="h-2 w-2" />
-                                      <span>
-                                        {s.destinationLab === 'MICROBIOLOGY'
-                                          ? 'Microbiology'
-                                          : s.destinationLab === 'CHEMICAL'
-                                          ? 'Chemical'
-                                          : 'Physical'}
-                                      </span>
-                                    </span>
-                                  ))}
-                                </div>
-                              )}
-
-                              {/* Assigned Analyst Status Badge */}
-                              {(() => {
-                                const matchingStoredTask = storedTasks.find((t) => {
-                                  const tCode = (t.sampleId || t.accessionNo || '').toUpperCase();
-                                  const sCode = (sample.sampleCode || sample.accessionNo || sample.sampleId || '').toUpperCase();
-                                  return tCode === sCode;
-                                });
-                                const isMine = isAssignedToUser(sample, user) || (matchingStoredTask && isAssignedToUser(matchingStoredTask, user));
-                                const assignedName = sample.assignedTo?.fullName || matchingStoredTask?.assignedAnalystName;
-
-                                return (
-                                  <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-                                    {isMine ? (
-                                      <span className="inline-flex items-center gap-1 text-[9px] font-bold px-2 py-0.5 rounded-full bg-teal-100 text-teal-800 border border-teal-300 shadow-2xs">
-                                        <CheckCircle2 className="w-2.5 h-2.5 text-teal-700" />
-                                        <span>Assigned to You</span>
-                                      </span>
-                                    ) : assignedName ? (
-                                      <span className="inline-flex items-center gap-1 text-[9px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
-                                        <span>👤 {assignedName}</span>
-                                      </span>
-                                    ) : (
-                                      <span className="text-[9px] text-slate-400 italic">Unassigned</span>
-                                    )}
-                                    {matchingStoredTask?.priority === 'URGENT' && (
-                                      <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 border border-amber-300">
-                                        Urgent Task
-                                      </span>
-                                    )}
-                                  </div>
-                                );
-                              })()}
-                            </td>
-
-                            {/* 4. Sample ID */}
-                            <td className="py-2.5 px-2.5 font-mono font-bold text-teal-800 whitespace-nowrap">
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <span>{sample.sampleCode}</span>
-                                {(sample.priority === 'URGENT' || sample.priority === 'STAT') && (
-                                  <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 border border-amber-300 animate-pulse">
-                                    Urgent
-                                  </span>
-                                )}
-                              </div>
-                            </td>
-
-                            {/* 5. Stage / Type */}
-                            <td className="py-2.5 px-2.5">
-                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 inline-block whitespace-nowrap">
-                                {(sample.stageType || (sample.sampleType ? sample.sampleType.replace(/_/g, ' ') : '—')).replace(/^\[(Semi Basics?|Semi Base|Formulation)\]\s*/i, '')}
-                              </span>
-                            </td>
-
-                            {/* 6. Qty. of Sample */}
-                            <td className="py-2.5 px-2.5 font-mono text-slate-700 whitespace-nowrap">
-                              {sample.sampleQty} {sample.unit}
-                            </td>
-
-                            {/* 7. Batch No. / Lot No. */}
-                            <td className="py-2.5 px-2.5">
-                              <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-800 border border-slate-200/70 inline-block whitespace-nowrap">
-                                {batchLotText}
-                              </span>
-                            </td>
-
-                            {/* 8. MFG Date */}
-                            <td className="py-2.5 px-2.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">
-                              {mfgFormatted}
-                            </td>
-
-                            {/* 9. EXP Date */}
-                            <td className="py-2.5 px-2.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">
-                              {expFormatted}
-                            </td>
-
-                            {/* 10. Submitted By */}
-                            <td className="py-2.5 px-2.5 text-slate-700 text-xs max-w-[110px] truncate" title={submittedText}>
-                              {submittedText}
-                            </td>
-
-                            {/* 11. Received By & Assigned Analyst */}
-                            <td className="py-2.5 px-2.5 text-slate-700 text-xs whitespace-nowrap">
-                              {(() => {
-                                const match = String(receivedText || '').match(/^(.+?)\s*\(([^)]+)\)\s*$/);
-                                const recName = match ? match[1].trim() : receivedText;
-                                const recRole = match ? match[2].trim() : '';
-                                const assignedClean = sample.assignedTo?.fullName
-                                  ? sample.assignedTo.fullName.replace(/\s*\([^)]*\)\s*/g, '').trim()
-                                  : '';
-                                return (
-                                  <div className="flex flex-col leading-tight">
-                                    <span className="font-medium text-slate-800">{recName}</span>
-                                    {recRole && (
-                                      <span className="text-[10px] text-slate-500 mt-0.5">{recRole}</span>
-                                    )}
-                                    {assignedClean && (
-                                      <span className="text-[10px] text-teal-700 font-semibold mt-0.5">
-                                        Assigned: {assignedClean}
-                                      </span>
-                                    )}
-                                  </div>
-                                );
-                              })()}
-                            </td>
-
-                            {/* 12. Analyst Execution Actions */}
-                            <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
-                              <div className="flex items-center justify-end gap-1.5">
-                                {(() => {
-                                  const excelSheets = ((sample as any).sampleCalcSheets || []) as any[];
-                                  const doneCount = excelSheets.filter((s) =>
-                                    ['SUBMITTED', 'CHECKED', 'APPROVED'].includes(s.status)
-                                  ).length;
-                                  return (
-                                    <button
-                                      type="button"
-                                      onClick={() => setWorkspaceSampleId(sample.id)}
-                                      className="h-7 px-2.5 rounded-lg text-xs font-bold border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 inline-flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
-                                      title="Open Linked Calculation Sheet Workbook"
-                                    >
-                                      <FileSpreadsheet className="h-3 w-3 text-emerald-600" />
-                                      <span>
-                                        Calculation Sheet{excelSheets.length > 0 ? ` (${doneCount}/${excelSheets.length})` : ''}
-                                      </span>
-                                    </button>
-                                  );
-                                })()}
-
-                                <button
-                                  type="button"
-                                  disabled={atmLoadingId === sample.id}
-                                  onClick={() => handleOpenViewAtm(sample)}
-                                  className="h-7 px-2.5 rounded-lg text-xs font-bold border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-800 inline-flex items-center gap-1 transition-colors cursor-pointer shadow-2xs disabled:opacity-50"
-                                  title="View Linked Master ATM PDF (Read-Only)"
-                                >
-                                  <FileText className="h-3 w-3 text-teal-600" />
-                                  <span>{atmLoadingId === sample.id ? 'Loading...' : 'View ATM'}</span>
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        </React.Fragment>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
+          {meta.totalPages > 1 && (
+            <div className="flex items-center gap-1.5">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={meta.page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="h-7 px-2.5 text-[11px] border-slate-200"
+              >
+                Previous
+              </Button>
+              <span className="px-2 text-slate-600 font-medium">
+                Page {meta.page} of {meta.totalPages}
+              </span>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={meta.page >= meta.totalPages}
+                onClick={() => setPage((p) => Math.min(meta.totalPages, p + 1))}
+                className="h-7 px-2.5 text-[11px] border-slate-200"
+              >
+                Next
+              </Button>
             </div>
+          )}
+        </div>
+      </div>
 
-            {/* Pagination Bar */}
-            <div className="p-4 border-t border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white text-xs">
-              <div className="text-slate-500">
-                {meta.total > 0 ? (
-                  <span>
-                    Showing <strong className="text-slate-800">{(meta.page - 1) * meta.limit + 1}</strong> to{' '}
-                    <strong className="text-slate-800">
-                      {Math.min(meta.page * meta.limit, meta.total)}
-                    </strong>{' '}
-                    of <strong className="text-slate-800">{meta.total}</strong> records
+      {/* Sample Full Details Modal (View) */}
+      {detailSample && (() => {
+        const mfgFormatted = detailSample.mfgDate
+          ? formatDateTime(detailSample.mfgDate, 'dd/MM/yyyy')
+          : detailSample.batch?.manufacturingDate
+          ? formatDateTime(detailSample.batch.manufacturingDate, 'dd/MM/yyyy')
+          : '—';
+        const expFormatted = detailSample.expDate
+          ? formatDateTime(detailSample.expDate, 'dd/MM/yyyy')
+          : detailSample.batch?.expiryDate
+          ? formatDateTime(detailSample.batch.expiryDate, 'dd/MM/yyyy')
+          : '—';
+        const batchLotText = detailSample.lotNumber || detailSample.batch?.batchNumber || '—';
+        const submittedText = detailSample.submittedBy || 'Plant Production';
+        const receivedText = (detailSample.accessionedBy?.fullName || detailSample.assignedTo?.fullName || 'Sample Intake')
+          .replace(/\s*\([^)]*\)\s*/g, '')
+          .trim();
+        const assignedClean = detailSample.assignedTo?.fullName
+          ? detailSample.assignedTo.fullName.replace(/\s*\([^)]*\)\s*/g, '').trim()
+          : 'Unassigned';
+        const labRaw = (detailSample.laboratoryType || (typeof detailSample.laboratory === 'string' ? detailSample.laboratory : (detailSample.laboratory as any)?.name) || 'General').toString();
+        const labLabel = labRaw.toLowerCase().includes('pen')
+          ? 'Penicillin Lab'
+          : labRaw.toLowerCase().includes('ceph') || labRaw.toLowerCase().includes('saf')
+          ? 'Cephalosporin Lab'
+          : 'General Lab';
+
+        return (
+          <Modal
+            isOpen={!!detailSample}
+            onClose={() => setDetailSample(null)}
+            title={`Sample Details: ${detailSample.accessionNo || detailSample.sampleCode}`}
+            subtitle={detailSample.nomenclature || detailSample.materialName}
+            maxWidth="2xl"
+          >
+            <div className="space-y-3.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <span className="font-mono font-bold px-2 py-0.5 rounded bg-navy-900 text-white">
+                    {detailSample.accessionNo || 'A-0001'}
                   </span>
-                ) : (
-                  <span>No records to display</span>
-                )}
-              </div>
+                  <span className="font-mono font-bold text-sm text-teal-800">
+                    {detailSample.sampleCode}
+                  </span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-800 border border-blue-200">
+                    {labLabel}
+                  </span>
+                  <StatusBadge status={detailSample.status} />
+                </div>
 
-              {meta.totalPages > 1 && (
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 flex-wrap">
                   <Button
                     size="sm"
                     variant="outline"
-                    disabled={meta.page <= 1}
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    className="h-8 text-xs border-slate-200"
+                    onClick={() => {
+                      const id = detailSample.id;
+                      setDetailSample(null);
+                      setWorkspaceSampleId(id);
+                    }}
+                    className="h-7 px-2.5 text-[11px] border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 font-semibold cursor-pointer"
                   >
-                    Previous
+                    <FileSpreadsheet className="h-3.5 w-3.5 mr-1 text-emerald-600" />
+                    <span>Calc Sheet</span>
                   </Button>
-                  <span className="px-2 text-slate-600 font-medium">
-                    Page {meta.page} of {meta.totalPages}
-                  </span>
                   <Button
                     size="sm"
                     variant="outline"
-                    disabled={meta.page >= meta.totalPages}
-                    onClick={() => setPage((p) => Math.min(meta.totalPages, p + 1))}
-                    className="h-8 text-xs border-slate-200"
+                    onClick={() => {
+                      const target = detailSample;
+                      setDetailSample(null);
+                      handleOpenViewAtm(target);
+                    }}
+                    className="h-7 px-2.5 text-[11px] border-teal-300 bg-teal-50 text-teal-800 hover:bg-teal-100 font-semibold cursor-pointer"
                   >
-                    Next
+                    <FileText className="h-3.5 w-3.5 mr-1 text-teal-600" />
+                    <span>View ATM</span>
                   </Button>
                 </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+                <div className="p-2 rounded-lg bg-white border border-slate-200">
+                  <span className="text-slate-400 block text-[10px] font-semibold">Date &amp; Time</span>
+                  <span className="font-mono text-slate-800">{formatDateTime(detailSample.samplingDate, 'dd/MM/yyyy HH:mm')}</span>
+                </div>
+                <div className="p-2 rounded-lg bg-white border border-slate-200 col-span-1 sm:col-span-2">
+                  <span className="text-slate-400 block text-[10px] font-semibold">Product / Material Name</span>
+                  <span className="font-bold text-slate-900 break-words">{detailSample.nomenclature || detailSample.materialName}</span>
+                </div>
+                <div className="p-2 rounded-lg bg-white border border-slate-200">
+                  <span className="text-slate-400 block text-[10px] font-semibold">Stage / Type</span>
+                  <span className="font-medium text-slate-800">
+                    {(detailSample.stageType || (detailSample.sampleType ? detailSample.sampleType.replace(/_/g, ' ') : '—')).replace(/^\[(Semi Basics?|Semi Base|Formulation)\]\s*/i, '')}
+                  </span>
+                </div>
+                <div className="p-2 rounded-lg bg-white border border-slate-200">
+                  <span className="text-slate-400 block text-[10px] font-semibold">Qty. of Sample</span>
+                  <span className="font-mono text-slate-800">{detailSample.sampleQty} {detailSample.unit}</span>
+                </div>
+                <div className="p-2 rounded-lg bg-white border border-slate-200">
+                  <span className="text-slate-400 block text-[10px] font-semibold">Batch / Lot No.</span>
+                  <span className="font-mono font-bold text-slate-800">{batchLotText}</span>
+                </div>
+                <div className="p-2 rounded-lg bg-white border border-slate-200">
+                  <span className="text-slate-400 block text-[10px] font-semibold">MFG Date</span>
+                  <span className="font-mono text-slate-800">{mfgFormatted}</span>
+                </div>
+                <div className="p-2 rounded-lg bg-white border border-slate-200">
+                  <span className="text-slate-400 block text-[10px] font-semibold">EXP Date</span>
+                  <span className="font-mono text-slate-800">{expFormatted}</span>
+                </div>
+                <div className="p-2 rounded-lg bg-white border border-slate-200">
+                  <span className="text-slate-400 block text-[10px] font-semibold">Submitted By</span>
+                  <span className="text-slate-800 break-words">{submittedText}</span>
+                </div>
+                <div className="p-2 rounded-lg bg-white border border-slate-200">
+                  <span className="text-slate-400 block text-[10px] font-semibold">Received By</span>
+                  <span className="text-slate-800">{receivedText}</span>
+                </div>
+                <div className="p-2 rounded-lg bg-white border border-slate-200">
+                  <span className="text-slate-400 block text-[10px] font-semibold">Assigned Analyst</span>
+                  <span className="font-semibold text-blue-800">{assignedClean}</span>
+                </div>
+                <div className="p-2 rounded-lg bg-white border border-slate-200">
+                  <span className="text-slate-400 block text-[10px] font-semibold">Priority</span>
+                  <span className="font-semibold text-slate-800">
+                    {(detailSample.priority || 'ROUTINE').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())}
+                  </span>
+                </div>
+              </div>
+
+              {detailSample.submissions && detailSample.submissions.length > 0 && (
+                <div>
+                  <h4 className="text-xs font-bold text-slate-800 mb-1.5 flex items-center gap-1.5">
+                    <Send className="h-3.5 w-3.5 text-blue-600" />
+                    <span>Laboratory Submissions</span>
+                  </h4>
+                  <div className="flex flex-wrap gap-1.5">
+                    {detailSample.submissions.map((s) => (
+                      <span
+                        key={s.id}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-teal-50 text-teal-800 border border-teal-200"
+                      >
+                        <Send className="h-3 w-3 shrink-0" />
+                        <span>
+                          {s.destinationLab === 'MICROBIOLOGY'
+                            ? 'Microbiology'
+                            : s.destinationLab === 'CHEMICAL'
+                            ? 'Chemical'
+                            : 'Physical'}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
               )}
+
+              <div className="flex items-center justify-end pt-2 border-t border-slate-200">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setDetailSample(null)}
+                  className="text-xs border-slate-300 text-slate-700 cursor-pointer"
+                >
+                  Close
+                </Button>
+              </div>
             </div>
-          </div>
+          </Modal>
+        );
+      })()}
 
 
 
@@ -1412,6 +1490,12 @@ function TestingPageContent() {
             </div>
 
             <form onSubmit={handleSubmitWorksheet} className="p-5 space-y-4">
+              {worksheetError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-2">
+                  <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
+                  <span>{worksheetError}</span>
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
                   Observed Result / Assay Value

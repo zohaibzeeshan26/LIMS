@@ -19,12 +19,14 @@ import {
   ArrowRight,
   UserCheck,
   Beaker,
+  XCircle,
 } from 'lucide-react';
 
 export default function OosPage() {
   const { user } = useAuth();
-  const isHOD = user?.role === 'ADMIN' || (user?.role as string) === 'HOD';
+  const isHOD = (user?.role || '').toUpperCase() === 'HOD';
   const queryClient = useQueryClient();
+  const [actionNotice, setActionNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const [selectedOos, setSelectedOos] = useState<any | null>(null);
   const [phaseOneStatus, setPhaseOneStatus] = useState('INVESTIGATING');
@@ -52,7 +54,17 @@ export default function OosPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['oos-list'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      setActionNotice({
+        type: 'success',
+        message: `OOS Investigation ${selectedOos?.incidentNumber || ''} updated successfully.`,
+      });
       setSelectedOos(null);
+    },
+    onError: (err: any) => {
+      setActionNotice({
+        type: 'error',
+        message: err?.message || 'Failed to save OOS investigation record.',
+      });
     },
   });
 
@@ -80,10 +92,29 @@ export default function OosPage() {
 
   return (
     <RoleRouteGuard
-      allowedRoles={['SUPER_ADMIN', 'ADMIN', 'QC_ANALYST']}
+      allowedRoles={['SUPER_ADMIN', 'ADMIN', 'HOD', 'MANAGER', 'DEPUTY_MANAGER', 'ASSISTANT_MANAGER', 'SHIFT_INCHARGE', 'QC_ANALYST']}
+      requiredPermissions={['oos.view', 'oos.create', 'oos.edit', 'oos.approve']}
       moduleName="Out of Specification (OOS) Investigations"
     >
       <div className="space-y-6">
+      {actionNotice && (
+        <div
+          className={`flex items-center justify-between gap-3 px-4 py-3 rounded-xl border text-xs font-semibold ${
+            actionNotice.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : 'bg-rose-50 border-rose-200 text-rose-800'
+          }`}
+        >
+          <span>{actionNotice.message}</span>
+          <button
+            type="button"
+            onClick={() => setActionNotice(null)}
+            className="text-slate-400 hover:text-slate-700 cursor-pointer"
+          >
+            <XCircle className="w-4 h-4" />
+          </button>
+        </div>
+      )}
       {/* Title */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>

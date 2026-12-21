@@ -55,20 +55,20 @@ export function InchargeDashboard() {
   });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Banner */}
-      <div className="rounded-2xl bg-gradient-to-r from-amber-950 via-slate-900 to-navy-950 text-white p-6 sm:p-7 shadow-lg relative overflow-hidden">
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-2">
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-500 text-slate-950 shadow-xs font-bold">
+      <div className="rounded-2xl bg-gradient-to-r from-amber-950 via-slate-900 to-navy-950 text-white p-4 sm:p-5 shadow-md relative overflow-hidden">
+        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide bg-amber-500 text-slate-950 shadow-xs">
                 Assistant Manager Floor Supervision
               </span>
               <span className="text-xs text-slate-300 font-mono">
                 Supervisor: {user?.fullName || 'Assistant Manager'}
               </span>
             </div>
-            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white">
+            <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-white">
               Shift Operations &amp; Analyst Team Execution
             </h1>
             <p className="text-xs text-slate-300 max-w-2xl">

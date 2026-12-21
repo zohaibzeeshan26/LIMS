@@ -3,6 +3,8 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
+import { hasAnyPermission } from '@/lib/rbac';
 
 export interface AnalystUserOption {
   id: string;
@@ -76,9 +78,12 @@ export function getRoleRank(u: any): number {
  * Only genuine analysts added in User Management are displayed!
  */
 export function useAllAnalysts(): { analysts: AnalystUserOption[]; isLoading: boolean; refetch: () => void } {
+  const { user } = useAuth();
+  const canFetchUsers = hasAnyPermission(user, ['users.view', 'tasks.assign', 'samples.create', 'samples.edit']);
   const { data: dbUsers, isLoading, refetch } = useQuery({
     queryKey: ['users-list'],
     queryFn: () => api.get<any[]>('/users'),
+    enabled: !!user && canFetchUsers,
     staleTime: 1000,
   });
 

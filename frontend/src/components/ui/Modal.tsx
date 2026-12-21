@@ -50,7 +50,7 @@ export function Modal({
   };
 
   return (
-    <div className={cn('fixed inset-0 flex items-center justify-center p-4 sm:p-6 overflow-y-auto print:static print:block print:p-0 print:overflow-visible', zIndexClass)}>
+    <div className={cn('fixed inset-0 flex items-center justify-center p-3 sm:p-4 md:p-6 overflow-y-auto print:static print:block print:p-0 print:overflow-visible', zIndexClass)}>
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs transition-opacity animate-fade-in print:hidden"
@@ -65,21 +65,22 @@ export function Modal({
         )}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 pt-6 pb-4 border-b border-slate-100 bg-slate-50/60 shrink-0 print:hidden">
-          <div>
-            <h3 className="text-lg font-semibold text-slate-900 tracking-tight">{title}</h3>
-            {subtitle && <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>}
+        <div className="flex items-center justify-between px-5 sm:px-6 pt-5 pb-4 border-b border-slate-100 bg-slate-50/60 shrink-0 print:hidden">
+          <div className="min-w-0 pr-2">
+            <h3 className="text-base sm:text-lg font-semibold text-slate-900 tracking-tight truncate">{title}</h3>
+            {subtitle && <p className="text-xs text-slate-500 mt-0.5 line-clamp-2">{subtitle}</p>}
           </div>
           <button
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+            className="rounded-lg p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors shrink-0 cursor-pointer"
+            aria-label="Close modal"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         {/* Content Body */}
-        <div className="p-6 flex-1 overflow-y-auto print:p-0 print:overflow-visible">{children}</div>
+        <div className="p-4 sm:p-6 flex-1 min-h-0 overflow-y-auto overflow-x-hidden print:p-0 print:overflow-visible">{children}</div>
       </div>
     </div>
   );

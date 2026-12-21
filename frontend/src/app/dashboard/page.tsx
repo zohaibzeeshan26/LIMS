@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import { samplingService } from '@/services/sampling.service';
@@ -70,6 +69,8 @@ import { SuperAdminDashboard } from '@/components/dashboard/roles/SuperAdminDash
 import { AdminDashboard } from '@/components/dashboard/roles/AdminDashboard';
 import { DocumentationManagerDashboard } from '@/components/dashboard/roles/DocumentationManagerDashboard';
 import { DeputyManagerDashboard } from '@/components/dashboard/roles/DeputyManagerDashboard';
+import { ManagerDashboard } from '@/components/dashboard/roles/ManagerDashboard';
+import { InchargeDashboard } from '@/components/dashboard/roles/InchargeDashboard';
 import { AnalystDashboard } from '@/components/dashboard/roles/AnalystDashboard';
 import { SampleRegistrationDashboard } from '@/components/dashboard/roles/SampleRegistrationDashboard';
 import { MonthYearSearchPicker } from '@/components/dashboard/MonthYearSearchPicker';
@@ -86,20 +87,8 @@ function DashboardInner() {
   const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
 
   const userRole = (user?.role || 'QC_ANALYST').toUpperCase();
-  const isSuperAdminOnly = userRole === 'SUPER_ADMIN';
   const isGovernanceRole = userRole === 'SUPER_ADMIN' || userRole === 'ADMIN' || userRole === 'HOD';
-
-  // Role preview switcher strictly for SUPER_ADMIN
-  const [previewRole, setPreviewRole] = useState<string>(userRole);
-
-  useEffect(() => {
-    if (user?.role) {
-      setPreviewRole(user.role.toUpperCase());
-    }
-  }, [user?.role]);
-
-  // Only SUPER_ADMIN can preview other roles; regular ADMIN/HOD always sees their own role
-  const effectiveRole = isSuperAdminOnly ? previewRole : userRole;
+  const effectiveRole = userRole;
 
   function renderRoleDashboard(roleKey: string) {
     // SECURITY GUARD: Non-governance users can NEVER view SuperAdminDashboard
@@ -133,6 +122,9 @@ function DashboardInner() {
             onSelectDateFilter={setSelectedDateFilter}
           />
         );
+      case 'MANAGER':
+      case 'QC_MANAGER':
+        return <ManagerDashboard />;
       case 'DEPUTY_MANAGER':
         return (
           <DeputyManagerDashboard
@@ -140,10 +132,16 @@ function DashboardInner() {
             onSelectDateFilter={setSelectedDateFilter}
           />
         );
+      case 'ASSISTANT_MANAGER':
+      case 'SHIFT_INCHARGE':
+        return <InchargeDashboard />;
       case 'LAB_TECHNICIAN':
+      case 'SAMPLE_REGISTRATION':
+      case 'SAMPLE_REGISTRATION_ANALYST':
         return <SampleRegistrationDashboard />;
       case 'ANALYST':
       case 'QC_ANALYST':
+      case 'SENIOR_ANALYST':
       case 'TESTING_ANALYST':
       default:
         return <AnalystDashboard />;
@@ -259,7 +257,12 @@ function DashboardInner() {
 
   // User role classification
   const isSuperAdmin = user?.role === 'ADMIN' || user?.role === 'HOD' || (user?.role as string) === 'SUPER_ADMIN';
-  const isManagerOrSupervisor = isSuperAdmin || user?.role === 'DEPUTY_MANAGER';
+  const isManagerOrSupervisor =
+    isSuperAdmin ||
+    user?.role === 'MANAGER' ||
+    user?.role === 'DEPUTY_MANAGER' ||
+    (user?.role as string) === 'ASSISTANT_MANAGER' ||
+    user?.role === 'SHIFT_INCHARGE';
   const isAnalyst = !isManagerOrSupervisor;
 
   // Analyst filter for Super Admin / Managers ('ALL' or employeeId / username)
@@ -1144,20 +1147,13 @@ function DashboardInner() {
   }, [displayedLogs, auditPage, auditPageSize]);
 
   return (
-    <div className="space-y-6 font-sans pb-10">
+    <div className="space-y-3.5 sm:space-y-4 font-sans pb-6">
       
-      {/* Top Header: Dashboard title, Portal navigation, and Tab Switcher */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-slate-200/80">
-        <div className="flex items-center gap-3 flex-wrap">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs hover:shadow-xs transition-all cursor-pointer"
-            title="Return to Main Operations Portal"
-          >
-            <span>&larr; Portal</span>
-          </Link>
+      {/* Top Header: Dashboard title and Tab Switcher */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 pb-2 border-b border-slate-200/80">
+        <div className="flex items-center gap-2.5 flex-wrap">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900">
+            <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900">
               {activeTab === 'lab-operations'
                 ? 'Lab Operations Dashboard'
                 : effectiveRole === 'DEPUTY_MANAGER'
@@ -1218,7 +1214,7 @@ function DashboardInner() {
                   <div className="absolute right-0 mt-2 top-full w-96 rounded-2xl bg-white shadow-2xl border border-slate-200 p-3.5 z-40 animate-in fade-in zoom-in-95 space-y-3">
                     {/* Header */}
                     <div className="flex items-center justify-between pb-2 border-b border-slate-100 px-1">
-                      <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+                      <span className="text-[11px] font-bold text-slate-600 tracking-wide flex items-center gap-1.5">
                         <Calendar className="w-3.5 h-3.5 text-blue-600" />
                         {isDocManager ? 'Document Upload Timeline' : 'Sample Intake Timeline'}
                       </span>
@@ -1229,7 +1225,7 @@ function DashboardInner() {
 
                     {/* 1. PROFESSIONAL TIMELINE PRESETS (All, Today, Yesterday, Week, Month, Year) */}
                     <div className="space-y-1">
-                      <div className="px-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                      <div className="px-1 text-[10px] font-bold text-slate-500 tracking-wide">
                         Timeline Presets
                       </div>
                       <div className="grid grid-cols-3 gap-1.5">
@@ -1275,7 +1271,7 @@ function DashboardInner() {
                     {/* 2. DATES / MONTHS BREAKDOWN */}
                     {isDocManager ? (
                       <div className="space-y-1 pt-1 border-t border-slate-100">
-                        <div className="px-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                        <div className="px-1 text-[10px] font-bold text-slate-500 tracking-wide">
                           Upload History by Month (Mahana Records)
                         </div>
                         <div className="max-h-40 overflow-y-auto space-y-1 pr-1">
@@ -1320,7 +1316,7 @@ function DashboardInner() {
                     ) : (
                       activeTimelineDates.length > 0 && (
                         <div className="space-y-1 pt-1 border-t border-slate-100">
-                          <div className="px-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                          <div className="px-1 text-[10px] font-bold text-slate-500 tracking-wide">
                             Registration History by Date
                           </div>
                           <div className="max-h-40 overflow-y-auto space-y-1 pr-1">
@@ -1365,7 +1361,7 @@ function DashboardInner() {
 
                     {/* 3. CALENDAR DATE / MONTH PICKER */}
                     <div className="pt-2 border-t border-slate-100 space-y-1">
-                      <div className="px-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                      <div className="px-1 text-[10px] font-bold text-slate-500 tracking-wide">
                         {isDocManager ? 'Pick Any Month & Year' : 'Pick Any Calendar Date'}
                       </div>
                       {isDocManager ? (
@@ -1408,47 +1404,7 @@ function DashboardInner() {
           }}
         />
       ) : (
-        <div className="space-y-4">
-          {/* Role Preview Bar strictly for Super Admin to switch perspective */}
-          {isSuperAdminOnly && (
-            <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-2xl border border-indigo-800/40 shadow-xs text-xs">
-              <div className="flex items-center gap-2">
-                <span className="flex h-2.5 w-2.5 relative">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
-                </span>
-                <span className="font-bold text-indigo-200">Role View Switcher:</span>
-                <span className="text-slate-300">Logged in as</span>
-                <span className="px-2 py-0.5 rounded-full bg-indigo-500/30 text-indigo-300 font-sans font-bold text-[11px] border border-indigo-400/30">
-                  Super Admin
-                </span>
-              </div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-slate-400 text-[11px]">Preview Dashboard As:</span>
-                <select
-                  value={previewRole}
-                  onChange={(e) => setPreviewRole(e.target.value)}
-                  className="bg-slate-800 border border-slate-700 text-white text-xs rounded-lg px-2.5 py-1.5 focus:outline-hidden focus:border-indigo-400 cursor-pointer font-semibold"
-                >
-                  <option value="SUPER_ADMIN">1. Super Admin Dashboard</option>
-                  <option value="ADMIN">2. HOD Dashboard</option>
-                  <option value="DEPUTY_MANAGER">3. Deputy Manager Dashboard</option>
-                  <option value="DOCUMENTATION_MANAGER">4. Documentation Officer</option>
-                  <option value="LAB_TECHNICIAN">5. Sample Registration Analyst Terminal</option>
-                  <option value="QC_ANALYST">6. Testing Analyst Execution Workstation</option>
-                </select>
-                {previewRole !== userRole && (
-                  <button
-                    onClick={() => setPreviewRole(userRole)}
-                    className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white transition-colors cursor-pointer"
-                  >
-                    Reset to My Role
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-
+        <div className="space-y-3.5">
           {/* Render dedicated role dashboard */}
           {renderRoleDashboard(effectiveRole)}
         </div>

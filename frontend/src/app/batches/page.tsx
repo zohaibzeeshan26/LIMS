@@ -23,6 +23,8 @@ import {
   ArrowRight,
   FileText,
   Lock,
+  Download,
+  XCircle,
 } from 'lucide-react';
 
 export default function BatchesPage() {
@@ -32,6 +34,9 @@ export default function BatchesPage() {
 
   const [selectedBatchId, setSelectedBatchId] = useState<string | null>(null);
   const [viewingCoaBatch, setViewingCoaBatch] = useState<any | null>(null);
+  const [generatingCoaBatchId, setGeneratingCoaBatchId] = useState<string | null>(null);
+  const [isDownloadingCoaPdf, setIsDownloadingCoaPdf] = useState(false);
+  const [actionNotice, setActionNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [isReleaseModalOpen, setIsReleaseModalOpen] = useState(false);
   const [isNewBatchModalOpen, setIsNewBatchModalOpen] = useState(false);
 
@@ -70,34 +75,75 @@ export default function BatchesPage() {
   const releaseBatchMutation = useMutation({
     mutationFn: ({ id, decision, notes }: { id: string; decision: string; notes: string }) =>
       api.patch(`/batches/${id}/release`, { decision, notes }),
-    onSuccess: () => {
+    onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: ['batches'] });
+      queryClient.invalidateQueries({ queryKey: ['batches-quality-review'] });
       queryClient.invalidateQueries({ queryKey: ['batch', selectedBatchId] });
       queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      setActionNotice({
+        type: 'success',
+        message: `Batch disposition saved as ${variables.decision}.`,
+      });
       setIsReleaseModalOpen(false);
+      setQaNotes('');
+    },
+    onError: (err: any) => {
+      setActionNotice({
+        type: 'error',
+        message: err?.message || 'Failed to update batch QA disposition.',
+      });
     },
   });
 
   // Issue CoA Mutation
   const issueCoaMutation = useMutation({
-    mutationFn: (batchId: string) =>
-      api.post('/batches/coa', { batchId }),
-    onSuccess: (data: any) => {
+    mutationFn: (batchId: string) => {
+      setGeneratingCoaBatchId(batchId);
+      return api.post('/batches/coa', { batchId });
+    },
+    onSuccess: (data: any, batchId: string) => {
       queryClient.invalidateQueries({ queryKey: ['batches'] });
-      queryClient.invalidateQueries({ queryKey: ['batch', selectedBatchId] });
-      setViewingCoaBatch({ ...batchDetail, coa: data });
+      queryClient.invalidateQueries({ queryKey: ['batches-quality-review'] });
+      queryClient.invalidateQueries({ queryKey: ['coas-archive'] });
+      queryClient.invalidateQueries({ queryKey: ['batch', batchId] });
+      const baseBatch = data?.batch || batchList.find((x) => x.id === batchId) || batchDetail || {};
+      setViewingCoaBatch({ ...baseBatch, coa: data });
+      setActionNotice({
+        type: 'success',
+        message: `Certificate of Analysis ${data?.certificateNumber || ''} issued successfully.`,
+      });
+      setGeneratingCoaBatchId(null);
+    },
+    onError: (err: any) => {
+      setGeneratingCoaBatchId(null);
+      setActionNotice({
+        type: 'error',
+        message: err?.message || 'Failed to issue Certificate of Analysis.',
+      });
     },
   });
 
   // Create Batch Mutation
   const createBatchMutation = useMutation({
     mutationFn: (data: any) => api.post('/batches', data),
-    onSuccess: () => {
+    onSuccess: (data: any) => {
       queryClient.invalidateQueries({ queryKey: ['batches'] });
+      queryClient.invalidateQueries({ queryKey: ['batches-quality-review'] });
+      setActionNotice({
+        type: 'success',
+        message: `Production batch ${data?.batchNumber || batchNumber} created successfully.`,
+      });
       setIsNewBatchModalOpen(false);
       setBatchNumber('');
       setDrugProduct('');
       setBatchSize('');
+      setNotes('');
+    },
+    onError: (err: any) => {
+      setActionNotice({
+        type: 'error',
+        message: err?.message || 'Failed to create production batch.',
+      });
     },
   });
 
@@ -105,9 +151,40 @@ export default function BatchesPage() {
     window.print();
   };
 
+  const handleDownloadCoaPdf = async () => {
+    const element = document.getElementById('batches-printable-coa-sheet');
+    if (!element || isDownloadingCoaPdf) return;
+    setIsDownloadingCoaPdf(true);
+    try {
+      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+        import('html2canvas'),
+        import('jspdf'),
+      ]);
+      const canvas = await html2canvas(element, { scale: 2, useCORS: true, backgroundColor: '#ffffff' });
+      const imgData = canvas.toDataURL('image/png');
+      const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeight = (canvas.height * pageWidth) / canvas.width;
+      pdf.addImage(imgData, 'PNG', 0, 0, pageWidth, pageHeight);
+      pdf.save(`${viewingCoaBatch?.coa?.certificateNumber || 'Certificate-of-Analysis'}.pdf`);
+      setActionNotice({
+        type: 'success',
+        message: `Certificate ${viewingCoaBatch?.coa?.certificateNumber || ''} downloaded as PDF.`,
+      });
+    } catch (err: any) {
+      setActionNotice({
+        type: 'error',
+        message: err?.message || 'Failed to export Certificate PDF.',
+      });
+    } finally {
+      setIsDownloadingCoaPdf(false);
+    }
+  };
+
   return (
     <RoleRouteGuard
-      allowedRoles={['SUPER_ADMIN', 'ADMIN', 'DEPUTY_MANAGER', 'QC_ANALYST']}
+      allowedRoles={['SUPER_ADMIN', 'ADMIN', 'HOD', 'MANAGER', 'DEPUTY_MANAGER', 'ASSISTANT_MANAGER', 'SHIFT_INCHARGE', 'QC_ANALYST']}
+      requiredPermissions={['batches.view', 'batches.create', 'batches.approve']}
       moduleName="Batches & Certificate of Analysis (CoA)"
     >
       <div className="space-y-6">
@@ -139,6 +216,26 @@ export default function BatchesPage() {
           </Button>
         )}
       </div>
+
+      {/* Action Feedback Banner */}
+      {actionNotice && (
+        <div
+          className={`flex items-center justify-between gap-3 px-4 py-3 rounded-xl border text-xs font-semibold ${
+            actionNotice.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : 'bg-rose-50 border-rose-200 text-rose-800'
+          }`}
+        >
+          <span>{actionNotice.message}</span>
+          <button
+            type="button"
+            onClick={() => setActionNotice(null)}
+            className="text-slate-400 hover:text-slate-700 cursor-pointer"
+          >
+            <XCircle className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* Phase 2 Roadmap Notice Banner */}
       <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/90 flex items-start gap-3">
@@ -223,6 +320,8 @@ export default function BatchesPage() {
                           <Button
                             size="sm"
                             variant="outline"
+                            isLoading={issueCoaMutation.isPending && generatingCoaBatchId === b.id}
+                            disabled={issueCoaMutation.isPending}
                             onClick={() => {
                               setSelectedBatchId(b.id);
                               issueCoaMutation.mutate(b.id);
@@ -367,7 +466,7 @@ export default function BatchesPage() {
         >
           <div className="space-y-6">
             {/* Printable Document Sheet */}
-            <div className="bg-white p-6 sm:p-8 rounded-xl border border-slate-200 shadow-xs print:p-0 print:border-none print:shadow-none space-y-6">
+            <div id="batches-printable-coa-sheet" className="bg-white p-6 sm:p-8 rounded-xl border border-slate-200 shadow-xs print:p-0 print:border-none print:shadow-none space-y-6">
               {/* Header Letterhead */}
               <div className="border-b-2 border-slate-900 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
@@ -443,23 +542,25 @@ export default function BatchesPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {viewingCoaBatch.samples?.[0]?.tests?.map((t: any) => (
-                        <tr key={t.id}>
-                          <td className="py-2 px-3 font-semibold text-slate-800">{t.testSpecification.name}</td>
-                          <td className="py-2 px-3 font-mono text-[11px] text-slate-500">{t.testSpecification.pharmacopeiaMethod}</td>
-                          <td className="py-2 px-3 font-mono text-slate-600">
-                            {t.minLimit !== null ? `${t.minLimit} - ${t.maxLimit} ${t.unit || ''}` : 'Conforms'}
-                          </td>
-                          <td className="py-2 px-3 font-mono font-bold text-slate-900">
-                            {t.numericResult !== null ? `${t.numericResult} ${t.unit || ''}` : (t.textResult || 'Conforms')}
-                          </td>
-                          <td className="py-2 px-3 text-right">
-                            <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                              CONFORMS
-                            </span>
-                          </td>
-                        </tr>
-                      )) || (
+                      {(viewingCoaBatch.samples?.flatMap((s: any) => s.tests || []) || []).length > 0 ? (
+                        viewingCoaBatch.samples.flatMap((s: any) => s.tests || []).map((t: any) => (
+                          <tr key={t.id}>
+                            <td className="py-2 px-3 font-semibold text-slate-800">{t.testSpecification?.name || 'Analytical Test'}</td>
+                            <td className="py-2 px-3 font-mono text-[11px] text-slate-500">{t.testSpecification?.pharmacopeiaMethod || 'USP / BP'}</td>
+                            <td className="py-2 px-3 font-mono text-slate-600">
+                              {t.minLimit != null ? `${t.minLimit} - ${t.maxLimit ?? ''} ${t.unit || ''}`.trim() : 'Conforms'}
+                            </td>
+                            <td className="py-2 px-3 font-mono font-bold text-slate-900">
+                              {t.numericResult != null ? `${t.numericResult} ${t.unit || ''}`.trim() : (t.textResult || 'Conforms')}
+                            </td>
+                            <td className="py-2 px-3 text-right">
+                              <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                                {t.resultStatus === 'FAIL' ? 'FAIL' : 'CONFORMS'}
+                              </span>
+                            </td>
+                          </tr>
+                        ))
+                      ) : (
                         <tr>
                           <td colSpan={5} className="py-4 text-center text-slate-400">
                             Standard compendial parameters meet USP criteria.
@@ -491,17 +592,25 @@ export default function BatchesPage() {
                 <div className="text-right">
                   <div className="inline-block p-3 rounded-xl border border-primary-200 bg-primary-50/50 text-left">
                     <span className="text-[10px] text-primary-700 uppercase font-bold block">Authorized QA Sign-Off</span>
-                    <span className="text-xs font-bold text-slate-900 block">Fatima Noor</span>
-                    <span className="text-[10px] text-slate-500 block">Head of Quality Assurance • EMP-014</span>
+                    <span className="text-xs font-bold text-slate-900 block">
+                      {viewingCoaBatch.coa?.authorizedBy?.fullName || user?.fullName || 'Authorized QA Signatory'}
+                    </span>
+                    <span className="text-[10px] text-slate-500 block">
+                      {viewingCoaBatch.coa?.authorizedBy?.role || 'Quality Assurance'} &bull; {viewingCoaBatch.coa?.authorizedBy?.employeeId || '21 CFR Part 11'}
+                    </span>
                   </div>
                 </div>
               </div>
             </div>
 
             {/* Actions */}
-            <div className="flex items-center justify-end gap-2.5">
+            <div className="flex flex-wrap items-center justify-end gap-2.5">
               <Button variant="outline" onClick={() => setViewingCoaBatch(null)}>
                 Close
+              </Button>
+              <Button variant="outline" onClick={handleDownloadCoaPdf} isLoading={isDownloadingCoaPdf}>
+                <Download className="h-4 w-4" />
+                <span>Download PDF</span>
               </Button>
               <Button variant="primary" onClick={handlePrintCoa}>
                 <Printer className="h-4 w-4" />

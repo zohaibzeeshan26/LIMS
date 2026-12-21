@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import { samplingService } from '@/services/sampling.service';
+import { hasPermission } from '@/lib/rbac';
 import { ShieldCheck, AlertCircle, Save, X, Calendar, User, Package, FileText, Lock } from 'lucide-react';
 
 interface EditSampleModalProps {
@@ -140,8 +141,13 @@ export function EditSampleModal({ isOpen, onClose, sample }: EditSampleModalProp
 
   if (!sample) return null;
 
-  // Strict RBAC: Only Administrator is authorized to modify existing sample records
-  if (user && user.role !== 'ADMIN') {
+  // Strict RBAC: Only roles/users with sample edit authority can modify existing sample records
+  const canEditSample =
+    !user ||
+    ['SUPER_ADMIN', 'ADMIN'].includes((user.role || '').toUpperCase()) ||
+    hasPermission(user, 'samples.edit');
+
+  if (!canEditSample) {
     return (
       <Modal
         isOpen={isOpen}

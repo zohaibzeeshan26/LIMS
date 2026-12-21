@@ -1,19 +1,19 @@
 import { Router } from 'express';
 import { batchesController } from '../controllers/batches.controller';
 import { authenticateToken } from '../middlewares/auth.middleware';
-import { requirePermission } from '../middlewares/roles.middleware';
+import { requirePermission, requireAnyPermission } from '../middlewares/roles.middleware';
 
 const router = Router();
 
 router.use(authenticateToken);
 
-router.get('/', requirePermission('batches.view'), (req, res, next) =>
+router.get('/', requireAnyPermission('batches.view', 'samples.view', 'samples.create', 'samples.edit', 'dashboard.view'), (req, res, next) =>
   batchesController.findAll(req, res, next)
 );
-router.get('/coas', requirePermission('batches.view'), (req, res, next) =>
+router.get('/coas', requireAnyPermission('batches.view', 'batches.approve'), (req, res, next) =>
   batchesController.getAllCoas(req, res, next)
 );
-router.get('/:id', requirePermission('batches.view'), (req, res, next) =>
+router.get('/:id', requireAnyPermission('batches.view', 'samples.view', 'dashboard.view'), (req, res, next) =>
   batchesController.findOne(req, res, next)
 );
 router.post('/', requirePermission('batches.create'), (req, res, next) =>

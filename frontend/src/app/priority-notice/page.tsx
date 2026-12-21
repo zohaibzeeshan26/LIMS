@@ -228,7 +228,8 @@ export default function PriorityNoticePage() {
 
   return (
     <RoleRouteGuard
-      allowedRoles={['SUPER_ADMIN', 'ADMIN', 'DEPUTY_MANAGER']}
+      allowedRoles={['SUPER_ADMIN', 'ADMIN', 'HOD', 'MANAGER', 'DEPUTY_MANAGER', 'ASSISTANT_MANAGER', 'SHIFT_INCHARGE']}
+      requiredPermissions={['priority_notice.view']}
       moduleName="Priority Sample Notice Board"
     >
       <div className="space-y-6 font-sans pb-12 w-full max-w-full min-w-0">

@@ -8,7 +8,8 @@ import { User, Role } from '@/types/lims';
 import { useAuth } from '@/context/AuthContext';
 import { Modal } from '@/components/ui/Modal';
 import { cn } from '@/lib/utils';
-import { ROLE_DEFAULT_PERMISSIONS } from '@/lib/rbac';
+import { ROLE_DEFAULT_PERMISSIONS, hasAnyPermission } from '@/lib/rbac';
+import { getRoleDashboardPath } from '@/lib/roleRouting';
 import { PermissionsSelector } from '@/components/users/PermissionsSelector';
 import {
   Users,
@@ -449,24 +450,29 @@ export default function UserManagementPage() {
     };
   };
 
-  // Role Protection Guard: Non-admins cannot access User Management
-  if (currentUser && !isSuperAdmin) {
+  // Role Protection Guard: Users with admin/HOD role or users.* permissions can access User Management
+  const canAccessUsers =
+    !currentUser ||
+    isSuperAdmin ||
+    hasAnyPermission(currentUser, ['users.view', 'users.create', 'users.edit']);
+
+  if (currentUser && !canAccessUsers) {
     return (
       <div className="min-h-[450px] flex flex-col items-center justify-center p-8 bg-white rounded-2xl border border-slate-200 text-center space-y-4">
         <div className="h-16 w-16 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shadow-xs">
           <ShieldAlert className="h-8 w-8" />
         </div>
         <div className="max-w-md">
-          <h2 className="text-xl font-bold text-slate-900 tracking-tight">Access Restricted — Super Admin Only</h2>
+          <h2 className="text-xl font-bold text-slate-900 tracking-tight">Access Restricted — Admin Access Required</h2>
           <p className="text-xs text-slate-500 mt-2 leading-relaxed">
-            The User Management &amp; Security Administration module is strictly reserved for Super Administrators. As an Analyst (@{currentUser.username || currentUser.employeeId}), your access is focused on sample registration, analytical testing, and recording test results.
+            The User Management &amp; Security Administration module requires administrator or user-management permissions.
           </p>
         </div>
         <Link
-          href="/dashboard"
+          href={getRoleDashboardPath(currentUser)}
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0066FF] hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-sm"
         >
-          <span>Return to QC Dashboard</span>
+          <span>Return to My Dashboard</span>
         </Link>
       </div>
     );

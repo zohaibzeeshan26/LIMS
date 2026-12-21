@@ -275,7 +275,7 @@ export function getPermittedWorkAreas(user: RbacUserLike | null | undefined): Wo
 export function canAccessPath(user: RbacUserLike | null | undefined, pathname: string): boolean {
   if (!user) return false;
   if ((user.role || '').toUpperCase() === 'SUPER_ADMIN') return true;
-  if (pathname === '/' || pathname === '/portal' || pathname.startsWith('/portal/') || pathname === '/change-password' || pathname === '/login') return true;
+  if (pathname === '/' || pathname === '/portal' || pathname.startsWith('/portal/') || pathname === '/profile' || pathname === '/change-password' || pathname === '/login') return true;
   if (pathname.startsWith('/dashboard')) return hasAnyPermission(user, ['dashboard.view', 'lab_operations.view']);
   if (pathname.startsWith('/lab-operations')) return hasAnyPermission(user, ['lab_operations.view', 'dashboard.view']);
   if (pathname.startsWith('/daily-working-activity')) return hasPermission(user, 'activity.view');
@@ -283,6 +283,7 @@ export function canAccessPath(user: RbacUserLike | null | undefined, pathname: s
   if (pathname.startsWith('/samples')) return hasAnyPermission(user, ['samples.view', 'samples.create', 'samples.edit']);
   if (pathname.startsWith('/tasks')) return hasAnyPermission(user, ['tasks.view', 'tasks.assign', 'tasks.edit']);
   if (pathname.startsWith('/testing')) return hasAnyPermission(user, ['testing.view', 'testing.execute', 'testing.edit', 'testing.verify']);
+  if (pathname.startsWith('/sample-executed')) return hasAnyPermission(user, ['testing.view', 'testing.execute', 'testing.verify', 'samples.view']);
   if (pathname.startsWith('/documentation-manager') || pathname.startsWith('/product-documentation')) {
     return canAccessDocumentationManagement(user.role);
   }

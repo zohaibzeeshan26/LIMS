@@ -6,6 +6,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import { askprolService, AskprolCalculationPayload, AskprolCalculationResult } from '@/services/askprol.service';
 import { OfficialAtm003Document } from '@/components/askprol/OfficialAtm003Document';
+import { RoleRouteGuard } from '@/components/auth/RoleRouteGuard';
 import { cn } from '@/lib/utils';
 import {
   FileSpreadsheet,
@@ -311,6 +312,7 @@ export default function AskprolQcPage() {
     createBlankForm('FINISHED_GOOD', user?.fullName || '')
   );
   const [savedSuccessMessage, setSavedSuccessMessage] = useState<string | null>(null);
+  const [savedErrorMessage, setSavedErrorMessage] = useState<string | null>(null);
 
   // Client-side real-time calculation engine mirroring ATM-003 & Excel formulas
   const calculationResult: AskprolCalculationResult = useMemo(() => {
@@ -625,12 +627,19 @@ export default function AskprolQcPage() {
 
   // Save report mutation
   const saveMutation = useMutation({
-    mutationFn: (data: AskprolCalculationPayload) => askprolService.createReport(data),
+    mutationFn: (data: AskprolCalculationPayload) => {
+      setSavedErrorMessage(null);
+      return askprolService.createReport(data);
+    },
     onSuccess: (res) => {
+      setSavedErrorMessage(null);
       setSavedSuccessMessage(`Report ${res.report.reportNumber} & CoA ${res.report.coaNumber} saved successfully with 21 CFR Part 11 audit log!`);
       queryClient.invalidateQueries({ queryKey: ['askprol-reports-history'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard-audit-logs'] });
       queryClient.invalidateQueries({ queryKey: ['audit-logs'] });
+    },
+    onError: (err: any) => {
+      setSavedErrorMessage(err?.message || 'Failed to save Askprol report & CoA.');
     },
   });
 
@@ -639,6 +648,11 @@ export default function AskprolQcPage() {
   };
 
   return (
+    <RoleRouteGuard
+      allowedRoles={['SUPER_ADMIN', 'ADMIN', 'HOD', 'MANAGER', 'DEPUTY_MANAGER', 'ASSISTANT_MANAGER', 'SHIFT_INCHARGE', 'QC_ANALYST']}
+      requiredPermissions={['askprol.view', 'askprol.create', 'askprol.delete']}
+      moduleName="Askprol Automation & CoA"
+    >
     <div className="space-y-6 pb-16">
       {/* Top Banner */}
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6 print:hidden">
@@ -716,6 +730,21 @@ export default function AskprolQcPage() {
           <button
             onClick={() => setSavedSuccessMessage(null)}
             className="text-emerald-700 hover:text-emerald-900 text-xs font-bold"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {savedErrorMessage && (
+        <div className="bg-rose-50 border border-rose-200 rounded-2xl p-4 flex items-center justify-between text-rose-800 text-sm font-semibold print:hidden animate-in fade-in">
+          <div className="flex items-center gap-2">
+            <XCircle className="w-5 h-5 text-rose-600" />
+            <span>{savedErrorMessage}</span>
+          </div>
+          <button
+            onClick={() => setSavedErrorMessage(null)}
+            className="text-rose-700 hover:text-rose-900 text-xs font-bold"
           >
             Dismiss
           </button>
@@ -1006,7 +1035,7 @@ export default function AskprolQcPage() {
                     )}
                   </div>
 
-                  <div className="grid grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
                       <label className="block text-[11px] font-bold text-slate-600 mb-1">Empty Pycnometer (w1)</label>
                       <div className="relative">
@@ -1097,7 +1126,7 @@ export default function AskprolQcPage() {
                   </div>
 
                   {formData.stage === 'FINAL_BULK' ? (
-                    <div className="grid grid-cols-3 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div>
                         <label className="block text-[11px] font-bold text-slate-600 mb-1">Top Layer</label>
                         <input
@@ -1224,7 +1253,7 @@ export default function AskprolQcPage() {
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-5 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                     {formData.systemSuitability.replicateAreas.map((area, idx) => (
                       <div key={idx}>
                         <label className="block text-[10px] text-slate-500 mb-0.5">Run {idx + 1}</label>
@@ -1513,7 +1542,7 @@ export default function AskprolQcPage() {
                       )}
                     </div>
 
-                    <div className="grid grid-cols-5 gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                       {formData.deliverableVolume?.volumes.map((v, i) => (
                         <div key={i}>
                           <label className="block text-[10px] text-slate-400 mb-0.5">Unit {i + 1}</label>
@@ -2467,5 +2496,6 @@ export default function AskprolQcPage() {
             </div>
           )}
     </div>
+    </RoleRouteGuard>
   );
 }

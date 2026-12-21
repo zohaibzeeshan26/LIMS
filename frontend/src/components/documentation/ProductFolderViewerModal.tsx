@@ -473,9 +473,10 @@ export function ProductFolderViewerModal({
 
   const handleDeleteDocClick = (doc: ProductDocument) => {
     if (doc.deleteStatus === 'PENDING' || (doc.deleteRequested && doc.deleteStatus !== 'APPROVED' && doc.deleteStatus !== 'REJECTED')) {
-      alert(
-        `A deletion request for "${doc.fileName}" has already been submitted to the Administrator and is currently pending review. The file remains active until an Admin approves or rejects the request.`
-      );
+      setActionNotice({
+        type: 'info',
+        message: `A deletion request for "${doc.fileName}" has already been submitted to the Administrator and is currently pending review. The file remains active until an Admin approves or rejects the request.`,
+      });
       return;
     }
 
@@ -485,9 +486,10 @@ export function ProductFolderViewerModal({
     }
 
     if (isHOD) {
-      alert(
-        'HOD has surveillance and document deletion approval access only. Direct deletion or data modification is not permitted.'
-      );
+      setActionNotice({
+        type: 'info',
+        message: 'HOD has surveillance and document deletion approval access only. Direct deletion or data modification is not permitted.',
+      });
       return;
     }
 
@@ -525,7 +527,10 @@ export function ProductFolderViewerModal({
         onDocumentDeleted();
       }
     } catch (err: any) {
-      alert(err?.message || 'Failed to delete document');
+      setActionNotice({
+        type: 'error',
+        message: err?.message || 'Failed to delete document.',
+      });
     } finally {
       setDeletingId(null);
     }
@@ -538,6 +543,10 @@ export function ProductFolderViewerModal({
     try {
       setDeletingId(docId);
       await productService.deleteDocument(docId);
+      setActionNotice({
+        type: 'success',
+        message: `Document "${fileName}" permanently deleted.`,
+      });
       if (activeViewingDoc?.id === docId) {
         setActiveViewingDoc(null);
       }
@@ -546,7 +555,10 @@ export function ProductFolderViewerModal({
         onDocumentDeleted();
       }
     } catch (err: any) {
-      alert(err?.message || 'Failed to delete document');
+      setActionNotice({
+        type: 'error',
+        message: err?.message || 'Failed to delete document.',
+      });
     } finally {
       setDeletingId(null);
     }
@@ -574,7 +586,10 @@ export function ProductFolderViewerModal({
         onDocumentDeleted();
       }
     } catch (err: any) {
-      alert(err?.message || 'Failed to submit deletion request');
+      setActionNotice({
+        type: 'error',
+        message: err?.message || 'Failed to submit deletion request.',
+      });
     } finally {
       setIsSubmittingDeleteRequest(false);
     }
@@ -598,7 +613,10 @@ export function ProductFolderViewerModal({
       refetch();
       if (onDocumentDeleted) onDocumentDeleted();
     } catch (err: any) {
-      alert(err?.message || 'Failed to approve deletion');
+      setActionNotice({
+        type: 'error',
+        message: err?.message || 'Failed to approve deletion.',
+      });
     } finally {
       setDeletingId(null);
     }
@@ -620,7 +638,10 @@ export function ProductFolderViewerModal({
       refetch();
       if (onDocumentDeleted) onDocumentDeleted();
     } catch (err: any) {
-      alert(err?.message || 'Failed to reject deletion');
+      setActionNotice({
+        type: 'error',
+        message: err?.message || 'Failed to reject deletion.',
+      });
     } finally {
       setDeletingId(null);
     }

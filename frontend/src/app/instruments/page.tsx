@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
+import { RoleRouteGuard } from '@/components/auth/RoleRouteGuard';
 import { StatusBadge, Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
@@ -20,15 +20,14 @@ import {
   Wrench,
   ShieldCheck,
   FileText,
+  XCircle,
 } from 'lucide-react';
 
 export default function InstrumentsPage() {
-  const router = useRouter();
-  useEffect(() => {
-    router.replace('/samples');
-  }, [router]);
   const { user } = useAuth();
+  const isHOD = (user?.role || '').toUpperCase() === 'HOD';
   const queryClient = useQueryClient();
+  const [actionNotice, setActionNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const [selectedInstrument, setSelectedInstrument] = useState<any | null>(null);
   const [isCalModalOpen, setIsCalModalOpen] = useState(false);
@@ -68,10 +67,20 @@ export default function InstrumentsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['instruments'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      setActionNotice({
+        type: 'success',
+        message: `Calibration certificate ${certNumber} logged for ${selectedInstrument?.equipmentCode}.`,
+      });
       setIsCalModalOpen(false);
       setCertNumber('');
       setStandardUsed('');
       setCalRemarks('');
+    },
+    onError: (err: any) => {
+      setActionNotice({
+        type: 'error',
+        message: err?.message || 'Failed to log calibration certificate.',
+      });
     },
   });
 
@@ -80,6 +89,10 @@ export default function InstrumentsPage() {
     mutationFn: (data: any) => api.post('/instruments', data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['instruments'] });
+      setActionNotice({
+        type: 'success',
+        message: `Instrument ${eqCode} registered successfully.`,
+      });
       setIsNewInstModalOpen(false);
       setEqCode('');
       setName('');
@@ -87,6 +100,12 @@ export default function InstrumentsPage() {
       setSerialNumber('');
       setManufacturer('');
       setLaboratoryRoom('');
+    },
+    onError: (err: any) => {
+      setActionNotice({
+        type: 'error',
+        message: err?.message || 'Failed to register instrument.',
+      });
     },
   });
 
@@ -124,7 +143,30 @@ export default function InstrumentsPage() {
   };
 
   return (
+    <RoleRouteGuard
+      allowedRoles={['SUPER_ADMIN', 'ADMIN', 'HOD', 'MANAGER', 'DEPUTY_MANAGER', 'ASSISTANT_MANAGER', 'SHIFT_INCHARGE', 'QC_ANALYST']}
+      requiredPermissions={['instruments.view', 'instruments.create', 'instruments.edit']}
+      moduleName="Analytical Instruments & Metrology"
+    >
     <div className="space-y-6">
+      {actionNotice && (
+        <div
+          className={`flex items-center justify-between gap-3 px-4 py-3 rounded-xl border text-xs font-semibold ${
+            actionNotice.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : 'bg-rose-50 border-rose-200 text-rose-800'
+          }`}
+        >
+          <span>{actionNotice.message}</span>
+          <button
+            type="button"
+            onClick={() => setActionNotice(null)}
+            className="text-slate-400 hover:text-slate-700 cursor-pointer"
+          >
+            <XCircle className="w-4 h-4" />
+          </button>
+        </div>
+      )}
       {/* Title Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -137,14 +179,16 @@ export default function InstrumentsPage() {
           </p>
         </div>
 
-        <Button
-          onClick={() => setIsNewInstModalOpen(true)}
-          variant="primary"
-          className="bg-navy-900 hover:bg-navy-800 text-white shadow-xs"
-        >
-          <PlusCircle className="h-4 w-4 text-teal-400" />
-          <span>Register Instrument</span>
-        </Button>
+        {!isHOD && (
+          <Button
+            onClick={() => setIsNewInstModalOpen(true)}
+            variant="primary"
+            className="bg-navy-900 hover:bg-navy-800 text-white shadow-xs"
+          >
+            <PlusCircle className="h-4 w-4 text-teal-400" />
+            <span>Register Instrument</span>
+          </Button>
+        )}
       </div>
 
       {/* Phase 2 Roadmap Notice Banner */}
@@ -244,15 +288,17 @@ export default function InstrumentsPage() {
 
                 {/* Bottom Action */}
                 <div className="pt-4 mt-3 border-t border-slate-100 flex items-center justify-end">
-                  <Button
-                    size="sm"
-                    variant={isDueSoon || isOverdue ? 'primary' : 'outline'}
-                    onClick={() => handleOpenCalModal(inst)}
-                    className="w-full text-xs h-8"
-                  >
-                    <Wrench className="h-3.5 w-3.5" />
-                    <span>Log Calibration Certificate</span>
-                  </Button>
+                  {!isHOD && (
+                    <Button
+                      size="sm"
+                      variant={isDueSoon || isOverdue ? 'primary' : 'outline'}
+                      onClick={() => handleOpenCalModal(inst)}
+                      className="w-full text-xs h-8"
+                    >
+                      <Wrench className="h-3.5 w-3.5" />
+                      <span>Log Calibration Certificate</span>
+                    </Button>
+                  )}
                 </div>
               </div>
             );
@@ -470,5 +516,6 @@ export default function InstrumentsPage() {
         </form>
       </Modal>
     </div>
+    </RoleRouteGuard>
   );
 }

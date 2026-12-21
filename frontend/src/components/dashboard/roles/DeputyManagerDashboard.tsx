@@ -405,11 +405,11 @@ export function DeputyManagerDashboard({
       {/* ========================================================================= */}
       {/* 1. PROFESSIONAL EXECUTIVE HEADER CARD                                      */}
       {/* ========================================================================= */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 sm:p-6 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-2">
+      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-4 sm:p-5 space-y-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="space-y-1.5">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-blue-600 text-white shadow-xs flex items-center gap-1.5">
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide bg-blue-600 text-white shadow-xs flex items-center gap-1.5">
                 <UserCheck className="w-3.5 h-3.5" />
                 <span>Deputy Manager Operations</span>
               </span>
@@ -425,10 +425,10 @@ export function DeputyManagerDashboard({
               </span>
             </div>
 
-            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900">
+            <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900">
               Laboratory Section Workflow &amp; Sample Delegation
             </h1>
-            <p className="text-xs sm:text-sm text-slate-500 max-w-3xl leading-relaxed">
+            <p className="text-xs text-slate-500 max-w-3xl leading-snug">
               Real-time oversight of incoming batch samples, analyst allocation, active bench testing worksheets,
               and laboratory turnaround times across General, Cephalosporin, and Penicillin facilities.
             </p>

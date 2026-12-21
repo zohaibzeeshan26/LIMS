@@ -7,6 +7,7 @@ import {
   getStoredToken,
   getStoredUser,
   setStoredSession,
+  updateStoredUser,
   clearStoredSession,
   setIsLoggingOutFlag,
   REMEMBER_KEY,
@@ -120,9 +121,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 if (isMounted && freshProfile) {
                   const freshSynced = syncUserWithDemo(freshProfile);
                   setUser(freshSynced);
-                  try {
-                    localStorage.setItem(USER_KEY, JSON.stringify(freshSynced));
-                  } catch {}
+                  updateStoredUser(freshSynced);
                 }
               })
               .catch((err: any) => {
@@ -229,12 +228,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(async () => {
     setIsLoggingOut(true);
     setIsLoggingOutFlag(true);
-    router.replace('/login');
-    clearStoredSession();
-    setToken(null);
-    setUser(null);
-    setIsLoading(false);
-    api.post('/auth/logout').catch(() => {});
+    try {
+      await api.post('/auth/logout').catch(() => {});
+    } finally {
+      clearStoredSession();
+      setToken(null);
+      setUser(null);
+      setIsLoading(false);
+      router.replace('/login');
+    }
   }, [router]);
 
   const refreshUser = useCallback(async (): Promise<User | null> => {
@@ -242,9 +244,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const freshProfile = await api.get<User>('/auth/me');
       if (freshProfile) {
         setUser(freshProfile);
-        try {
-          localStorage.setItem(USER_KEY, JSON.stringify(freshProfile));
-        } catch {}
+        updateStoredUser(freshProfile);
         return freshProfile;
       }
       return null;

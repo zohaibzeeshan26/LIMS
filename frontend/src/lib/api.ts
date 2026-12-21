@@ -47,22 +47,29 @@ export function setStoredSession(
   sessionStorage.removeItem(REFRESH_KEY);
   sessionStorage.removeItem(USER_KEY);
 
-  // Always store in localStorage so cross-tab links and refreshes maintain authenticated state
-  localStorage.setItem(TOKEN_KEY, accessToken);
-  localStorage.setItem(REFRESH_KEY, refreshToken);
-  localStorage.setItem(USER_KEY, JSON.stringify(user));
-
-  if (!rememberMe) {
+  if (rememberMe) {
+    localStorage.setItem(TOKEN_KEY, accessToken);
+    localStorage.setItem(REFRESH_KEY, refreshToken);
+    localStorage.setItem(USER_KEY, JSON.stringify(user));
+    localStorage.setItem(REMEMBER_KEY, user.email || user.employeeId);
+  } else {
     sessionStorage.setItem(TOKEN_KEY, accessToken);
     sessionStorage.setItem(REFRESH_KEY, refreshToken);
     sessionStorage.setItem(USER_KEY, JSON.stringify(user));
-  }
-
-  if (rememberMe) {
-    localStorage.setItem(REMEMBER_KEY, user.email || user.employeeId);
-  } else {
     localStorage.removeItem(REMEMBER_KEY);
   }
+}
+
+export function updateStoredUser(user: any) {
+  if (typeof window === 'undefined') return;
+  try {
+    const serialized = JSON.stringify(user);
+    if (localStorage.getItem(TOKEN_KEY)) {
+      localStorage.setItem(USER_KEY, serialized);
+    } else if (sessionStorage.getItem(TOKEN_KEY)) {
+      sessionStorage.setItem(USER_KEY, serialized);
+    }
+  } catch {}
 }
 
 export function clearStoredSession() {

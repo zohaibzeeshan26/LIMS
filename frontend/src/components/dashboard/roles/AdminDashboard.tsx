@@ -460,41 +460,41 @@ export function AdminDashboard({ dateFilter = 'ALL', onSelectDateFilter }: Admin
   }, [labSummary, samples]);
 
   return (
-    <div className="space-y-6 pb-12 animate-in fade-in duration-300 font-sans">
+    <div className="space-y-3.5 sm:space-y-4 pb-6 animate-in fade-in duration-300 font-sans">
       {/* ================= 1. HOD EXECUTIVE OVERSIGHT BANNER ================= */}
-      <div className="rounded-3xl bg-gradient-to-r from-slate-900 via-blue-950 to-navy-950 text-white p-6 sm:p-8 shadow-xl relative overflow-hidden border border-blue-900/60">
-        <div className="absolute -top-24 -right-24 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-24 -left-24 w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
+      <div className="rounded-2xl bg-gradient-to-r from-slate-900 via-blue-950 to-navy-950 text-white p-4 sm:p-5 shadow-lg relative overflow-hidden border border-blue-900/60">
+        <div className="absolute -top-24 -right-24 w-72 h-72 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute -bottom-24 -left-24 w-72 h-72 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
 
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="space-y-2">
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <span className="px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-blue-600 text-white shadow-sm flex items-center gap-1.5">
+        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide bg-blue-600 text-white shadow-sm flex items-center gap-1.5">
                 <BarChart3 className="w-3.5 h-3.5" />
                 <span>HOD Monitoring &amp; Governance Console</span>
               </span>
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-white/10 text-cyan-200 border border-white/20">
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-white/10 text-cyan-200 border border-white/20">
                 @{user?.username || 'admin.office'} &bull; {user?.employeeId || 'HOD-OFFICE'}
               </span>
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/25 text-amber-300 border border-amber-400/30 flex items-center gap-1.5">
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/25 text-amber-300 border border-amber-400/30 flex items-center gap-1.5">
                 <Lock className="w-3 h-3" />
-                <span>Strictly View-Only Access (Modifications Restricted)</span>
+                <span>View-Only Monitoring</span>
               </span>
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 flex items-center gap-1">
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 flex items-center gap-1">
                 <ShieldCheck className="w-3 h-3" />
-                <span>21 CFR Part 11 Compliance Active</span>
+                <span>21 CFR Part 11 Active</span>
               </span>
             </div>
 
-            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
+            <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-white">
               Citi Pharma Quality Control &bull; Head of Department
             </h1>
           </div>
 
-          <div className="flex items-center gap-2.5 flex-wrap shrink-0">
+          <div className="flex items-center gap-2 flex-wrap shrink-0">
             <button
               onClick={handleRefreshAll}
-              className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white/10 hover:bg-white/20 text-white border border-white/20 transition-all inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white/10 hover:bg-white/20 text-white border border-white/20 transition-all inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
               title="Refresh all metrics, users, activities and sample queues"
             >
               <RotateCcw className="w-3.5 h-3.5 text-cyan-300" />
@@ -502,7 +502,7 @@ export function AdminDashboard({ dateFilter = 'ALL', onSelectDateFilter }: Admin
             </button>
             <Link
               href="/dashboard?tab=lab-operations"
-              className="px-3.5 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white shadow-md inline-flex items-center gap-1.5 transition-all"
+              className="px-3 py-1.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white shadow-md inline-flex items-center gap-1.5 transition-all"
             >
               <Activity className="w-3.5 h-3.5" />
               <span>Multi-Lab Floor View</span>
@@ -511,7 +511,7 @@ export function AdminDashboard({ dateFilter = 'ALL', onSelectDateFilter }: Admin
         </div>
 
         {/* ================= SUB-TABS NAVIGATION ================= */}
-        <div className="mt-8 pt-4 border-t border-white/15 flex items-center gap-2 overflow-x-auto scrollbar-none">
+        <div className="mt-4 pt-3 border-t border-white/15 flex items-center gap-1.5 overflow-x-auto scrollbar-none">
           <button
             onClick={() => setActiveTab('overview')}
             className={cn(
@@ -719,34 +719,34 @@ export function AdminDashboard({ dateFilter = 'ALL', onSelectDateFilter }: Admin
               </button>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-2">
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-center space-y-1">
-                <span className="text-[10px] font-bold uppercase text-slate-400">1. Intake Accessioned</span>
-                <div className="text-xl font-black text-slate-800">{stageStats.logged}</div>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-2">
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-center space-y-0.5">
+                <span className="text-[11px] font-bold text-slate-500">1. Intake Accessioned</span>
+                <div className="text-lg font-extrabold text-slate-800">{stageStats.logged}</div>
                 <div className="text-[10px] text-slate-500">{stageStats.loggedPct}% of samples</div>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-center space-y-1">
-                <span className="text-[10px] font-bold uppercase text-blue-600">2. Manager Allocated</span>
-                <div className="text-xl font-black text-blue-800">{stageStats.assigned}</div>
+              <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-center space-y-0.5">
+                <span className="text-[11px] font-bold text-blue-600">2. Manager Allocated</span>
+                <div className="text-lg font-extrabold text-blue-800">{stageStats.assigned}</div>
                 <div className="text-[10px] text-blue-600">{stageStats.assignedPct}% Allocated</div>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-center space-y-1">
-                <span className="text-[10px] font-bold uppercase text-amber-600">3. In Testing</span>
-                <div className="text-xl font-black text-amber-800">{stageStats.inTesting}</div>
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-center space-y-0.5">
+                <span className="text-[11px] font-bold text-amber-600">3. In Testing</span>
+                <div className="text-lg font-extrabold text-amber-800">{stageStats.inTesting}</div>
                 <div className="text-[10px] text-amber-600">{stageStats.inTestingPct}% Executing</div>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-purple-50 border border-purple-200 text-center space-y-1">
-                <span className="text-[10px] font-bold uppercase text-purple-600">4. Review Pending</span>
-                <div className="text-xl font-black text-purple-800">{stageStats.reviewPending}</div>
+              <div className="p-3 rounded-xl bg-purple-50 border border-purple-200 text-center space-y-0.5">
+                <span className="text-[11px] font-bold text-purple-600">4. Review Pending</span>
+                <div className="text-lg font-extrabold text-purple-800">{stageStats.reviewPending}</div>
                 <div className="text-[10px] text-purple-600">{stageStats.reviewPendingPct}% In Review</div>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-center space-y-1 col-span-2 sm:col-span-1">
-                <span className="text-[10px] font-bold uppercase text-emerald-600">5. Certified (CoA Released)</span>
-                <div className="text-xl font-black text-emerald-800">{stageStats.approved}</div>
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-center space-y-0.5 col-span-2 sm:col-span-1">
+                <span className="text-[11px] font-bold text-emerald-600">5. Certified (CoA)</span>
+                <div className="text-lg font-extrabold text-emerald-800">{stageStats.approved}</div>
                 <div className="text-[10px] text-emerald-600">{stageStats.approvedPct}% Passed</div>
               </div>
             </div>

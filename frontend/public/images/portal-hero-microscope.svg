@@ -1,0 +1,260 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 220" width="100%" height="100%" shape-rendering="geometricPrecision">
+  <defs>
+    <radialGradient id="labHalo" cx="50%" cy="52%" r="50%">
+      <stop offset="0%" stop-color="#7DD3FC" stop-opacity="0.28" />
+      <stop offset="60%" stop-color="#38BDF8" stop-opacity="0.10" />
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0" />
+    </radialGradient>
+
+    <linearGradient id="scopeWhite" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="55%" stop-color="#F1F7FE" />
+      <stop offset="100%" stop-color="#CBE0F5" />
+    </linearGradient>
+
+    <linearGradient id="scopeMetal" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#64748B" />
+      <stop offset="50%" stop-color="#334155" />
+      <stop offset="100%" stop-color="#1E293B" />
+    </linearGradient>
+
+    <linearGradient id="citiAccent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#60A5FA" />
+      <stop offset="100%" stop-color="#2563EB" />
+    </linearGradient>
+
+    <linearGradient id="glassShell" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.45" />
+      <stop offset="28%" stop-color="#E0F2FE" stop-opacity="0.22" />
+      <stop offset="75%" stop-color="#BAE6FD" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.40" />
+    </linearGradient>
+
+    <linearGradient id="liqTeal" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#5EEAD4" />
+      <stop offset="100%" stop-color="#14B8A6" />
+    </linearGradient>
+
+    <linearGradient id="liqBlue" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#60A5FA" />
+      <stop offset="100%" stop-color="#2563EB" />
+    </linearGradient>
+
+    <linearGradient id="liqCyan" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#67E8F9" />
+      <stop offset="100%" stop-color="#06B6D4" />
+    </linearGradient>
+
+    <linearGradient id="liqEmerald" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6EE7B7" />
+      <stop offset="100%" stop-color="#10B981" />
+    </linearGradient>
+
+    <linearGradient id="liqRose" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDA4AF" />
+      <stop offset="100%" stop-color="#F43F5E" />
+    </linearGradient>
+
+    <linearGradient id="liqAmber" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDE047" />
+      <stop offset="100%" stop-color="#F59E0B" />
+    </linearGradient>
+
+    <linearGradient id="beam" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#7DD3FC" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0" />
+    </linearGradient>
+
+    <filter id="glowShadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#020617" flood-opacity="0.35" />
+    </filter>
+  </defs>
+
+  <!-- Soft Transparent Ambient Glow & Science Motifs -->
+  <ellipse cx="400" cy="112" rx="340" ry="96" fill="url(#labHalo)" />
+  <g opacity="0.45" stroke="#BAE6FD" stroke-width="1.35" fill="none">
+    <polygon points="44,44 64,32 84,44 84,68 64,80 44,68" />
+    <circle cx="64" cy="56" r="10" stroke-dasharray="2.5 2.5" />
+    <line x1="84" y1="44" x2="108" y2="31" />
+    <circle cx="108" cy="31" r="3.5" fill="#6EE7B7" stroke="none" />
+    <path d="M 18 192 L 150 192 Q 162 192 167 166 Q 172 140 177 166 Q 182 192 196 192 L 222 192" stroke-linecap="round" />
+  </g>
+
+  <!-- Ground Contact Reflections -->
+  <ellipse cx="115" cy="204" rx="58" ry="5" fill="#BAE6FD" opacity="0.22" />
+  <ellipse cx="308" cy="204" rx="92" ry="6" fill="#BAE6FD" opacity="0.25" />
+  <ellipse cx="478" cy="204" rx="56" ry="5" fill="#BAE6FD" opacity="0.22" />
+  <ellipse cx="646" cy="204" rx="88" ry="6" fill="#BAE6FD" opacity="0.24" />
+
+  <!-- ======================================================================= -->
+  <!-- 1. GRADUATED BEAKER + ERLENMEYER CONICAL FLASK (Left)                   -->
+  <!-- ======================================================================= -->
+  <g filter="url(#glowShadow)">
+    <g transform="translate(36, 114)">
+      <path d="M 4 0 L 52 0 L 50 82 C 50 86, 46 88, 42 88 L 14 88 C 10 88, 6 86, 6 82 Z"
+            fill="url(#glassShell)" stroke="#E0F2FE" stroke-width="1.5" />
+      <path d="M 7 40 L 49 40 L 48 80 C 48 84, 45 86, 41 86 L 15 86 C 11 86, 8 84, 8 80 Z"
+            fill="url(#liqBlue)" opacity="0.92" />
+      <ellipse cx="28" cy="40" rx="21" ry="3.2" fill="#BAE6FD" />
+      <line x1="12" y1="24" x2="22" y2="24" stroke="#E0F2FE" stroke-width="1.2" />
+      <line x1="12" y1="44" x2="20" y2="44" stroke="#FFFFFF" stroke-width="1.2" />
+      <line x1="12" y1="62" x2="22" y2="62" stroke="#FFFFFF" stroke-width="1.2" />
+      <rect x="2" y="-3" width="52" height="5" rx="2.5" fill="#FFFFFF" stroke="#BAE6FD" stroke-width="1.1" />
+    </g>
+
+    <g transform="translate(96, 66)">
+      <path d="M 32 8 L 54 8 L 52 46 L 80 120 C 83 128, 78 136, 68 136 L 18 136 C 8 136, 3 128, 6 120 L 34 46 Z"
+            fill="url(#glassShell)" stroke="#E0F2FE" stroke-width="1.5" />
+      <path d="M 22 86 L 64 86 L 78 121 C 80 128, 76 134, 67 134 L 19 134 C 10 134, 6 128, 8 121 Z"
+            fill="url(#liqTeal)" opacity="0.95" />
+      <ellipse cx="43" cy="86" rx="21" ry="3.5" fill="#99F6E4" />
+      <rect x="28" y="3" width="30" height="6" rx="3" fill="#FFFFFF" stroke="#BAE6FD" stroke-width="1.1" />
+      <line x1="28" y1="98" x2="38" y2="98" stroke="#CCFBF1" stroke-width="1.3" />
+      <line x1="24" y1="112" x2="36" y2="112" stroke="#CCFBF1" stroke-width="1.3" />
+      <circle cx="34" cy="116" r="2.2" fill="#FFFFFF" opacity="0.85" />
+      <circle cx="52" cy="108" r="3" fill="#FFFFFF" opacity="0.75" />
+    </g>
+  </g>
+
+  <!-- ======================================================================= -->
+  <!-- 2. ANALYTICAL BINOCULAR MICROSCOPE (High-Contrast Silver/White/Cyan)    -->
+  <!-- ======================================================================= -->
+  <g filter="url(#glowShadow)">
+    <polygon points="258,116 274,116 286,148 246,148" fill="url(#beam)" />
+
+    <!-- Ergonomic White-Silver Arm -->
+    <path d="M 322 44 C 366 44, 386 76, 386 124 L 386 180 L 344 180 L 344 124 C 344 96, 330 82, 306 82 L 290 82 L 290 44 Z"
+          fill="url(#scopeWhite)" stroke="#FFFFFF" stroke-width="1.4" />
+    <path d="M 366 88 C 374 102, 377 118, 377 140 L 372 140 C 372 119, 369 104, 361 92 Z" fill="url(#citiAccent)" />
+
+    <!-- Weighted Base -->
+    <path d="M 226 176 L 392 176 C 400 176, 405 182, 405 189 L 405 196 C 405 200, 400 203, 394 203 L 220 203 C 214 203, 210 199, 210 194 L 210 189 C 210 182, 217 176, 226 176 Z"
+          fill="url(#scopeWhite)" stroke="#FFFFFF" stroke-width="1.4" />
+    <rect x="216" y="194" width="182" height="8" rx="4" fill="url(#scopeMetal)" stroke="#94A3B8" stroke-width="0.9" />
+
+    <!-- LED Condenser -->
+    <rect x="248" y="167" width="36" height="10" rx="2.5" fill="url(#scopeMetal)" stroke="#CBD5E1" stroke-width="0.9" />
+    <ellipse cx="266" cy="167" rx="13" ry="3.5" fill="#67E8F9" />
+
+    <!-- Mechanical Stage & Slide -->
+    <rect x="220" y="146" width="128" height="9" rx="2.5" fill="url(#scopeMetal)" stroke="#CBD5E1" stroke-width="1" />
+    <rect x="240" y="140" width="52" height="4" rx="1" fill="#E0F2FE" stroke="#7DD3FC" stroke-width="0.9" />
+    <rect x="256" y="139.5" width="16" height="4.5" rx="0.5" fill="#38BDF8" />
+    <path d="M 322 145 L 348 145 L 348 163 L 329 163 Z" fill="url(#scopeWhite)" stroke="#FFFFFF" stroke-width="1" />
+
+    <!-- Focus Dial -->
+    <circle cx="362" cy="162" r="15" fill="url(#scopeMetal)" stroke="#E2E8F0" stroke-width="1.5" />
+    <circle cx="362" cy="162" r="6" fill="url(#citiAccent)" />
+    <circle cx="362" cy="162" r="2" fill="#FFFFFF" />
+
+    <!-- Optical Head & Binocular Eyepieces -->
+    <path d="M 244 42 L 314 42 C 323 42, 329 48, 329 57 L 329 78 C 329 84, 323 88, 316 88 L 250 88 C 244 88, 240 82, 240 74 Z"
+          fill="url(#scopeWhite)" stroke="#FFFFFF" stroke-width="1.4" />
+    <g transform="translate(242, 44) rotate(-32)">
+      <rect x="-42" y="-7" width="46" height="15" rx="3" fill="url(#scopeMetal)" stroke="#E2E8F0" stroke-width="1.1" />
+      <rect x="-50" y="-9" width="13" height="19" rx="2.5" fill="#1E293B" stroke="#BAE6FD" stroke-width="1.2" />
+      <rect x="-53" y="-7" width="4" height="15" rx="1.5" fill="#67E8F9" />
+    </g>
+    <g transform="translate(256, 42) rotate(-32)">
+      <rect x="-38" y="-6" width="40" height="13" rx="2.5" fill="#334155" stroke="#CBD5E1" stroke-width="0.9" />
+      <rect x="-45" y="-8" width="11" height="17" rx="2" fill="#1E293B" stroke="#94A3B8" stroke-width="0.9" />
+    </g>
+
+    <!-- Nosepiece & 3 Color-Coded Objectives -->
+    <path d="M 248 88 L 298 88 L 293 100 L 253 100 Z" fill="url(#scopeMetal)" stroke="#CBD5E1" stroke-width="1" />
+    <g transform="translate(253, 98) rotate(22)">
+      <rect x="-5" y="0" width="10" height="19" rx="1.8" fill="url(#scopeMetal)" stroke="#CBD5E1" stroke-width="0.9" />
+      <rect x="-5" y="12" width="10" height="2.6" fill="#FDE047" />
+    </g>
+    <g transform="translate(266, 99)">
+      <rect x="-6" y="0" width="12" height="23" rx="2" fill="url(#scopeMetal)" stroke="#E2E8F0" stroke-width="1" />
+      <rect x="-6" y="14" width="12" height="3" fill="#67E8F9" />
+      <ellipse cx="0" cy="24.5" rx="3.2" ry="1.4" fill="#67E8F9" />
+    </g>
+    <g transform="translate(286, 97) rotate(-24)">
+      <rect x="-5" y="0" width="10" height="20" rx="1.8" fill="url(#scopeMetal)" stroke="#CBD5E1" stroke-width="0.9" />
+      <rect x="-5" y="12" width="10" height="2.6" fill="#6EE7B7" />
+    </g>
+  </g>
+
+  <!-- ======================================================================= -->
+  <!-- 3. HPLC AUTOSAMPLER VIALS & PETRI DISH / QC CAPSULE                     -->
+  <!-- ======================================================================= -->
+  <g filter="url(#glowShadow)">
+    <g transform="translate(426, 134)">
+      <rect x="0" y="10" width="26" height="58" rx="4" fill="url(#glassShell)" stroke="#E0F2FE" stroke-width="1.4" />
+      <rect x="2" y="34" width="22" height="32" rx="2" fill="url(#liqAmber)" opacity="0.92" />
+      <rect x="5" y="3" width="16" height="8" rx="1.5" fill="#E2E8F0" stroke="#FFFFFF" stroke-width="1" />
+      <rect x="4" y="-1" width="18" height="5" rx="2" fill="#38BDF8" />
+      <rect x="5" y="17" width="16" height="12" rx="1" fill="#FFFFFF" opacity="0.92" />
+      <line x1="7" y1="22" x2="19" y2="22" stroke="#0B3D91" stroke-width="1.2" />
+      <line x1="7" y1="25.5" x2="16" y2="25.5" stroke="#475569" stroke-width="1" />
+    </g>
+
+    <g transform="translate(460, 142)">
+      <rect x="0" y="10" width="24" height="50" rx="4" fill="url(#glassShell)" stroke="#E0F2FE" stroke-width="1.4" />
+      <rect x="2" y="28" width="20" height="30" rx="2" fill="url(#liqCyan)" opacity="0.92" />
+      <rect x="5" y="3" width="14" height="8" rx="1.5" fill="#E2E8F0" stroke="#FFFFFF" stroke-width="1" />
+      <rect x="4" y="-1" width="16" height="5" rx="2" fill="#34D399" />
+    </g>
+
+    <g transform="translate(432, 64)">
+      <circle cx="38" cy="30" r="24" fill="#FFFFFF" fill-opacity="0.92" stroke="#BAE6FD" stroke-width="1.5" />
+      <circle cx="38" cy="30" r="19" fill="#EFF6FF" stroke="#60A5FA" stroke-width="1" />
+      <g transform="translate(38, 30) rotate(-30)">
+        <rect x="-13" y="-6" width="14" height="12" rx="6" fill="#2563EB" />
+        <rect x="-1" y="-6" width="14" height="12" rx="6" fill="#10B981" />
+        <rect x="-10" y="-4" width="18" height="3" rx="1.5" fill="#FFFFFF" opacity="0.5" />
+      </g>
+    </g>
+  </g>
+
+  <!-- ======================================================================= -->
+  <!-- 4. 4-TUBE ANALYTICAL REAGENT RACK (Right)                               -->
+  <!-- ======================================================================= -->
+  <g filter="url(#glowShadow)">
+    <rect x="540" y="191" width="188" height="12" rx="4" fill="#FFFFFF" fill-opacity="0.9" stroke="#BAE6FD" stroke-width="1.2" />
+    <rect x="546" y="100" width="8" height="92" rx="2" fill="#E2E8F0" stroke="#BAE6FD" stroke-width="0.9" />
+    <rect x="714" y="100" width="8" height="92" rx="2" fill="#E2E8F0" stroke="#BAE6FD" stroke-width="0.9" />
+
+    <!-- Tube 1: Cobalt -->
+    <g transform="translate(566, 62)">
+      <rect x="0" y="0" width="24" height="128" rx="12" fill="url(#glassShell)" stroke="#E0F2FE" stroke-width="1.4" />
+      <path d="M 2 52 L 22 52 L 22 116 C 22 122, 17 126, 12 126 C 7 126, 2 122, 2 116 Z" fill="url(#liqBlue)" />
+      <ellipse cx="12" cy="52" rx="10" ry="2.8" fill="#BAE6FD" />
+      <rect x="4" y="10" width="3.5" height="98" rx="1.8" fill="#FFFFFF" opacity="0.65" />
+      <ellipse cx="12" cy="2" rx="13" ry="3" fill="#FFFFFF" stroke="#BAE6FD" stroke-width="1.1" />
+    </g>
+
+    <!-- Tube 2: Cyan -->
+    <g transform="translate(604, 52)">
+      <rect x="0" y="0" width="24" height="138" rx="12" fill="url(#glassShell)" stroke="#E0F2FE" stroke-width="1.4" />
+      <path d="M 2 56 L 22 56 L 22 126 C 22 132, 17 136, 12 136 C 7 136, 2 132, 2 126 Z" fill="url(#liqCyan)" />
+      <ellipse cx="12" cy="56" rx="10" ry="2.8" fill="#CFFAFE" />
+      <rect x="4" y="10" width="3.5" height="106" rx="1.8" fill="#FFFFFF" opacity="0.65" />
+      <ellipse cx="12" cy="2" rx="13" ry="3" fill="#FFFFFF" stroke="#BAE6FD" stroke-width="1.1" />
+    </g>
+
+    <!-- Tube 3: Emerald -->
+    <g transform="translate(642, 66)">
+      <rect x="0" y="0" width="24" height="124" rx="12" fill="url(#glassShell)" stroke="#E0F2FE" stroke-width="1.4" />
+      <path d="M 2 48 L 22 48 L 22 112 C 22 118, 17 122, 12 122 C 7 122, 2 118, 2 112 Z" fill="url(#liqEmerald)" />
+      <ellipse cx="12" cy="48" rx="10" ry="2.8" fill="#D1FAE5" />
+      <rect x="4" y="10" width="3.5" height="94" rx="1.8" fill="#FFFFFF" opacity="0.65" />
+      <ellipse cx="12" cy="2" rx="13" ry="3" fill="#FFFFFF" stroke="#BAE6FD" stroke-width="1.1" />
+    </g>
+
+    <!-- Tube 4: Rose -->
+    <g transform="translate(680, 74)">
+      <rect x="0" y="0" width="24" height="116" rx="12" fill="url(#glassShell)" stroke="#E0F2FE" stroke-width="1.4" />
+      <path d="M 2 52 L 22 52 L 22 104 C 22 110, 17 114, 12 114 C 7 114, 2 110, 2 104 Z" fill="url(#liqRose)" />
+      <ellipse cx="12" cy="52" rx="10" ry="2.8" fill="#FFE4E6" />
+      <rect x="4" y="10" width="3.5" height="86" rx="1.8" fill="#FFFFFF" opacity="0.65" />
+      <ellipse cx="12" cy="2" rx="13" ry="3" fill="#FFFFFF" stroke="#BAE6FD" stroke-width="1.1" />
+    </g>
+
+    <!-- Front Rack Bars -->
+    <rect x="538" y="96" width="192" height="9" rx="3" fill="#FFFFFF" fill-opacity="0.9" stroke="#BAE6FD" stroke-width="1.2" />
+    <rect x="540" y="144" width="188" height="8" rx="2.5" fill="#FFFFFF" fill-opacity="0.88" stroke="#BAE6FD" stroke-width="1.1" />
+  </g>
+</svg>

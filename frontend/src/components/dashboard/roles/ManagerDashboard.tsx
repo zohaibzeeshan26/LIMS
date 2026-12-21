@@ -325,29 +325,29 @@ export function ManagerDashboard() {
       )}
 
       {/* 1. Manager Chief Supervisory Banner */}
-      <div className="rounded-3xl bg-gradient-to-r from-indigo-950 via-slate-900 to-navy-950 text-white p-6 sm:p-8 shadow-xl relative overflow-hidden border border-indigo-800/40">
-        <div className="absolute -top-24 -right-24 w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-24 -left-24 w-96 h-96 bg-purple-500/10 rounded-full blur-3xl pointer-events-none" />
+      <div className="rounded-2xl bg-gradient-to-r from-indigo-950 via-slate-900 to-navy-950 text-white p-4 sm:p-5 shadow-lg relative overflow-hidden border border-indigo-800/40">
+        <div className="absolute -top-24 -right-24 w-72 h-72 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute -bottom-24 -left-24 w-72 h-72 bg-purple-500/10 rounded-full blur-3xl pointer-events-none" />
 
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="space-y-2">
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <span className="px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-indigo-600 text-white shadow-sm flex items-center gap-1.5">
+        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide bg-indigo-600 text-white shadow-sm flex items-center gap-1.5">
                 <UserCheck className="w-3.5 h-3.5" />
                 <span>QC Manager Work Allocation &amp; Results Review Hub</span>
               </span>
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-white/10 text-indigo-200 border border-white/20">
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-white/10 text-indigo-200 border border-white/20">
                 @{user?.username || 'qc.manager'} &bull; {user?.employeeId || 'MGR-001'}
               </span>
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/25 text-emerald-300 border border-emerald-400/30">
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/25 text-emerald-300 border border-emerald-400/30">
                 Authorized Lab: {authorizedLab === 'ALL' ? 'Multi-Lab Authority' : `${authorizedLab} Suite`}
               </span>
             </div>
 
-            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
+            <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-white">
               Analytical Work Allocation &amp; Results Verification
             </h1>
-            <p className="text-xs sm:text-sm text-slate-200/90 max-w-3xl leading-relaxed">
+            <p className="text-xs text-slate-200/90 max-w-3xl leading-snug">
               Review samples accessioned by Registration Analysts, assign test protocols to qualified testers,
               monitor live analytical worksheets, and perform managerial result sign-off.
             </p>

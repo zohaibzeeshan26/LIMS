@@ -8,6 +8,7 @@ import * as z from 'zod';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
+import { hasAnyPermission } from '@/lib/rbac';
 import { samplingService } from '@/services/sampling.service';
 import { useDebounce } from '@/hooks/useDebounce';
 import { Modal } from '@/components/ui/Modal';
@@ -335,10 +336,11 @@ export function NewSampleModal({
   const [duplicateMessage, setDuplicateMessage] = useState<string | null>(null);
 
   // Fetch batches for selection
+  const canViewBatches = hasAnyPermission(user, ['batches.view', 'samples.view', 'samples.create', 'samples.edit', 'dashboard.view']);
   const { data: batches } = useQuery({
     queryKey: ['batches'],
     queryFn: () => api.get<any[]>('/batches'),
-    enabled: isOpen,
+    enabled: isOpen && !!user && canViewBatches,
   });
 
   // Fetch Unified Master Catalog Products (API + Formulation)
@@ -392,10 +394,11 @@ export function NewSampleModal({
   }, [productDropdownOpen]);
 
   // Fetch active users for Received By selection
+  const canFetchUsers = hasAnyPermission(user, ['users.view', 'tasks.assign', 'samples.create', 'samples.edit']);
   const { data: usersList } = useQuery({
     queryKey: ['users-list'],
     queryFn: () => api.get<any[]>('/users'),
-    enabled: isOpen,
+    enabled: isOpen && !!user && canFetchUsers,
   });
 
   // Live real-time clock state for sampling intake
@@ -1012,167 +1015,130 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
         </div>
       )}
 
-      {/* Full-Screen Add Sample View: Portal above sidebar/header, shows Citi Pharma + LIMS and Back to [Lab Name] */}
-      <div className="fixed inset-0 z-[100] bg-slate-50 flex flex-col overflow-y-auto font-sans animate-in fade-in duration-200">
-        {/* Top Header Bar: Flat enterprise navigation bar with Back to [Lab Name] + clean Citi Pharma LIMS brand mark */}
-        <header className="sticky top-0 z-30 bg-white border-b border-slate-200/90 shadow-2xs px-4 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-4 shrink-0">
-          {/* Left: Back to [Lab Name] */}
-          <button
-            type="button"
-            onClick={handleExitAndReset}
-            className="flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 text-xs font-bold shadow-2xs transition-all cursor-pointer"
-            title={`Back to ${activeLabLabel}`}
-            aria-label={`Back to ${activeLabLabel}`}
-          >
-            <ArrowLeft className="h-4 w-4 text-slate-600" />
-            <span>Back to {activeLabLabel}</span>
-          </button>
-
-          {/* Center: Clean Official Citi Pharma LIMS Brand Mark (Light/Transparent) */}
-          <div className="flex items-center gap-2.5">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/city-pharma-logo.png"
-              alt="Citi Pharma Logo"
-              className="h-8 w-8 object-contain shrink-0"
-            />
-            <div className="flex items-center gap-2">
-              <span className="font-extrabold text-[#0B1A30] tracking-tight text-base leading-none">
-                Citi Pharma
-              </span>
-              <span className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200">
-                LIMS
-              </span>
-            </div>
-          </div>
-
-          {/* Right Spacer for balance */}
-          <div className="w-28 hidden sm:block" />
-        </header>
-
-        {/* Centered Form Body Container */}
-        <main className="flex-1 max-w-4xl w-full mx-auto p-4 sm:p-6 lg:p-8">
-          {completedSample ? (
-            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-6 sm:p-8 space-y-6 animate-in fade-in duration-200">
-              <div className="flex items-start gap-4 pb-5 border-b border-slate-100">
-                <div className="h-12 w-12 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center shrink-0">
-                  <CheckCircle2 className="h-6 w-6" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <h2 className="text-xl font-bold text-slate-900 tracking-tight">
-                      Sample Accession Completed
-                    </h2>
-                    <span className="text-xs font-bold px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      {completedSample.laboratoryName} • {completedSample.sectionName}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-500 mt-1">
-                    The sampling record has been registered and assigned its official laboratory identifiers.
-                  </p>
-                </div>
+      {/* Modal Dialog for Add New Sample */}
+      <Modal
+        isOpen={isOpen}
+        onClose={handleExitAndReset}
+        title={completedSample ? 'Sample Accession Completed' : 'Add New Sample'}
+        subtitle={`${activeLabLabel} • Create Sampling Record`}
+        maxWidth="4xl"
+        zIndexClass="z-50"
+      >
+        {completedSample ? (
+          <div className="space-y-4 animate-in fade-in duration-200">
+            <div className="flex items-start gap-3 pb-3.5 border-b border-slate-100">
+              <div className="h-10 w-10 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center shrink-0">
+                <CheckCircle2 className="h-5 w-5" />
               </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 p-4 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs">
-                <div className="p-3 rounded-xl bg-white border border-slate-200/80">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                    Sample ID
-                  </span>
-                  <span className="font-mono font-extrabold text-base text-slate-900 mt-0.5 block">
-                    {completedSample.sampleCode}
-                  </span>
-                </div>
-                <div className="p-3 rounded-xl bg-white border border-slate-200/80">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                    Accession Number
-                  </span>
-                  <span className="font-mono font-extrabold text-base text-slate-900 mt-0.5 block">
-                    {completedSample.accessionNo}
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <h2 className="text-base font-bold text-slate-900 tracking-tight">
+                    Sample Accession Completed
+                  </h2>
+                  <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    {completedSample.laboratoryName} • {completedSample.sectionName}
                   </span>
                 </div>
-                <div className="p-3 rounded-xl bg-white border border-slate-200/80 sm:col-span-2">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                    Product / Material Name
-                  </span>
-                  <span className="font-bold text-sm text-slate-900 mt-0.5 block">
-                    {completedSample.nomenclature}
-                  </span>
-                </div>
-                <div className="p-3 rounded-xl bg-white border border-slate-200/80">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                    Batch No.
-                  </span>
-                  <span className="font-mono font-bold text-sm text-slate-900 mt-0.5 block">
-                    {completedSample.lotNumber}
-                  </span>
-                </div>
-                <div className="p-3 rounded-xl bg-white border border-slate-200/80 flex items-center justify-between">
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                      Priority
-                    </span>
-                    <span
-                      className={cn(
-                        'inline-flex items-center mt-1 px-2.5 py-0.5 rounded-md text-xs font-bold border',
-                        completedSample.priority === 'URGENT' || completedSample.priority === 'STAT'
-                          ? 'bg-amber-50 text-amber-800 border-amber-200'
-                          : 'bg-blue-50 text-blue-800 border-blue-200'
-                      )}
-                    >
-                      {completedSample.priority}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-200">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={handleExitAndReset}
-                  className="text-xs border-slate-300 text-slate-700 cursor-pointer flex items-center gap-1.5"
-                >
-                  <ArrowLeft className="h-3.5 w-3.5" />
-                  <span>Back to {activeLabLabel}</span>
-                </Button>
-
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => {
-                      setCompletedSample(null);
-                      setSubmitError(null);
-                      setToastMessage(null);
-                      setSuccessInfo(null);
-                      void refetchNextId();
-                    }}
-                    className="text-xs px-4 py-2 font-semibold cursor-pointer"
-                  >
-                    + Register Another Sample
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="primary"
-                    onClick={() => setIsQrLabelModalOpen(true)}
-                    className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-4 py-2 shadow-xs cursor-pointer flex items-center gap-1.5"
-                  >
-                    <Printer className="h-4 w-4" />
-                    <span>Print Sample QR Label</span>
-                  </Button>
-                </div>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  The sampling record has been registered and assigned its official laboratory identifiers.
+                </p>
               </div>
             </div>
-          ) : (
-            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-6 sm:p-8">
-              <div className="pb-4 mb-6 border-b border-slate-100 flex items-center justify-between">
-                <div>
-                  <h2 className="text-xl font-bold text-slate-900 tracking-tight">Create Sampling Record</h2>
-                </div>
-                <span className="text-xs font-bold px-3 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-                  {selectedLab === 'PENICILLIN' ? 'Penicillin Lab' : selectedLab === 'CEPHALOSPORIN' ? 'Cephalosporin Lab' : 'General Lab'}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs">
+              <div className="p-2.5 rounded-lg bg-white border border-slate-200/80">
+                <span className="text-[10px] font-semibold text-slate-400 block">
+                  Sample ID
+                </span>
+                <span className="font-mono font-extrabold text-sm text-slate-900 mt-0.5 block">
+                  {completedSample.sampleCode}
                 </span>
               </div>
+              <div className="p-2.5 rounded-lg bg-white border border-slate-200/80">
+                <span className="text-[10px] font-semibold text-slate-400 block">
+                  Accession Number
+                </span>
+                <span className="font-mono font-extrabold text-sm text-slate-900 mt-0.5 block">
+                  {completedSample.accessionNo}
+                </span>
+              </div>
+              <div className="p-2.5 rounded-lg bg-white border border-slate-200/80 sm:col-span-2">
+                <span className="text-[10px] font-semibold text-slate-400 block">
+                  Product / Material Name
+                </span>
+                <span className="font-bold text-xs text-slate-900 mt-0.5 block">
+                  {completedSample.nomenclature}
+                </span>
+              </div>
+              <div className="p-2.5 rounded-lg bg-white border border-slate-200/80">
+                <span className="text-[10px] font-semibold text-slate-400 block">
+                  Batch No.
+                </span>
+                <span className="font-mono font-bold text-xs text-slate-900 mt-0.5 block">
+                  {completedSample.lotNumber}
+                </span>
+              </div>
+              <div className="p-2.5 rounded-lg bg-white border border-slate-200/80 flex items-center justify-between">
+                <div>
+                  <span className="text-[10px] font-semibold text-slate-400 block">
+                    Priority
+                  </span>
+                  <span
+                    className={cn(
+                      'inline-flex items-center mt-1 px-2 py-0.5 rounded-md text-[11px] font-bold border',
+                      completedSample.priority === 'URGENT' || completedSample.priority === 'STAT'
+                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                        : 'bg-blue-50 text-blue-800 border-blue-200'
+                    )}
+                  >
+                    {completedSample.priority}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-slate-200">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleExitAndReset}
+                className="text-xs border-slate-300 text-slate-700 cursor-pointer"
+              >
+                <span>Close</span>
+              </Button>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setCompletedSample(null);
+                    setSubmitError(null);
+                    setToastMessage(null);
+                    setSuccessInfo(null);
+                    void refetchNextId();
+                  }}
+                  className="text-xs px-3 py-1.5 font-semibold cursor-pointer"
+                >
+                  + Register Another Sample
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  onClick={() => setIsQrLabelModalOpen(true)}
+                  className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-3 py-1.5 shadow-xs cursor-pointer flex items-center gap-1.5"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  <span>Print Sample QR Label</span>
+                </Button>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div>
 
               <form
                 id="new-sample-form-modal"
@@ -2137,8 +2103,7 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
               </form>
             </div>
           )}
-        </main>
-      </div>
+      </Modal>
 
       {/* Protected Confirmation Modal: Opens ONLY when all client-side validations pass with 100% valid state */}
       {isConfirmModalOpen && pendingConfirmationData && (
@@ -2304,6 +2269,7 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
           title="Discard Unsaved Changes?"
           subtitle="Form data has not been submitted"
           maxWidth="md"
+          zIndexClass="z-[110]"
         >
           <div className="space-y-4 text-xs text-slate-700">
             <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 flex items-start gap-3">

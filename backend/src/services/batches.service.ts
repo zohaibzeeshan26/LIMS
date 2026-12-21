@@ -11,9 +11,29 @@ export class BatchesService {
             id: true,
             sampleCode: true,
             materialName: true,
+            nomenclature: true,
+            lotNumber: true,
+            laboratoryType: true,
             sampleType: true,
             status: true,
-            tests: { select: { id: true, status: true, resultStatus: true } },
+            tests: {
+              select: {
+                id: true,
+                status: true,
+                resultStatus: true,
+                numericResult: true,
+                textResult: true,
+                minLimit: true,
+                maxLimit: true,
+                unit: true,
+                testSpecification: {
+                  select: {
+                    name: true,
+                    pharmacopeiaMethod: true,
+                  },
+                },
+              },
+            },
           },
         },
         coa: {
@@ -22,7 +42,8 @@ export class BatchesService {
             certificateNumber: true,
             status: true,
             issuedDate: true,
-            authorizedBy: { select: { fullName: true } },
+            signatureHash: true,
+            authorizedBy: { select: { id: true, fullName: true, employeeId: true, role: true } },
           },
         },
         _count: { select: { samples: true } },
@@ -172,6 +193,7 @@ export class BatchesService {
     const batch = await prisma.batch.findUnique({
       where: { id: dto.batchId },
       include: {
+        coa: true,
         samples: {
           include: { tests: { include: { testSpecification: true } } },
         },
@@ -179,6 +201,12 @@ export class BatchesService {
     });
 
     if (!batch) throw new AppError('Batch not found', 404);
+    if (batch.coa) {
+      throw new AppError(
+        `Certificate of Analysis ${batch.coa.certificateNumber} is already issued for this batch.`,
+        409
+      );
+    }
 
     const isOwnWork =
       user?.id &&
@@ -225,7 +253,31 @@ export class BatchesService {
         },
       });
 
-      return coa;
+      return tx.certificateOfAnalysis.findUnique({
+        where: { id: coa.id },
+        include: {
+          authorizedBy: {
+            select: {
+              id: true,
+              fullName: true,
+              employeeId: true,
+              role: true,
+              department: true,
+            },
+          },
+          batch: {
+            include: {
+              samples: {
+                include: {
+                  tests: {
+                    include: { testSpecification: true },
+                  },
+                },
+              },
+            },
+          },
+        },
+      });
     });
   }
 }

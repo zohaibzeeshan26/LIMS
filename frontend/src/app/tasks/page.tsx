@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, Suspense } from 'react';
-import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -26,7 +25,6 @@ import {
   CheckCircle2,
   Clock,
   AlertTriangle,
-  ArrowRight,
   Calendar,
   Layers,
   Sparkles,
@@ -273,6 +271,7 @@ function TaskAssignmentPageInner() {
   const { data: dbPersonnelData } = useQuery({
     queryKey: ['users-list-for-tasks'],
     queryFn: () => userService.getAll(),
+    enabled: !!user && canAssign,
   });
 
   const allPersonnelList = useMemo<AnalystUserOption[]>(() => {
@@ -342,6 +341,8 @@ function TaskAssignmentPageInner() {
   const [selectedInstructionsVal, setSelectedInstructionsVal] = useState<string>('');
   const [assignError, setAssignError] = useState<string | null>(null);
   const [isAssignSubmitting, setIsAssignSubmitting] = useState(false);
+  const [createTaskError, setCreateTaskError] = useState<string | null>(null);
+  const [isCreatingTask, setIsCreatingTask] = useState(false);
 
   const openRowAssignModal = (task: TaskItem) => {
     setAssignError(null);
@@ -611,88 +612,109 @@ function TaskAssignmentPageInner() {
     }
   };
 
-  const handleCreateTask = (e: React.FormEvent) => {
+  const handleCreateTask = async (e: React.FormEvent) => {
     e.preventDefault();
+    setCreateTaskError(null);
+    setIsCreatingTask(true);
 
-    const selectedAnalyst = allPersonnelList.find((a) => a.id === newAnalystId) || allPersonnelList[0] || { id: 'UNASSIGNED', name: 'Unassigned Analyst', username: 'unassigned', email: '', role: 'Analyst', department: 'QC', lab: 'ALL' };
-    const generatedCode = `TSK-2026-${String(tasks.length + 1).padStart(3, '0')}`;
-    const match = labSpecificSamples.find(
-      (s: any) =>
-        s.accessionNo === newSampleId ||
-        s.sampleCode === newSampleId ||
-        s.sampleId === newSampleId ||
-        s.id === newSampleId
-    );
+    try {
+      const selectedAnalyst =
+        allPersonnelList.find((a) => a.id === newAnalystId) ||
+        allPersonnelList[0] || {
+          id: 'UNASSIGNED',
+          name: 'Unassigned Analyst',
+          username: 'unassigned',
+          email: '',
+          role: 'Analyst',
+          department: 'QC',
+          lab: 'ALL',
+        };
+      const generatedCode = `TSK-2026-${String(tasks.length + 1).padStart(3, '0')}`;
+      const match = labSpecificSamples.find(
+        (s: any) =>
+          s.accessionNo === newSampleId ||
+          s.sampleCode === newSampleId ||
+          s.sampleId === newSampleId ||
+          s.id === newSampleId
+      );
 
-    const newTask: TaskItem = {
-      id: `tsk-${Date.now()}`,
-      taskCode: generatedCode,
-      sampleId: newSampleId || (newSection === 'semi-base' ? 'GL/SB-NEW' : 'GL/F-NEW'),
-      sampleName: newSampleName || 'Analytical Sample Verification',
-      laboratory: newLab,
-      section: newSection,
-      assignedAnalystName: selectedAnalyst.name,
-      assignedAnalystId: selectedAnalyst.id,
-      testProtocol: newProtocol,
-      priority: newPriority,
-      shift: newShift,
-      dueDate: newDueDate,
-      assignedDate: new Date().toISOString().split('T')[0],
-      status: 'ASSIGNED',
-      instructions: newInstructions,
-      accessionNo: match?.accessionNo || `A-${String(tasks.length + 1).padStart(4, '0')}`,
-      samplingDate: match?.samplingDate || new Date().toISOString(),
-      stageType: match?.stageType || match?.sampleType || (newSection === 'semi-base' ? 'Raw Material' : 'Finished Product'),
-      sampleQty: match?.sampleQty || match?.quantity || 100,
-      unit: match?.unit || match?.quantityUnit || 'units',
-      lotNumber: match?.lotNumber || match?.batchLotNumber || match?.batch?.batchNumber || 'BTH-2026-NEW',
-      mfgDate: match?.mfgDate || match?.manufacturingDate || new Date().toISOString(),
-      expDate: match?.expDate || match?.expiryDate || new Date(Date.now() + 730 * 24 * 60 * 60 * 1000).toISOString(),
-      submittedBy: match?.submittedBy || match?.submittedByUser?.fullName || user?.fullName || 'Plant Production',
-      receivedBy: match?.accessionedBy?.fullName || 'QC Intake Officer',
-    };
+      // Sync task assignment to backend sample database if matched
+      if (match?.id && selectedAnalyst?.id && selectedAnalyst.id !== 'UNASSIGNED') {
+        await samplingService.update(match.id, {
+          assignedToId: selectedAnalyst.id,
+          status: 'ASSIGNED_FOR_TESTING' as any,
+          reasonForChange: `Task ${generatedCode} assigned to ${selectedAnalyst.name}`,
+        });
+        await queryClient.invalidateQueries({ queryKey: ['samples-for-task-assignment'] });
+      }
 
-    const updated = [newTask, ...tasks];
-    saveTasks(updated);
+      const newTask: TaskItem = {
+        id: `tsk-${Date.now()}`,
+        taskCode: generatedCode,
+        sampleId: newSampleId || (newSection === 'semi-base' ? 'GL/SB-NEW' : 'GL/F-NEW'),
+        sampleName: newSampleName || 'Analytical Sample Verification',
+        laboratory: newLab,
+        section: newSection,
+        assignedAnalystName: selectedAnalyst.name,
+        assignedAnalystId: selectedAnalyst.id,
+        testProtocol: newProtocol,
+        priority: newPriority,
+        shift: newShift,
+        dueDate: newDueDate,
+        assignedDate: new Date().toISOString().split('T')[0],
+        status: 'ASSIGNED',
+        instructions: newInstructions,
+        accessionNo: match?.accessionNo || `A-${String(tasks.length + 1).padStart(4, '0')}`,
+        samplingDate: match?.samplingDate || new Date().toISOString(),
+        stageType:
+          match?.stageType ||
+          match?.sampleType ||
+          (newSection === 'semi-base' ? 'Raw Material' : 'Finished Product'),
+        sampleQty: match?.sampleQty || match?.quantity || 100,
+        unit: match?.unit || match?.quantityUnit || 'units',
+        lotNumber: match?.lotNumber || match?.batchLotNumber || match?.batch?.batchNumber || 'BTH-2026-NEW',
+        mfgDate: match?.mfgDate || match?.manufacturingDate || new Date().toISOString(),
+        expDate: match?.expDate || match?.expiryDate || new Date(Date.now() + 730 * 24 * 60 * 60 * 1000).toISOString(),
+        submittedBy: match?.submittedBy || match?.submittedByUser?.fullName || user?.fullName || 'Plant Production',
+        receivedBy: match?.accessionedBy?.fullName || 'QC Intake Officer',
+      };
 
-    // Sync task assignment to backend sample database if matched
-    if (match?.id && selectedAnalyst?.id && selectedAnalyst.id !== 'UNASSIGNED') {
-      samplingService.update(match.id, {
-        assignedToId: selectedAnalyst.id,
-        status: 'ASSIGNED_FOR_TESTING' as any,
-      }).catch((err) => console.warn('Could not update sample assignedToId in db:', err));
+      const updated = [newTask, ...tasks];
+      saveTasks(updated);
+
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('lims-tasks-updated'));
+      }
+
+      // 21 CFR Part 11 Audit Trail for Task Assignment Creation
+      auditService.logActivity({
+        action: 'TASK_ASSIGNED',
+        entityName: 'SampleTask',
+        entityId: newTask.id || newTask.taskCode,
+        performedByName: user?.fullName || 'Deputy Manager',
+        role: user?.role || 'DEPUTY_MANAGER',
+        reasonForChange: `Created and assigned QC task ${newTask.taskCode} (${newTask.sampleName}) to analyst ${selectedAnalyst.name} (@${selectedAnalyst.username || selectedAnalyst.id})`,
+        diffPayload: {
+          details: `Task ${newTask.taskCode} assigned to ${selectedAnalyst.name} (@${selectedAnalyst.username || selectedAnalyst.id}) — Protocol: ${newTask.testProtocol} (${newTask.priority})`,
+          taskCode: newTask.taskCode,
+          sampleId: newTask.sampleId,
+          analystName: selectedAnalyst.name,
+          analystUsername: selectedAnalyst.username,
+          protocol: newTask.testProtocol,
+          priority: newTask.priority,
+          shift: newTask.shift,
+        },
+      });
+
+      setIsNewTaskModalOpen(false);
+      setNewSampleId('');
+      setNewSampleName('');
+      setNewInstructions('');
+    } catch (err: any) {
+      setCreateTaskError(err?.message || 'Failed to assign analytical task.');
+    } finally {
+      setIsCreatingTask(false);
     }
-
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new Event('lims-tasks-updated'));
-    }
-
-    setIsNewTaskModalOpen(false);
-
-    // 21 CFR Part 11 Audit Trail for Task Assignment Creation
-    auditService.logActivity({
-      action: 'TASK_ASSIGNED',
-      entityName: 'SampleTask',
-      entityId: newTask.id || newTask.taskCode,
-      performedByName: user?.fullName || 'Deputy Manager',
-      role: user?.role || 'DEPUTY_MANAGER',
-      reasonForChange: `Created and assigned QC task ${newTask.taskCode} (${newTask.sampleName}) to analyst ${selectedAnalyst.name} (@${selectedAnalyst.username || selectedAnalyst.id})`,
-      diffPayload: {
-        details: `Task ${newTask.taskCode} assigned to ${selectedAnalyst.name} (@${selectedAnalyst.username || selectedAnalyst.id}) — Protocol: ${newTask.testProtocol} (${newTask.priority})`,
-        taskCode: newTask.taskCode,
-        sampleId: newTask.sampleId,
-        analystName: selectedAnalyst.name,
-        analystUsername: selectedAnalyst.username,
-        protocol: newTask.testProtocol,
-        priority: newTask.priority,
-        shift: newTask.shift,
-      },
-    });
-
-    // Reset form
-    setNewSampleId('');
-    setNewSampleName('');
-    setNewInstructions('');
   };
 
   const handleStatusChange = (taskId: string, newStatus: 'ASSIGNED' | 'IN_PROGRESS' | 'COMPLETED') => {
@@ -802,400 +824,218 @@ function TaskAssignmentPageInner() {
         'SHIFT_INCHARGE',
         'ASSISTANT_MANAGER',
       ]}
+      requiredPermissions={['tasks.view', 'tasks.assign', 'tasks.edit']}
       moduleName="Sample Assignment & Task Board"
     >
-      <div className="space-y-6 animate-in fade-in duration-300">
-        {/* Breadcrumb & Navigation */}
-        <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-          <div className="flex items-center gap-2 text-xs text-slate-500">
-            <Link href="/" className="hover:text-blue-600 transition-colors font-semibold">
-              Portal
-            </Link>
-            <span>/</span>
-            <span className="font-bold text-slate-800">{activeLabName} — Sample Assignment</span>
-            {activeSection !== 'all' && (
-              <>
-                <span>/</span>
-                <span className="font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
-                  {activeSection === 'semi-base' ? 'Semi Basics' : 'Formulation'}
-                </span>
-              </>
-            )}
-          </div>
-
-          <Link
-            href="/"
-            className="text-xs font-semibold text-blue-600 hover:text-blue-800 flex items-center gap-1 transition-colors"
-          >
-            <span>&larr; Back to Portal</span>
-          </Link>
-        </div>
-
-        {/* 3-Laboratory Facility Selector Banner */}
-        <div className="bg-slate-50/90 p-3.5 rounded-2xl border border-slate-200/90 shadow-2xs">
-          <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b border-slate-200/70 px-1">
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
-                {isRestrictedToLab
-                  ? `Assigned Analytical Facility (${activeLabName})`
-                  : 'Select Analytical Facility (3 Laboratories)'}
-              </span>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
-                {isRestrictedToLab ? '1 Unit' : '3 Units'}
-              </span>
-            </div>
-          </div>
-
-          <div className={cn('grid gap-3', isRestrictedToLab ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-3')}>
-            {(isRestrictedToLab
-              ? LAB_FACILITIES.filter((f) => f.key === userLabAccess)
-              : LAB_FACILITIES
-            ).map((facility) => {
-              const FacilityIcon = facility.icon;
-              const isFacilityActive = activeLabKey === facility.key;
-              const facilityTasksCount = tasks.filter(
-                (t) => normalizeLabKey(t.laboratory) === facility.key
-              ).length;
-              const facilityUrgentCount = tasks.filter(
-                (t) =>
-                  normalizeLabKey(t.laboratory) === facility.key &&
-                  (t.priority === 'URGENT' || (t.priority as any) === 'STAT')
-              ).length;
-
-              return (
-                <button
-                  key={facility.id}
-                  type="button"
-                  onClick={() => selectLab(facility.id as any)}
-                  className={cn(
-                    'relative group flex items-center justify-between p-3.5 rounded-xl text-left transition-all duration-200 border cursor-pointer',
-                    isFacilityActive
-                      ? `${facility.activeBg} ${facility.activeBorder}`
-                      : 'bg-white/70 hover:bg-white border-slate-200 hover:border-slate-300 shadow-2xs'
-                  )}
-                >
-                  <div className="flex items-center gap-3">
-                    <div
-                      className={cn(
-                        'h-10 w-10 rounded-xl flex items-center justify-center shrink-0 transition-colors shadow-2xs',
-                        isFacilityActive
-                          ? facility.iconBgActive
-                          : 'bg-slate-100 text-slate-600 group-hover:bg-indigo-50 group-hover:text-indigo-600'
-                      )}
-                    >
-                      <FacilityIcon className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h4 className="text-sm font-bold tracking-tight text-slate-900">
-                          {facility.name}
-                        </h4>
-                        <span
-                          className={cn(
-                            'text-[11px] font-bold px-2 py-0.5 rounded-full border',
-                            isFacilityActive
-                              ? facility.badgeActive
-                              : 'bg-slate-100 text-slate-600 border-slate-200'
-                          )}
-                        >
-                          {facilityTasksCount} Tasks
-                        </span>
-                        {facilityUrgentCount > 0 && (
-                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300 shadow-2xs flex items-center gap-1 animate-pulse">
-                            <AlertTriangle className="h-3 w-3 text-amber-600 shrink-0" />
-                            <span>{facilityUrgentCount} Urgent</span>
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[11px] text-slate-400 font-medium mt-0.5">
-                        {isFacilityActive ? 'Currently active assignment board' : 'Click to manage sample allocation'}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="shrink-0">
-                    {isFacilityActive ? (
-                      <CheckCircle2 className="h-5 w-5 text-indigo-600" />
-                    ) : (
-                      <ArrowRight className="h-4 w-4 text-slate-300 group-hover:text-indigo-600 transition-colors" />
-                    )}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Active Laboratory Header Banner (Strict Laboratory Isolation) */}
-        <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/90 shadow-2xs flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="h-10 w-10 sm:h-11 sm:w-11 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-sm shadow-indigo-500/20">
-              <UserCheck className="h-5 w-5 sm:h-6 sm:w-6" />
+      <div className="space-y-2.5 w-full max-w-full min-w-0 animate-in fade-in duration-300">
+        {/* 1. Compact Header Banner with Inline Lab Switcher */}
+        <div className="bg-white px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl border border-slate-200/90 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="h-8 w-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs shadow-blue-500/20">
+              <UserCheck className="h-4 w-4" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Analytical Laboratory
+                <h1 className="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight truncate leading-tight">
+                  {activeLabName} — Sample Assignment
+                </h1>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 whitespace-nowrap">
+                  {stats.total} {stats.total === 1 ? 'Task' : 'Tasks'}
                 </span>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
-                  Active Facility
-                </span>
-                {activeSection !== 'all' && (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    {activeSection === 'semi-base' ? 'Semi Basics Section' : 'Formulation Section'}
-                  </span>
-                )}
               </div>
-              <h2 className="text-base sm:text-lg font-black text-slate-900 tracking-tight truncate">
-                {activeLabName} — Task Allocation
-              </h2>
             </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="text-xs font-bold px-3 py-1.5 rounded-xl bg-slate-50 text-slate-700 border border-slate-200/80 shadow-2xs">
-              {stats.total} Tasks Active
+
+          {!isRestrictedToLab && (
+            <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+              {LAB_FACILITIES.map((facility) => {
+                const FacilityIcon = facility.icon;
+                const isFacilityActive = activeLabKey === facility.key;
+                const facilityTasksCount = tasks.filter(
+                  (t) => normalizeLabKey(t.laboratory) === facility.key
+                ).length;
+
+                return (
+                  <button
+                    key={facility.id}
+                    type="button"
+                    onClick={() => selectLab(facility.id as any)}
+                    className={cn(
+                      'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-all cursor-pointer whitespace-nowrap',
+                      isFacilityActive
+                        ? 'bg-gradient-to-r from-[#0B3D91] to-[#0066FF] border-[#0052CC] text-white shadow-xs'
+                        : 'bg-slate-50 hover:bg-white border-slate-200 text-slate-700 hover:border-blue-300'
+                    )}
+                  >
+                    <FacilityIcon className={cn('h-3.5 w-3.5 shrink-0', isFacilityActive ? 'text-white' : 'text-slate-500')} />
+                    <span>{facility.name}</span>
+                    <span
+                      className={cn(
+                        'text-[10px] px-1.5 py-0.2 rounded-full font-mono',
+                        isFacilityActive ? 'bg-white/20 text-white' : 'bg-slate-200/70 text-slate-700'
+                      )}
+                    >
+                      {facilityTasksCount}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* 2. Compact Section Tabs: All, Semi Basics, Formulation */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          {[
+            {
+              key: 'all' as const,
+              label: `All ${activeLabName}`,
+              icon: FlaskConical,
+              count: allLabCount,
+              urgentCount: urgentTasksCount,
+              inactiveBadgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
+            },
+            {
+              key: 'semi-base' as const,
+              label: 'Semi Basics',
+              icon: Layers,
+              count: semiBaseCount,
+              urgentCount: semiBaseUrgentCount,
+              inactiveBadgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
+            },
+            {
+              key: 'formulation' as const,
+              label: 'Formulation',
+              icon: Sparkles,
+              count: formulationCount,
+              urgentCount: formulationUrgentCount,
+              inactiveBadgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+            },
+          ].map((tab) => {
+            const TabIcon = tab.icon;
+            const isTabActive = activeSection === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => selectSection(tab.key)}
+                className={cn(
+                  'group flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-left transition-all duration-150 border cursor-pointer min-w-0',
+                  isTabActive
+                    ? 'bg-gradient-to-r from-[#0B3D91] to-[#0066FF] border-[#0052CC] text-white shadow-md shadow-blue-600/20'
+                    : 'bg-white hover:bg-slate-50 border-slate-200 hover:border-blue-300 text-slate-900'
+                )}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <div
+                    className={cn(
+                      'h-7 w-7 rounded-lg flex items-center justify-center shrink-0 transition-colors',
+                      isTabActive
+                        ? 'bg-white/20 text-white'
+                        : 'bg-slate-100 text-slate-600 group-hover:bg-blue-50 group-hover:text-blue-600'
+                    )}
+                  >
+                    <TabIcon className="h-3.5 w-3.5" />
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                    <span className={cn('text-xs font-bold truncate', isTabActive ? 'text-white' : 'text-slate-900')}>
+                      {tab.label}
+                    </span>
+                    <span
+                      className={cn(
+                        'text-[10px] font-bold px-1.5 py-0.5 rounded-full border whitespace-nowrap',
+                        isTabActive ? 'bg-white/20 text-white border-white/30' : tab.inactiveBadgeClass
+                      )}
+                    >
+                      {tab.count}
+                    </span>
+                    {tab.urgentCount > 0 && (
+                      <span
+                        className={cn(
+                          'text-[10px] font-bold px-1.5 py-0.5 rounded-full border inline-flex items-center gap-0.5 whitespace-nowrap',
+                          isTabActive
+                            ? 'bg-amber-400 text-amber-950 border-amber-300'
+                            : 'bg-amber-50 text-amber-800 border-amber-300'
+                        )}
+                      >
+                        <AlertTriangle className={cn('h-2.5 w-2.5 shrink-0', isTabActive ? 'text-amber-950' : 'text-amber-600')} />
+                        <span>{tab.urgentCount} Urgent</span>
+                      </span>
+                    )}
+                  </div>
+                </div>
+                {isTabActive && <CheckCircle2 className="h-4 w-4 text-white shrink-0" />}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* 3. Compact KPI Cards Strip */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+          <div className="px-3 py-2 rounded-xl border border-slate-200/90 bg-white shadow-2xs flex items-center justify-between gap-2">
+            <div>
+              <div className="text-[11px] font-semibold text-slate-500">Total Tasks</div>
+              <div className="text-base sm:text-lg font-extrabold text-slate-900 leading-tight">{stats.total}</div>
+            </div>
+            <span className="h-7 w-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+              <UserCheck className="h-3.5 w-3.5" />
+            </span>
+          </div>
+
+          <div className="px-3 py-2 rounded-xl border border-amber-200/70 bg-white shadow-2xs flex items-center justify-between gap-2">
+            <div>
+              <div className="text-[11px] font-semibold text-slate-500">Pending Start</div>
+              <div className="text-base sm:text-lg font-extrabold text-amber-700 leading-tight">{stats.assigned}</div>
+            </div>
+            <span className="h-7 w-7 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+              <Clock className="h-3.5 w-3.5" />
+            </span>
+          </div>
+
+          <div className="px-3 py-2 rounded-xl border border-blue-200/70 bg-white shadow-2xs flex items-center justify-between gap-2">
+            <div>
+              <div className="text-[11px] font-semibold text-slate-500">In Testing</div>
+              <div className="text-base sm:text-lg font-extrabold text-blue-700 leading-tight">{stats.inProgress}</div>
+            </div>
+            <span className="h-7 w-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+              <FlaskConical className="h-3.5 w-3.5" />
+            </span>
+          </div>
+
+          <div className="px-3 py-2 rounded-xl border border-rose-200/70 bg-white shadow-2xs flex items-center justify-between gap-2">
+            <div>
+              <div className="text-[11px] font-semibold text-slate-500">Urgent (48h)</div>
+              <div className="text-base sm:text-lg font-extrabold text-rose-700 leading-tight">{stats.urgentCount}</div>
+            </div>
+            <span className="h-7 w-7 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+              <AlertTriangle className="h-3.5 w-3.5" />
             </span>
           </div>
         </div>
 
-        {/* Sub-Section Options under Laboratory: All Tasks, Semi Basics, and Formulation */}
-        <div className="bg-slate-50/90 p-3 rounded-2xl border border-slate-200/90 shadow-2xs">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {/* Option 1: All Laboratory Tasks */}
-            <button
-              type="button"
-              onClick={() => selectSection('all')}
-              className={cn(
-                'relative group flex items-center justify-between p-3.5 rounded-xl text-left transition-all duration-200 border cursor-pointer',
-                activeSection === 'all'
-                  ? 'bg-white border-indigo-400 shadow-sm ring-1 ring-indigo-400/20'
-                  : 'bg-white/70 hover:bg-white border-slate-200 hover:border-slate-300 shadow-2xs'
-              )}
-            >
-              <div className="flex items-center gap-3">
-                <div
-                  className={cn(
-                    'h-10 w-10 rounded-xl flex items-center justify-center shrink-0 transition-colors shadow-2xs',
-                    activeSection === 'all'
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-slate-100 text-slate-600 group-hover:bg-indigo-50 group-hover:text-indigo-600'
-                  )}
-                >
-                  <FlaskConical className="h-5 w-5" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h4 className="text-sm font-bold tracking-tight text-slate-900">
-                      All {activeLabName}
-                    </h4>
-                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
-                      {allLabCount} Tasks
-                    </span>
-                    {urgentTasksCount > 0 && (
-                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300 shadow-2xs flex items-center gap-1 animate-pulse">
-                        <AlertTriangle className="h-3 w-3 text-amber-600 shrink-0" />
-                        <span>{urgentTasksCount} Urgent</span>
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-              <div className="shrink-0">
-                {activeSection === 'all' ? (
-                  <CheckCircle2 className="h-5 w-5 text-indigo-600" />
-                ) : (
-                  <ArrowRight className="h-4 w-4 text-slate-300 group-hover:text-indigo-600 transition-colors" />
-                )}
-              </div>
-            </button>
-
-            {/* Option 2: Semi Basics */}
-            <button
-              type="button"
-              onClick={() => selectSection('semi-base')}
-              className={cn(
-                'relative group flex items-center justify-between p-3.5 rounded-xl text-left transition-all duration-200 border cursor-pointer',
-                activeSection === 'semi-base'
-                  ? 'bg-white border-indigo-400 shadow-sm ring-1 ring-indigo-400/20'
-                  : 'bg-white/70 hover:bg-white border-slate-200 hover:border-slate-300 shadow-2xs'
-              )}
-            >
-              <div className="flex items-center gap-3">
-                <div
-                  className={cn(
-                    'h-10 w-10 rounded-xl flex items-center justify-center shrink-0 transition-colors shadow-2xs',
-                    activeSection === 'semi-base'
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-slate-100 text-slate-600 group-hover:bg-indigo-50 group-hover:text-indigo-600'
-                  )}
-                >
-                  <Layers className="h-5 w-5" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h4 className="text-sm font-bold tracking-tight text-slate-900">
-                      Semi Basics
-                    </h4>
-                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
-                      {semiBaseCount} Tasks
-                    </span>
-                    {semiBaseUrgentCount > 0 && (
-                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300 shadow-2xs flex items-center gap-1 animate-pulse">
-                        <AlertTriangle className="h-3 w-3 text-amber-600 shrink-0" />
-                        <span>{semiBaseUrgentCount} Urgent</span>
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-              <div className="shrink-0">
-                {activeSection === 'semi-base' ? (
-                  <CheckCircle2 className="h-5 w-5 text-indigo-600" />
-                ) : (
-                  <ArrowRight className="h-4 w-4 text-slate-300 group-hover:text-indigo-600 transition-colors" />
-                )}
-              </div>
-            </button>
-
-            {/* Option 3: Formulation */}
-            <button
-              type="button"
-              onClick={() => selectSection('formulation')}
-              className={cn(
-                'relative group flex items-center justify-between p-3.5 rounded-xl text-left transition-all duration-200 border cursor-pointer',
-                activeSection === 'formulation'
-                  ? 'bg-white border-indigo-400 shadow-sm ring-1 ring-indigo-400/20'
-                  : 'bg-white/70 hover:bg-white border-slate-200 hover:border-slate-300 shadow-2xs'
-              )}
-            >
-              <div className="flex items-center gap-3">
-                <div
-                  className={cn(
-                    'h-10 w-10 rounded-xl flex items-center justify-center shrink-0 transition-colors shadow-2xs',
-                    activeSection === 'formulation'
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-slate-100 text-slate-600 group-hover:bg-indigo-50 group-hover:text-indigo-600'
-                  )}
-                >
-                  <Sparkles className="h-5 w-5" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h4 className="text-sm font-bold tracking-tight text-slate-900">
-                      Formulation
-                    </h4>
-                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      {formulationCount} Tasks
-                    </span>
-                    {formulationUrgentCount > 0 && (
-                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300 shadow-2xs flex items-center gap-1 animate-pulse">
-                        <AlertTriangle className="h-3 w-3 text-amber-600 shrink-0" />
-                        <span>{formulationUrgentCount} Urgent</span>
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-              <div className="shrink-0">
-                {activeSection === 'formulation' ? (
-                  <CheckCircle2 className="h-5 w-5 text-indigo-600" />
-                ) : (
-                  <ArrowRight className="h-4 w-4 text-slate-300 group-hover:text-indigo-600 transition-colors" />
-                )}
-              </div>
-            </button>
-          </div>
-        </div>
-
-        {/* Main Page Header Banner */}
-        <div className="rounded-2xl bg-gradient-to-r from-[#f5f3ff] via-[#ede9fe] to-[#f8f7ff] border border-indigo-100 p-6 sm:p-7 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 mb-1.5">
-              <span className="h-2 w-2 rounded-full bg-indigo-600 animate-pulse" />
-              <span className="text-[11px] font-extrabold uppercase tracking-widest text-indigo-700">
-                QC Laboratory Workload & Allocation
-              </span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-              Task Assignment Gateway
-            </h1>
-          </div>
-        </div>
-
-        {/* KPI Cards Row */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          {/* Card 1: Total Tasks */}
-          <div className="p-4 rounded-xl border border-indigo-100 bg-white shadow-2xs">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-500 mb-1">
-              <span>Total Tasks</span>
-              <span className="h-7 w-7 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
-                <UserCheck className="h-4 w-4" />
-              </span>
-            </div>
-            <div className="text-2xl font-black text-slate-900">{stats.total}</div>
-          </div>
-
-          {/* Card 2: Queued & Pending */}
-          <div className="p-4 rounded-xl border border-amber-100 bg-white shadow-2xs">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-500 mb-1">
-              <span>Pending Start</span>
-              <span className="h-7 w-7 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
-                <Clock className="h-4 w-4" />
-              </span>
-            </div>
-            <div className="text-2xl font-black text-amber-700">{stats.assigned}</div>
-          </div>
-
-          {/* Card 3: In Progress */}
-          <div className="p-4 rounded-xl border border-blue-100 bg-white shadow-2xs">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-500 mb-1">
-              <span>In Testing</span>
-              <span className="h-7 w-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
-                <FlaskConical className="h-4 w-4" />
-              </span>
-            </div>
-            <div className="text-2xl font-black text-blue-700">{stats.inProgress}</div>
-          </div>
-
-          {/* Card 4: Urgent Priority */}
-          <div className="p-4 rounded-xl border border-amber-100 bg-white shadow-2xs">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-500 mb-1">
-              <span>Urgent (48h SLA)</span>
-              <span className="h-7 w-7 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
-                <AlertTriangle className="h-4 w-4" />
-              </span>
-            </div>
-            <div className="text-2xl font-black text-amber-700">{stats.urgentCount}</div>
-          </div>
-        </div>
-
-        {/* Filter and Search Bar */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+        {/* 4. Compact Filter and Search Bar */}
+        <div className="bg-white rounded-xl border border-slate-200/90 p-2.5 sm:p-3 shadow-2xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
           {/* Search */}
-          <div className="relative flex-1 min-w-[240px]">
-            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-              <Search className="h-4 w-4" />
+          <div className="relative flex-1 min-w-0">
+            <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-400">
+              <Search className="h-3.5 w-3.5" />
             </div>
             <input
               type="text"
+              placeholder="Search Task ID, Sample ID, product, or analyst..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800"
+              className="w-full h-8 pl-8 pr-3 py-1 text-[11px] border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-slate-800 placeholder:text-slate-400"
             />
           </div>
 
           {/* Filter Dropdowns */}
           <div className="flex items-center gap-2 flex-wrap">
-            {/* Active Lab Badge */}
-            <div className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold shadow-2xs">
-              <FlaskConical className="h-3.5 w-3.5 text-indigo-600" />
-              <span>{activeLabName}</span>
-            </div>
-
             {/* Priority Filter */}
             <select
               value={selectedPriority}
               onChange={(e) => setSelectedPriority(e.target.value)}
-              className="text-xs px-3 py-2 border border-slate-200 rounded-xl bg-white text-slate-700 font-medium focus:outline-none focus:border-indigo-500"
+              className="h-8 text-[11px] px-2.5 py-1 border border-slate-200 rounded-lg bg-white text-slate-700 font-medium focus:outline-none focus:border-blue-500"
             >
               <option value="ALL">All Priorities</option>
               <option value="URGENT">Urgent (48h)</option>
@@ -1206,7 +1046,7 @@ function TaskAssignmentPageInner() {
             <select
               value={selectedStatus}
               onChange={(e) => setSelectedStatus(e.target.value)}
-              className="text-xs px-3 py-2 border border-slate-200 rounded-xl bg-white text-slate-700 font-medium focus:outline-none focus:border-indigo-500"
+              className="h-8 text-[11px] px-2.5 py-1 border border-slate-200 rounded-lg bg-white text-slate-700 font-medium focus:outline-none focus:border-blue-500"
             >
               <option value="ALL">All Statuses</option>
               <option value="ASSIGNED">Assigned</option>
@@ -1216,12 +1056,13 @@ function TaskAssignmentPageInner() {
 
             {(searchTerm || selectedPriority !== 'ALL' || selectedStatus !== 'ALL') && (
               <button
+                type="button"
                 onClick={() => {
                   setSearchTerm('');
                   setSelectedPriority('ALL');
                   setSelectedStatus('ALL');
                 }}
-                className="text-xs px-3 py-2 text-rose-600 hover:bg-rose-50 rounded-xl font-semibold transition-colors"
+                className="h-8 text-[11px] px-2.5 text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-lg font-semibold transition-colors cursor-pointer"
               >
                 Reset
               </button>
@@ -1229,52 +1070,42 @@ function TaskAssignmentPageInner() {
           </div>
         </div>
 
-        {/* Tasks Table */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <h2 className="text-sm font-bold text-slate-900">
-                Task Allocation Registry — {activeSection === 'all' ? 'All Tasks' : activeSection === 'semi-base' ? 'Semi Basics' : 'Formulation'}
+        {/* 5. Streamlined Tasks Table (Essential columns + Zebra striping) */}
+        <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden">
+          <div className="px-3 py-1.5 border-b border-slate-200/80 flex items-center justify-between gap-2 flex-wrap bg-slate-50/50">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-xs font-bold text-slate-800">
+                {activeLabName} — {activeSection === 'all' ? 'All Tasks' : activeSection === 'semi-base' ? 'Semi Basics' : 'Formulation'}
               </h2>
-              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
-                {filteredTasks.length} {filteredTasks.length === 1 ? 'Task' : 'Tasks'}
+              <span className="text-[11px] text-slate-500 font-medium">
+                ({filteredTasks.length} {filteredTasks.length === 1 ? 'task' : 'tasks'})
               </span>
             </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+          <div className="w-full overflow-x-auto">
+            <table className="w-full text-left border-collapse text-[11px]">
               <thead>
-                <tr className="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 whitespace-nowrap">
-                  <th className="py-3 px-3.5">Task ID</th>
-                  <th className="py-3 px-3.5">A. No.</th>
-                  <th className="py-3 px-3.5">Date & Time</th>
-                  <th className="py-3 px-3.5 min-w-[200px]">Product Title</th>
-                  <th className="py-3 px-3.5">Sample ID</th>
-                  <th className="py-3 px-3.5">Stage / Type</th>
-                  <th className="py-3 px-3.5">Qty. of Sample</th>
-                  <th className="py-3 px-3.5">Batch No. / Lot No.</th>
-                  <th className="py-3 px-3.5">MFG Date</th>
-                  <th className="py-3 px-3.5">EXP Date</th>
-                  <th className="py-3 px-3.5">Submitted By</th>
-                  <th className="py-3 px-3.5">Received By</th>
-                  <th className="py-3 px-3.5">Assigned Analyst</th>
-                  <th className="py-3 px-3.5">Testing Protocol</th>
-                  <th className="py-3 px-3.5">Priority</th>
-                  <th className="py-3 px-3.5">Due / Shift</th>
-                  <th className="py-3 px-3.5">Task Status</th>
-                  <th className="py-3 px-3.5 text-right">Action</th>
+                <tr className="bg-slate-100/85 border-b border-slate-200 font-bold text-slate-700 whitespace-nowrap select-none">
+                  <th className="py-2 px-2.5">Task ID</th>
+                  <th className="py-2 px-2.5">Sample ID</th>
+                  <th className="py-2 px-2.5 min-w-[160px]">Product Title</th>
+                  <th className="py-2 px-2.5">Assigned Analyst</th>
+                  <th className="py-2 px-2.5">Priority</th>
+                  <th className="py-2 px-2.5">Due Date</th>
+                  <th className="py-2 px-2.5">Status</th>
+                  <th className="py-2 px-2.5 text-right">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-xs">
+              <tbody className="divide-y divide-slate-100">
                 {filteredTasks.length === 0 ? (
                   <tr>
-                    <td colSpan={18} className="py-12 text-center text-slate-400">
-                      <div className="h-10 w-10 mx-auto rounded-full bg-slate-100 flex items-center justify-center text-slate-400 mb-2">
-                        <UserCheck className="h-5 w-5" />
+                    <td colSpan={8} className="py-10 text-center text-slate-400">
+                      <div className="h-9 w-9 mx-auto rounded-full bg-slate-100 flex items-center justify-center text-slate-400 mb-2">
+                        <UserCheck className="h-4 w-4" />
                       </div>
                       <p className="font-semibold text-slate-600 text-xs">No assigned tasks found.</p>
-                      <p className="text-[11px] text-slate-400 mt-0.5">Use the &ldquo;Assign&rdquo; button in the table to allocate testing work.</p>
+                      <p className="text-[11px] text-slate-400 mt-0.5">Use the Assign button to allocate testing work.</p>
                     </td>
                   </tr>
                 ) : (
@@ -1294,7 +1125,6 @@ function TaskAssignmentPageInner() {
 
                     const aNo = matchedSample?.accessionNo || t.accessionNo || 'A-0001';
                     const samplingDateVal = matchedSample?.samplingDate || t.samplingDate || t.assignedDate;
-                    const samplingDateFormatted = formatDateTime(samplingDateVal, 'dd/MM/yyyy HH:mm');
                     const nomenclature = matchedSample?.nomenclature || matchedSample?.materialName || t.sampleName;
                     const sampleIdCode = matchedSample?.sampleCode || matchedSample?.sampleId || t.sampleId;
                     const stageType = (
@@ -1303,173 +1133,121 @@ function TaskAssignmentPageInner() {
                       t.stageType ||
                       (taskSec === 'semi-base' ? 'Raw Material' : 'Finished Product')
                     ).replace(/^\[(Semi Basics?|Semi Base|Formulation)\]\s*/i, '');
-                    const sampleQtyText = `${matchedSample?.sampleQty || matchedSample?.quantity || t.sampleQty || 100} ${matchedSample?.unit || matchedSample?.quantityUnit || t.unit || 'units'}`;
-                    const batchLotText = matchedSample?.lotNumber || matchedSample?.batchLotNumber || matchedSample?.batch?.batchNumber || t.lotNumber || 'BTH-2026-091';
-                    const mfgFormatted = matchedSample?.mfgDate
-                      ? formatDateTime(matchedSample.mfgDate, 'dd/MM/yyyy')
-                      : matchedSample?.batch?.manufacturingDate
-                        ? formatDateTime(matchedSample.batch.manufacturingDate, 'dd/MM/yyyy')
-                        : t.mfgDate
-                          ? formatDateTime(t.mfgDate, 'dd/MM/yyyy')
-                          : '10/2026';
-                    const expFormatted = matchedSample?.expDate
-                      ? formatDateTime(matchedSample.expDate, 'dd/MM/yyyy')
-                      : matchedSample?.batch?.expiryDate
-                        ? formatDateTime(matchedSample.batch.expiryDate, 'dd/MM/yyyy')
-                        : t.expDate
-                          ? formatDateTime(t.expDate, 'dd/MM/yyyy')
-                          : '10/2028';
+                    const sampleQtyNum = matchedSample?.sampleQty || matchedSample?.quantity || t.sampleQty || 100;
+                    const sampleUnitText = matchedSample?.unit || matchedSample?.quantityUnit || t.unit || 'units';
+                    const batchLotText = matchedSample?.lotNumber || matchedSample?.batchLotNumber || matchedSample?.batch?.batchNumber || t.lotNumber || '—';
+                    const mfgDateVal = matchedSample?.mfgDate || matchedSample?.batch?.manufacturingDate || t.mfgDate;
+                    const expDateVal = matchedSample?.expDate || matchedSample?.batch?.expiryDate || t.expDate;
                     const submittedText = matchedSample?.submittedBy || matchedSample?.submittedByUser?.fullName || t.submittedBy || 'Plant Production';
-                    const receivedText = matchedSample?.accessionedBy?.fullName || matchedSample?.receivedByUser?.fullName || t.receivedBy || 'QC Intake Officer';
+                    const receivedText = (matchedSample?.accessionedBy?.fullName || matchedSample?.receivedByUser?.fullName || t.receivedBy || 'Sample Intake').replace(/\s*\([^)]*\)/g, '').trim();
+
+                    const enrichedTask: TaskItem = {
+                      ...t,
+                      accessionNo: aNo,
+                      samplingDate: samplingDateVal,
+                      sampleName: nomenclature,
+                      sampleId: sampleIdCode,
+                      stageType,
+                      sampleQty: sampleQtyNum,
+                      unit: sampleUnitText,
+                      lotNumber: batchLotText,
+                      mfgDate: mfgDateVal,
+                      expDate: expDateVal,
+                      submittedBy: submittedText,
+                      receivedBy: receivedText,
+                    };
 
                     return (
-                      <tr key={t.id} className="hover:bg-slate-50/70 transition-colors">
+                      <tr
+                        key={t.id}
+                        onClick={() => setActiveTaskDetails(enrichedTask)}
+                        className="odd:bg-white even:bg-slate-100/55 hover:bg-blue-50/60 transition-colors cursor-pointer group"
+                      >
                         {/* 1. Task ID */}
-                        <td className="py-3 px-3.5 whitespace-nowrap">
-                          <span className="font-mono font-bold text-indigo-600">{t.taskCode}</span>
-                          <div className="text-[10px] text-slate-400">Assigned: {t.assignedDate}</div>
+                        <td className="py-2 px-2.5 whitespace-nowrap">
+                          <span className="font-mono font-bold text-blue-700">{t.taskCode}</span>
                         </td>
 
-                        {/* 2. A. No. */}
-                        <td className="py-3 px-3.5 font-mono font-bold text-navy-950 text-xs whitespace-nowrap">
-                          {aNo}
-                        </td>
-
-                        {/* 3. Date & Time */}
-                        <td className="py-3 px-3.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">
-                          {samplingDateFormatted}
-                        </td>
-
-                        {/* 4. Nomenclature */}
-                        <td className="py-3 px-3.5 min-w-[200px] max-w-xs">
-                          <div className="font-semibold text-slate-900 line-clamp-1">{nomenclature}</div>
-                        </td>
-
-                        {/* 5. Sample ID */}
-                        <td className="py-3 px-3.5 font-mono font-bold text-teal-800 whitespace-nowrap">
-                          <div className="flex items-center gap-1.5 flex-wrap">
+                        {/* 2. Sample ID */}
+                        <td className="py-2 px-2.5 font-mono font-bold text-teal-800 whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
                             <span>{sampleIdCode}</span>
-                            {isUrgent && (
-                              <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 border border-amber-300">
-                                Urgent
-                              </span>
-                            )}
+                            <span className="text-[10px] text-slate-400 font-normal">({aNo})</span>
                           </div>
                         </td>
 
-                        {/* 6. Stage / Type */}
-                        <td className="py-3 px-3.5 whitespace-nowrap">
-                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 inline-block">
-                            {stageType}
-                          </span>
+                        {/* 3. Product Title */}
+                        <td className="py-2 px-2.5 min-w-[160px] max-w-[240px]">
+                          <div className="font-semibold text-slate-900 truncate" title={nomenclature}>
+                            {nomenclature}
+                          </div>
                         </td>
 
-                        {/* 7. Qty. of Sample */}
-                        <td className="py-3 px-3.5 font-mono text-slate-700 whitespace-nowrap">
-                          {sampleQtyText}
-                        </td>
-
-                        {/* 8. Batch No. / Lot No. */}
-                        <td className="py-3 px-3.5 whitespace-nowrap">
-                          <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-800 border border-slate-200/70 inline-block">
-                            {batchLotText}
-                          </span>
-                        </td>
-
-                        {/* 9. MFG Date */}
-                        <td className="py-3 px-3.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">
-                          {mfgFormatted}
-                        </td>
-
-                        {/* 10. EXP Date */}
-                        <td className="py-3 px-3.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">
-                          {expFormatted}
-                        </td>
-
-                        {/* 11. Submitted By */}
-                        <td className="py-3 px-3.5 text-slate-700 text-xs max-w-[150px] truncate" title={submittedText}>
-                          {submittedText}
-                        </td>
-
-                        {/* 12. Received By */}
-                        <td className="py-3 px-3.5 text-slate-700 text-xs max-w-[150px] truncate" title={receivedText}>
-                          {receivedText}
-                        </td>
-
-                        {/* 13. Assigned Analyst */}
-                        <td className="py-3 px-3.5 whitespace-nowrap">
+                        {/* 4. Assigned Analyst */}
+                        <td className="py-2 px-2.5 whitespace-nowrap">
                           {!t.assignedAnalystId || t.assignedAnalystName === 'Unassigned' ? (
-                            <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
                               Unassigned
                             </span>
                           ) : (
-                            <div className="flex items-center gap-2">
-                              <div className="h-6 w-6 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-[10px] font-bold">
+                            <div className="flex items-center gap-1.5">
+                              <div className="h-5 w-5 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center text-[10px] font-bold shrink-0">
                                 {t.assignedAnalystName.charAt(0)}
                               </div>
-                              <div>
-                                <div className="font-semibold text-slate-800 text-xs">{t.assignedAnalystName}</div>
-                                <div className="text-[10px] text-slate-400">
-                                  {allPersonnelList.find((a) => a.id === t.assignedAnalystId)?.employeeId || t.assignedAnalystId}
-                                </div>
-                              </div>
+                              <span className="font-semibold text-slate-800 truncate max-w-[130px]">
+                                {t.assignedAnalystName}
+                              </span>
                             </div>
                           )}
                         </td>
 
-                        {/* 14. Testing Protocol */}
-                        <td className="py-3 px-3.5 min-w-[180px]">
-                          <span className="text-slate-700 font-medium text-xs line-clamp-1">{t.testProtocol}</span>
-                        </td>
-
-                        {/* 15. Priority */}
-                        <td className="py-3 px-3.5 whitespace-nowrap">
+                        {/* 5. Priority */}
+                        <td className="py-2 px-2.5 whitespace-nowrap">
                           {isUrgent ? (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-50 text-amber-800 border border-amber-200">
-                              URGENT
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                              Urgent
                             </span>
                           ) : (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
-                              ROUTINE
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/90 text-slate-600 border border-slate-200">
+                              Routine
                             </span>
                           )}
                         </td>
 
-                        {/* 16. Due / Shift */}
-                        <td className="py-3 px-3.5 whitespace-nowrap">
-                          <div className="font-medium text-slate-700 text-xs">{t.dueDate}</div>
-                          <div className="text-[10px] text-slate-400 truncate max-w-[120px]">{t.shift}</div>
+                        {/* 6. Due Date */}
+                        <td className="py-2 px-2.5 font-mono text-slate-600 whitespace-nowrap">
+                          {t.dueDate}
                         </td>
 
-                        {/* 17. Task Status (Automated Life-Cycle: Pending Start -> In Progress -> Completed) */}
-                        <td className="py-3 px-3.5 whitespace-nowrap">
+                        {/* 7. Status */}
+                        <td className="py-2 px-2.5 whitespace-nowrap">
                           {t.status === 'COMPLETED' ? (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-2xs">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                               <span>Completed</span>
                             </span>
                           ) : (t.status === 'IN_PROGRESS' || t.isAssignedByManager) ? (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200 shadow-2xs">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
                               <span className="h-1.5 w-1.5 rounded-full bg-blue-500 animate-pulse" />
                               <span>In Progress</span>
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 shadow-2xs">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
                               <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
                               <span>Pending Start</span>
                             </span>
                           )}
                         </td>
 
-                        {/* 18. Action */}
-                        <td className="py-3 px-3.5 text-right whitespace-nowrap">
+                        {/* 8. Action */}
+                        <td className="py-2 px-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                           <div className="flex items-center justify-end gap-1.5">
                             {canAssign && (
                               (t.isAssignedByManager || t.status === 'IN_PROGRESS' || t.status === 'COMPLETED') ? (
                                 <button
                                   type="button"
                                   onClick={() => openRowAssignModal(t)}
-                                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-2xs hover:shadow-xs transition-all flex items-center gap-1 cursor-pointer"
+                                  className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold shadow-2xs transition-all inline-flex items-center gap-1 cursor-pointer"
                                   title={`Assigned to ${t.assignedAnalystName}. Click to modify or re-assign.`}
                                 >
                                   <CheckCircle2 className="h-3 w-3" />
@@ -1479,7 +1257,7 @@ function TaskAssignmentPageInner() {
                                 <button
                                   type="button"
                                   onClick={() => openRowAssignModal(t)}
-                                  className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold shadow-2xs hover:shadow-xs transition-all flex items-center gap-1 cursor-pointer"
+                                  className="px-2 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold shadow-2xs transition-all inline-flex items-center gap-1 cursor-pointer"
                                   title="Assign this sample to a testing analyst"
                                 >
                                   <UserCheck className="h-3 w-3" />
@@ -1489,10 +1267,11 @@ function TaskAssignmentPageInner() {
                             )}
                             <button
                               type="button"
-                              onClick={() => setActiveTaskDetails(t)}
-                              className="px-2.5 py-1 rounded-lg border border-slate-200 text-slate-600 hover:text-indigo-600 hover:border-indigo-200 hover:bg-indigo-50 text-[11px] font-semibold transition-colors cursor-pointer"
+                              onClick={() => setActiveTaskDetails(enrichedTask)}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-blue-600 hover:border-blue-600 hover:text-white text-[10px] font-semibold transition-colors cursor-pointer shadow-2xs"
                             >
-                              Details
+                              <Eye className="h-3 w-3" />
+                              <span>View</span>
                             </button>
                           </div>
                         </td>
@@ -1514,6 +1293,11 @@ function TaskAssignmentPageInner() {
           maxWidth="xl"
         >
           <form onSubmit={handleCreateTask} className="space-y-4">
+            {createTaskError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                {createTaskError}
+              </div>
+            )}
             {/* Sample Identification */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
@@ -1734,10 +1518,11 @@ function TaskAssignmentPageInner() {
               </button>
               <button
                 type="submit"
-                className="flex items-center gap-1.5 px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-sm transition-all cursor-pointer"
+                disabled={isCreatingTask}
+                className="flex items-center gap-1.5 px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-sm transition-all cursor-pointer disabled:opacity-50"
               >
                 <PlusCircle className="h-4 w-4" />
-                <span>Assign & Notify Analyst</span>
+                <span>{isCreatingTask ? 'Assigning...' : 'Assign & Notify Analyst'}</span>
               </button>
             </div>
           </form>
@@ -1765,7 +1550,7 @@ function TaskAssignmentPageInner() {
               <div className="p-3.5 rounded-xl bg-gradient-to-r from-indigo-50/90 to-blue-50/70 border border-indigo-200">
                 <div className="flex items-center justify-between">
                   <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-700 font-mono">
+                    <span className="text-[10px] font-bold text-blue-700 font-mono">
                       Sample Accession #{targetSampleTask.sampleId}
                     </span>
                     <h4 className="text-sm font-black text-slate-900 mt-0.5">
@@ -1908,27 +1693,27 @@ function TaskAssignmentPageInner() {
           </Modal>
         )}
 
-        {/* ================= MODAL: TASK DETAILS ================= */}
+        {/* ================= MODAL: TASK DETAILS (FULL RECORD VIEW) ================= */}
         {activeTaskDetails && (
           <Modal
             isOpen={!!activeTaskDetails}
             onClose={() => setActiveTaskDetails(null)}
             title={`Task Record: ${activeTaskDetails.taskCode}`}
-            subtitle="Detailed assignment parameters and analytical workflow status"
-            maxWidth="md"
+            subtitle="Complete assignment parameters and sample intake details"
+            maxWidth="2xl"
           >
-            <div className="space-y-4">
-              <div className="p-3.5 rounded-xl bg-indigo-50/60 border border-indigo-200 flex items-center justify-between">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-700">
+            <div className="space-y-3.5 text-xs">
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-wrap items-center justify-between gap-2.5">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
                       {typeof activeTaskDetails.laboratory === 'string'
-                        ? activeTaskDetails.laboratory
-                        : (activeTaskDetails.laboratory as any)?.name || 'General'} LAB
+                        ? `${activeTaskDetails.laboratory.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())} Lab`
+                        : (activeTaskDetails.laboratory as any)?.name || 'General Lab'}
                     </span>
                     <span
                       className={cn(
-                        'text-[9px] font-bold px-1.5 py-0.5 rounded border',
+                        'text-[10px] font-bold px-2 py-0.5 rounded border',
                         getTaskSection(activeTaskDetails) === 'semi-base'
                           ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
                           : 'bg-emerald-50 text-emerald-700 border-emerald-200'
@@ -1937,95 +1722,110 @@ function TaskAssignmentPageInner() {
                       {getTaskSection(activeTaskDetails) === 'semi-base' ? 'Semi Basics' : 'Formulation'}
                     </span>
                   </div>
-                  <h4 className="text-sm font-bold text-slate-900 mt-0.5">
+                  <h4 className="text-sm font-bold text-slate-900 mt-1 font-mono">
                     {activeTaskDetails.sampleId}
                   </h4>
-                  <p className="text-xs text-slate-600">{activeTaskDetails.sampleName}</p>
+                  <p className="text-xs font-medium text-slate-700">{activeTaskDetails.sampleName}</p>
                 </div>
-                <span className="font-mono text-xs font-bold text-indigo-700 bg-white px-2.5 py-1 rounded-lg border border-indigo-200">
-                  {activeTaskDetails.priority}
+                <span
+                  className={cn(
+                    'text-[11px] font-bold px-2.5 py-1 rounded-lg border shrink-0',
+                    activeTaskDetails.priority === 'URGENT' || (activeTaskDetails.priority as any) === 'STAT'
+                      ? 'bg-amber-50 text-amber-800 border-amber-200'
+                      : 'bg-blue-50 text-blue-800 border-blue-200'
+                  )}
+                >
+                  {(activeTaskDetails.priority || 'ROUTINE').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())}
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 gap-3 text-xs">
-                <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/60">
-                  <span className="text-slate-400 block text-[10px] font-bold uppercase">Assigned Analyst</span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="p-2.5 rounded-lg border border-slate-200 bg-slate-50/60">
+                  <span className="text-slate-400 block text-[10px] font-semibold">Assigned Analyst</span>
                   <span className="font-bold text-slate-800">{activeTaskDetails.assignedAnalystName}</span>
                   <span className="text-slate-500 block text-[11px]">
                     {allPersonnelList.find((a) => a.id === activeTaskDetails.assignedAnalystId)?.employeeId || activeTaskDetails.assignedAnalystId}
                   </span>
                 </div>
 
-                <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/60">
-                  <span className="text-slate-400 block text-[10px] font-bold uppercase">Allocated Shift</span>
+                <div className="p-2.5 rounded-lg border border-slate-200 bg-slate-50/60">
+                  <span className="text-slate-400 block text-[10px] font-semibold">Allocated Shift & Due Date</span>
                   <span className="font-bold text-slate-800">{activeTaskDetails.shift}</span>
                   <span className="text-slate-500 block text-[11px]">Due: {activeTaskDetails.dueDate}</span>
                 </div>
               </div>
 
-              <div className="p-3 rounded-xl border border-slate-200">
-                <span className="text-slate-400 block text-[10px] font-bold uppercase mb-1">Testing Protocol</span>
+              <div className="p-2.5 rounded-lg border border-slate-200">
+                <span className="text-slate-400 block text-[10px] font-semibold mb-0.5">Testing Protocol</span>
                 <p className="text-xs font-semibold text-slate-800">{activeTaskDetails.testProtocol}</p>
                 {activeTaskDetails.instructions && (
-                  <p className="text-[11px] text-slate-500 mt-2 bg-slate-50 p-2 rounded-lg border border-slate-100">
+                  <p className="text-[11px] text-slate-600 mt-2 bg-slate-50 p-2 rounded-lg border border-slate-100">
                     <strong>Notes:</strong> {activeTaskDetails.instructions}
                   </p>
                 )}
               </div>
 
-              {/* Sample Monograph Details from Sampling */}
-              <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2 text-xs">
-                <div className="font-bold text-slate-800 uppercase tracking-wider text-[10px]">
-                  Sample Intake Parameters (Sampling Record)
+              {/* Sample Intake Parameters */}
+              <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2">
+                <div className="font-bold text-slate-800 text-xs">
+                  Sample Intake Parameters
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-[11px]">
-                  <div>
-                    <span className="text-slate-400 block text-[9px] font-bold uppercase">Accession No</span>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                  <div className="p-2 rounded-lg bg-white border border-slate-200">
+                    <span className="text-slate-400 block text-[10px] font-semibold">Accession No.</span>
                     <span className="font-mono font-bold text-slate-800">{activeTaskDetails.accessionNo || 'A-0001'}</span>
                   </div>
-                  <div>
-                    <span className="text-slate-400 block text-[9px] font-bold uppercase">Batch / Lot No</span>
+                  <div className="p-2 rounded-lg bg-white border border-slate-200">
+                    <span className="text-slate-400 block text-[10px] font-semibold">Sampling Date</span>
+                    <span className="font-mono text-slate-700">
+                      {activeTaskDetails.samplingDate ? formatDateTime(activeTaskDetails.samplingDate, 'dd/MM/yyyy HH:mm') : '—'}
+                    </span>
+                  </div>
+                  <div className="p-2 rounded-lg bg-white border border-slate-200">
+                    <span className="text-slate-400 block text-[10px] font-semibold">Batch / Lot No.</span>
                     <span className="font-mono font-bold text-slate-800">{activeTaskDetails.lotNumber || '—'}</span>
                   </div>
-                  <div>
-                    <span className="text-slate-400 block text-[9px] font-bold uppercase">Stage / Type</span>
+                  <div className="p-2 rounded-lg bg-white border border-slate-200">
+                    <span className="text-slate-400 block text-[10px] font-semibold">Stage / Type</span>
                     <span className="font-semibold text-slate-700">{activeTaskDetails.stageType || 'Finished Product'}</span>
                   </div>
-                  <div>
-                    <span className="text-slate-400 block text-[9px] font-bold uppercase">Qty of Sample</span>
+                  <div className="p-2 rounded-lg bg-white border border-slate-200">
+                    <span className="text-slate-400 block text-[10px] font-semibold">Qty. of Sample</span>
                     <span className="font-mono font-semibold text-slate-700">
                       {activeTaskDetails.sampleQty} {activeTaskDetails.unit || 'units'}
                     </span>
                   </div>
-                  <div>
-                    <span className="text-slate-400 block text-[9px] font-bold uppercase">MFG Date</span>
+                  <div className="p-2 rounded-lg bg-white border border-slate-200">
+                    <span className="text-slate-400 block text-[10px] font-semibold">MFG Date</span>
                     <span className="font-mono text-slate-700">
                       {activeTaskDetails.mfgDate ? formatDateTime(activeTaskDetails.mfgDate, 'dd/MM/yyyy') : '—'}
                     </span>
                   </div>
-                  <div>
-                    <span className="text-slate-400 block text-[9px] font-bold uppercase">EXP Date</span>
+                  <div className="p-2 rounded-lg bg-white border border-slate-200">
+                    <span className="text-slate-400 block text-[10px] font-semibold">EXP Date</span>
                     <span className="font-mono text-slate-700">
                       {activeTaskDetails.expDate ? formatDateTime(activeTaskDetails.expDate, 'dd/MM/yyyy') : '—'}
                     </span>
                   </div>
-                  <div>
-                    <span className="text-slate-400 block text-[9px] font-bold uppercase">Submitted By</span>
-                    <span className="text-slate-700">{activeTaskDetails.submittedBy || 'Plant Production'}</span>
+                  <div className="p-2 rounded-lg bg-white border border-slate-200">
+                    <span className="text-slate-400 block text-[10px] font-semibold">Submitted By</span>
+                    <span className="text-slate-700 break-words">{activeTaskDetails.submittedBy || 'Plant Production'}</span>
                   </div>
-                  <div>
-                    <span className="text-slate-400 block text-[9px] font-bold uppercase">Received By</span>
-                    <span className="text-slate-700">{activeTaskDetails.receivedBy || 'QC Intake Officer'}</span>
+                  <div className="p-2 rounded-lg bg-white border border-slate-200 col-span-2 sm:col-span-4">
+                    <span className="text-slate-400 block text-[10px] font-semibold">Received By</span>
+                    <span className="text-slate-700">{activeTaskDetails.receivedBy || 'Sample Intake'}</span>
                   </div>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between pt-2">
-                <span className="text-xs font-semibold text-slate-500">Status: {activeTaskDetails.status}</span>
+              <div className="flex items-center justify-between pt-2 border-t border-slate-200">
+                <span className="text-xs font-semibold text-slate-500">
+                  Status: {(activeTaskDetails.status || '').replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())}
+                </span>
                 <button
                   type="button"
                   onClick={() => setActiveTaskDetails(null)}
-                  className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="px-4 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition-colors cursor-pointer"
                 >
                   Close
                 </button>

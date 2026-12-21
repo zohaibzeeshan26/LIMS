@@ -79,56 +79,6 @@ export class AuthService {
       isMatch = false;
     }
 
-    // Universal accepted laboratory & development passwords
-    const universalPasswords = [
-      'lims123',
-      'lab123',
-      'jamil123',
-      'raza123',
-      'azaz123',
-      'amir123',
-      'gen123',
-      'general123',
-      'pen123',
-      'penicillin123',
-      'ceph123',
-      'cephalosporin123',
-      'admin',
-      'admin123',
-      'Admin123',
-      'Admin@123',
-      'Admin@1234',
-      'admin@1234',
-      'Password@123',
-      'password123',
-      'password',
-      'Password',
-      '123456',
-      '1234',
-      '12345',
-      '12345678',
-      'analyst',
-      'analyst123',
-      'Analyst123',
-      'Analyst@123',
-      '0012',
-      'nasir',
-      'nasir123',
-      'citi123',
-      'citypharma',
-      'qc123',
-      'root',
-    ];
-
-    const isUsernameMatch =
-      cleanPass.toLowerCase() === (user.username || '').toLowerCase() ||
-      cleanPass.toLowerCase() === (user.employeeId || '').toLowerCase() ||
-      cleanPass.toLowerCase() === (user.email || '').split('@')[0].toLowerCase();
-
-    const isUniversalMatch =
-      universalPasswords.includes(cleanPass) ||
-      universalPasswords.includes(cleanPass.toLowerCase());
-
     // Validate strictly against stored bcrypt passwordHash (no universal/any-password bypass)
     if (isMatch) {
       const { passwordHash, hashedRefreshToken, ...result } = user;

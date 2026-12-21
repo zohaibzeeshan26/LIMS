@@ -28,7 +28,7 @@ router.put(
 
 router.get(
   '/',
-  requireAnyPermission('users.view', 'tasks.assign'),
+  requireAnyPermission('users.view', 'tasks.assign', 'samples.create', 'samples.edit'),
   (req, res, next) => usersController.findAll(req, res, next)
 );
 

@@ -262,100 +262,39 @@ export function PortalHubView() {
   }
 
   return (
-    <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-300">
+    <div className="w-full max-w-[1440px] mx-auto space-y-3.5 sm:space-y-4 lg:space-y-5 animate-in fade-in duration-300">
 
-      {/* Top Portal Navigation Header */}
-      <div className="flex items-center justify-between pb-4 border-b border-slate-200/90 gap-2">
-        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-          <div className="h-10 w-10 sm:h-11 sm:w-11 rounded-xl bg-white p-1 flex items-center justify-center border border-slate-200 shadow-xs shrink-0">
-            <img
-              src="/city-pharma-logo.png"
-              alt="Citi Pharma Logo"
-              className="h-full w-full object-contain"
-            />
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <span className="font-black text-slate-900 tracking-tight text-base sm:text-lg leading-none">Citi Pharma</span>
-              <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#0066FF] text-white shadow-2xs">
-                LIMS
-              </span>
-            </div>
-            <p className="text-[10px] sm:text-[11px] text-slate-500 font-medium mt-0.5 truncate max-w-[200px] xs:max-w-xs sm:max-w-none">Laboratory Information Management System • Care to Cure</p>
-          </div>
-        </div>
-
-        {/* User Info & Sign Out Action */}
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-          {user && (
-            <div className="hidden md:flex items-center gap-2 px-3 py-1 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold">
-              <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-              <span className="truncate max-w-[120px] lg:max-w-[160px]">
-                {(user.fullName || 'Staff').replace(/\s*\([^)]*\)/g, '').trim()}
-              </span>
-              <span className="text-slate-400">•</span>
-              <span className="text-[11px] font-bold text-blue-700 whitespace-nowrap">
-                {(() => {
-                  const r = (user.role || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
-                  if (r === 'SUPER_ADMIN') return 'Super Admin';
-                  if (r === 'ADMIN') return 'Admin';
-                  if (r === 'HOD') return 'HOD';
-                  if (r === 'MANAGER' || r === 'QC_MANAGER') return 'QC Manager';
-                  if (r === 'DEPUTY_MANAGER') {
-                    const isCeph =
-                      (user.assignedLab || '').toUpperCase().includes('CEPH') ||
-                      (user.username || '').toLowerCase().includes('ceph');
-                    return isCeph ? 'Manager' : 'Deputy Manager';
-                  }
-                  if (r === 'ASSISTANT_MANAGER' || r === 'SHIFT_INCHARGE') return 'Assistant Manager';
-                  if (r === 'DOCUMENTATION_MANAGER') return 'Documentation Manager';
-                  return (user.role || 'Staff').replace(/_/g, ' ');
-                })()}
-              </span>
-            </div>
-          )}
-          <button
-            onClick={() => logout()}
-            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-200 text-xs font-semibold text-rose-600 transition-colors cursor-pointer shadow-2xs"
-            title="Sign Out"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Sign Out</span>
-          </button>
-        </div>
-      </div>
-
-      {/* ================= 1. TOP WELCOME BANNER (Exact Match to Mockup) ================= */}
-      <div className="relative rounded-2xl bg-gradient-to-r from-[#e8f3fc] via-[#f2f8fe] to-[#f8fbff] border border-blue-100/90 shadow-xs overflow-hidden flex flex-col sm:flex-row items-center justify-between min-h-[140px] sm:min-h-[155px]">
+      {/* ================= 1. TOP WELCOME BANNER (Rich Brand Contrast) ================= */}
+      <div className="relative rounded-xl sm:rounded-2xl bg-gradient-to-r from-[#091E42] via-[#0B3D91] to-[#0E746B] border border-[#1E40AF]/40 shadow-md overflow-hidden flex items-center justify-between gap-3 min-h-[88px] sm:min-h-[104px] lg:min-h-[116px]">
+        {/* Subtle Ambient Light Shapes for Depth */}
+        <div className="pointer-events-none absolute -left-16 -top-16 h-48 w-48 rounded-full bg-sky-400/15 blur-2xl" />
+        <div className="pointer-events-none absolute right-6 top-1/2 -translate-y-1/2 h-36 w-72 rounded-full bg-white/15 blur-2xl" />
 
         {/* Banner Left: Welcome Text */}
-        <div className="p-5 sm:p-8 lg:p-10 z-10 max-w-xl">
-          <div className="flex items-center gap-2 mb-1.5">
-            <span className="h-2 w-2 rounded-full bg-blue-600 animate-pulse" />
-            <span className="text-[11px] font-extrabold uppercase tracking-widest text-blue-700">
+        <div className="px-4 py-3.5 sm:px-6 sm:py-4 lg:px-7 lg:py-5 z-10 min-w-0 flex-1">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/12 border border-white/20 backdrop-blur-xs mb-1.5">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+            <span className="text-[11px] font-semibold tracking-wide text-sky-100">
               Authorized LIMS Session
             </span>
           </div>
 
-          <h1 className="text-xl sm:text-2xl lg:text-[30px] font-black text-[#0A192F] tracking-tight leading-tight">
+          <h1 className="text-base sm:text-xl lg:text-2xl font-black text-white tracking-tight leading-tight">
             Welcome to Citi Pharma
           </h1>
 
-          <p className="text-xs sm:text-sm text-slate-600 font-medium mt-1.5">
+          <p className="text-[11px] sm:text-xs text-sky-100/85 font-medium mt-0.5 sm:mt-1">
             Select an option from the menu to manage your lab operations.
           </p>
         </div>
 
-        {/* Banner Right: High-Res Laboratory Microscope & Glassware Illustration */}
-        <div className="relative shrink-0 w-full sm:w-auto h-28 sm:h-36 md:h-40 flex items-center justify-end pointer-events-none self-end sm:self-auto pr-3 sm:pr-6 pb-1 sm:pb-0">
-          {/* Subtle Ambient Radial Highlight */}
-          <div className="absolute inset-0 bg-gradient-to-l from-transparent via-[#f2f8fe]/40 to-[#e8f3fc] hidden sm:block z-1" />
-
+        {/* Banner Right: Transparent Crisp Full-HD Vector Lab Suite */}
+        <div className="relative z-10 shrink-0 hidden sm:flex items-center justify-end pointer-events-none pr-3 sm:pr-5 lg:pr-6 h-20 sm:h-24 lg:h-[104px]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/images/portal-hero-microscope.png"
-            alt="Laboratory Operations Microscope"
-            className="h-24 sm:h-32 md:h-36 lg:h-40 w-auto object-contain object-right-bottom drop-shadow-sm select-none"
+            src="/images/portal-hero-microscope.svg"
+            alt="Laboratory Equipment, Glassware, HPLC Vials and Microscope"
+            className="h-full w-auto max-w-full object-contain object-right select-none"
           />
         </div>
       </div>
@@ -363,34 +302,34 @@ export function PortalHubView() {
       {/* ================= 2. PROFESSIONAL PORTAL CARDS GRID ================= */}
       <div
         className={cn(
-          visiblePortalCards.length === 5
-            ? 'flex flex-wrap justify-center gap-4 sm:gap-6'
-            : visiblePortalCards.length === 4
-            ? 'grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6'
-            : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6'
+          'grid gap-3 sm:gap-3.5 lg:gap-4',
+          visiblePortalCards.length <= 2
+            ? 'grid-cols-1 sm:grid-cols-2'
+            : visiblePortalCards.length <= 4
+            ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
+            : visiblePortalCards.length <= 6
+            ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'
+            : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
         )}
       >
         {visiblePortalCards.map((card) => {
           const IconComponent = card.icon;
           const isSamplesCard = card.id === 'samples';
-          const spanClass =
-            visiblePortalCards.length === 5
-              ? 'w-full sm:w-[calc((100%-1.5rem)/2)] lg:w-[calc((100%-3rem)/3)]'
-              : 'w-full';
+          const spanClass = 'w-full';
 
           const cardContent = (
             <>
               <div>
                 {/* Header Row: Circle Icon Badge + Top Status Tag */}
-                <div className="flex items-center justify-between mb-5">
+                <div className="flex items-center justify-between mb-2.5 sm:mb-3">
                   <div
-                    className={`h-13 w-13 rounded-full flex items-center justify-center transition-transform duration-200 group-hover:scale-105 shadow-2xs ${card.iconBg}`}
+                    className={`h-9 w-9 sm:h-10 sm:w-10 rounded-xl flex items-center justify-center transition-transform duration-200 group-hover:scale-105 shadow-2xs ${card.iconBg}`}
                   >
-                    <IconComponent className="h-6 w-6 stroke-[2.2]" />
+                    <IconComponent className="h-4 w-4 sm:h-5 sm:w-5 stroke-[2.1]" />
                   </div>
 
                   {card.badgeText && (
-                    <span className="text-[10px] font-bold text-slate-500 bg-white/80 px-2.5 py-1 rounded-full border border-slate-200/60 shadow-2xs">
+                    <span className="text-[10px] font-bold text-slate-600 bg-white/85 px-2 py-0.5 rounded-full border border-slate-200/70 shadow-2xs whitespace-nowrap">
                       {card.badgeText}
                     </span>
                   )}
@@ -398,24 +337,24 @@ export function PortalHubView() {
 
                 {/* Card Title & Navigation Arrow */}
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-xl font-bold text-slate-900 group-hover:text-blue-600 transition-colors">
+                  <h2 className="text-sm sm:text-base font-bold text-slate-900 group-hover:text-blue-600 transition-colors leading-snug">
                     {card.title}
                   </h2>
-                  <div className={`transition-all duration-200 ${card.arrowColor}`}>
-                    <ArrowRight className="h-5 w-5 group-hover:translate-x-1.5 transition-transform" />
+                  <div className={`shrink-0 transition-all duration-200 ${card.arrowColor}`}>
+                    <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
                   </div>
                 </div>
 
                 {/* Description */}
-                <p className="text-xs sm:text-[13px] text-slate-500 font-normal leading-relaxed mt-2.5">
+                <p className="text-[11px] sm:text-xs text-slate-500 font-normal leading-relaxed mt-1 line-clamp-2">
                   {card.description}
                 </p>
               </div>
 
               {/* Bottom Subtle Highlight Bar on Hover */}
-              <div className="mt-5 pt-3 border-t border-slate-200/50 flex items-center justify-between text-[11px] text-slate-400 font-medium">
+              <div className="mt-3 pt-2.5 border-t border-slate-200/60 flex items-center justify-between text-[11px] text-slate-400 font-medium">
                 <span>
-                  {isSamplesCard && !isAdminOrSuperAdmin && userAccess === 'ALL' ? 'Select Laboratory' : 'Access Portal Module'}
+                  {isSamplesCard && !isAdminOrSuperAdmin && userAccess === 'ALL' ? 'Select Laboratory' : 'Access Module'}
                 </span>
                 <span className="font-semibold group-hover:text-blue-600 transition-colors flex items-center gap-1">
                   {isSamplesCard && !isAdminOrSuperAdmin && userAccess === 'ALL'
@@ -438,7 +377,7 @@ export function PortalHubView() {
                   setLabModalTarget('samples');
                   setIsLabModalOpen(true);
                 }}
-                className={`group relative rounded-2xl border p-6 sm:p-7 flex flex-col justify-between transition-all duration-200 cursor-pointer shadow-2xs hover:-translate-y-1 text-left w-full ${spanClass} ${card.cardBg}`}
+                className={`group relative rounded-xl sm:rounded-2xl border p-4 sm:p-4 lg:p-5 flex flex-col justify-between transition-all duration-200 cursor-pointer shadow-2xs hover:-translate-y-0.5 text-left w-full ${spanClass} ${card.cardBg}`}
               >
                 {cardContent}
               </button>
@@ -454,7 +393,7 @@ export function PortalHubView() {
                   setLabModalTarget('tasks');
                   setIsLabModalOpen(true);
                 }}
-                className={`group relative rounded-2xl border p-6 sm:p-7 flex flex-col justify-between transition-all duration-200 cursor-pointer shadow-2xs hover:-translate-y-1 text-left w-full ${spanClass} ${card.cardBg}`}
+                className={`group relative rounded-xl sm:rounded-2xl border p-4 sm:p-4 lg:p-5 flex flex-col justify-between transition-all duration-200 cursor-pointer shadow-2xs hover:-translate-y-0.5 text-left w-full ${spanClass} ${card.cardBg}`}
               >
                 {cardContent}
               </button>
@@ -465,7 +404,7 @@ export function PortalHubView() {
             <Link
               key={card.id}
               href={card.href}
-              className={`group relative rounded-2xl border p-6 sm:p-7 flex flex-col justify-between transition-all duration-200 cursor-pointer shadow-2xs hover:-translate-y-1 ${spanClass} ${card.cardBg}`}
+              className={`group relative rounded-xl sm:rounded-2xl border p-4 sm:p-4 lg:p-5 flex flex-col justify-between transition-all duration-200 cursor-pointer shadow-2xs hover:-translate-y-0.5 ${spanClass} ${card.cardBg}`}
             >
               {cardContent}
             </Link>

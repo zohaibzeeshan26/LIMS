@@ -2,28 +2,33 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { NewSampleModal } from '@/components/samples/NewSampleModal';
+import { Modal } from '@/components/ui/Modal';
 import { cn } from '@/lib/utils';
-import { canAccessPath, getEffectiveUserPermissions, getPermittedWorkAreas } from '@/lib/rbac';
+import { canAccessPath, getEffectiveUserPermissions, getPermittedWorkAreas, hasPermission } from '@/lib/rbac';
 import { canAccessDocumentationManagement, getRoleDashboardPath } from '@/lib/roleRouting';
 import {
-  FlaskConical,
   Loader2,
   ShieldCheck,
   ArrowLeft,
   LogOut,
-  ArrowRight,
-  PanelLeft,
+  User,
+  LayoutDashboard,
+  UserCheck,
 } from 'lucide-react';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const { user, isLoading, isLoggingOut, logout } = useAuth();
   const [mounted, setMounted] = useState(false);
   const [isAccessionOpen, setIsAccessionOpen] = useState(false);
+  const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+  const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState(false);
+  const [isConfirmingLogout, setIsConfirmingLogout] = useState(false);
 
   const isPortalPage = pathname === '/' || pathname === '/portal';
   // Sidebar is shown on all workspace pages (dashboard, daily activity, samples, tasks, users, etc.)
@@ -33,16 +38,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setMounted(true);
     if (typeof window !== 'undefined') {
-      // Dynamic initial check: only open by default on desktop
-      const isDesktop = window.innerWidth >= 1024;
-      setSidebarOpen(isDesktop);
-
-      // Real-time window resize listener: auto-adapts dynamically on all displays
+      // Hover-driven sidebar starts collapsed on all viewports
       const handleResize = () => {
         if (window.innerWidth < 1024) {
           setSidebarOpen(false);
-        } else {
-          setSidebarOpen(true);
         }
       };
 
@@ -272,93 +271,173 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const hidePortalBackButton =
-    normalizedRole === 'DOCUMENTATION_MANAGER' ||
-    isSampleIntakeUser ||
-    isQcAnalystUser ||
-    (normalizedRole !== 'SUPER_ADMIN' &&
-      normalizedRole !== 'ADMIN' &&
-      getPermittedWorkAreas(user).length <= 1);
+  const dashboardTarget = hasPermission(user, 'dashboard.view')
+    ? '/dashboard'
+    : getRoleDashboardPath(user as any);
+
+  const getPreviousRouteTarget = (): string | null => {
+    const cleanPath = pathname.replace(/\/+$/, '') || '/';
+    const segments = cleanPath.split('/').filter(Boolean);
+    const searchTab =
+      typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : null;
+
+    // 1. Sub-tab on /dashboard (e.g. /dashboard?tab=lab-operations) steps back to /dashboard
+    if (cleanPath === '/dashboard' && searchTab) {
+      return '/dashboard';
+    }
+
+    // 2. Multi-segment nested routes (e.g. /testing/documentation -> /testing)
+    if (segments.length > 1) {
+      const parentPath = `/${segments.slice(0, -1).join('/')}`;
+      if (canAccessPath(user, parentPath)) {
+        return parentPath;
+      }
+    }
+
+    // 3. Top portal root does not step back to /login
+    if (cleanPath === '/' || cleanPath === '/portal') {
+      return null;
+    }
+
+    // 4. Dashboard steps back to /portal when allowed
+    if (cleanPath === '/dashboard') {
+      if (!isQcAnalystUser && !isSampleIntakeUser && canAccessPath(user, '/portal')) {
+        return '/portal';
+      }
+      return null;
+    }
+
+    // 5. Top-level module routes step back to /dashboard (if allowed) or role workspace home
+    if (
+      hasPermission(user, 'dashboard.view') &&
+      normalizedRole !== 'ASSISTANT_MANAGER' &&
+      normalizedRole !== 'SHIFT_INCHARGE' &&
+      normalizedRole !== 'DEPUTY_MANAGER' &&
+      canAccessPath(user, '/dashboard')
+    ) {
+      return '/dashboard';
+    }
+
+    const fallbackRoot = isQcAnalystUser
+      ? '/testing'
+      : isSampleIntakeUser
+      ? '/samples'
+      : '/portal';
+
+    return cleanPath === fallbackRoot ? null : fallbackRoot;
+  };
+
+  const previousRouteTarget = getPreviousRouteTarget();
+
+  const handleConfirmLogout = async () => {
+    setIsConfirmingLogout(true);
+    try {
+      await logout();
+    } finally {
+      setIsConfirmingLogout(false);
+      setIsLogoutConfirmOpen(false);
+    }
+  };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
+    <div className="h-dvh w-full max-w-full overflow-hidden bg-slate-50 flex flex-col font-sans">
       {/* Left Slider Navigation Drawer — Shown on all workspace pages */}
       {showSidebar && (
-        <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+        <Sidebar
+          isOpen={sidebarOpen}
+          onOpen={() => setSidebarOpen(true)}
+          onClose={() => setSidebarOpen(false)}
+        />
       )}
 
-      {/* Main Container — Automatically offsets padding-left (lg:pl-64) when left slider is active */}
+      {/* Main Container — Resizes smoothly in sync with sidebar expand/collapse */}
       <div
         className={cn(
-          'flex-1 flex flex-col min-w-0 transition-all duration-300 ease-in-out',
-          showSidebar && sidebarOpen ? 'lg:pl-64' : 'pl-0'
+          'flex-1 flex flex-col h-full min-h-0 min-w-0 w-full max-w-full overflow-hidden transition-[padding-left] duration-250 ease-out will-change-[padding-left]',
+          showSidebar ? (sidebarOpen ? 'lg:pl-56' : 'lg:pl-[60px]') : 'pl-0'
         )}
       >
-        {/* Workspace Top Header (shown on all pages except Portal Hub which has its own header) */}
-        {!isPortalPage && (
-          <header className="sticky top-0 z-40 bg-white border-b border-slate-200/90 shadow-2xs px-3 sm:px-6 py-2 sm:py-2.5 flex items-center justify-between gap-2 sm:gap-4 shrink-0">
-            {/* Left Actions + Collapsed-Sidebar Brand Mark */}
-            <div className="flex items-center gap-2 sm:gap-3">
-              <button
-                type="button"
-                onClick={() => setSidebarOpen(!sidebarOpen)}
-                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border border-blue-200 bg-blue-50/80 hover:bg-blue-100 text-blue-700 text-xs font-bold shadow-2xs hover:shadow-xs transition-all cursor-pointer"
-                title={sidebarOpen ? 'Collapse Sidebar' : 'Open Sidebar'}
-              >
-                <PanelLeft className="h-4 w-4" />
-                <span className="hidden sm:inline">{sidebarOpen ? 'Collapse Sidebar' : 'Sidebar'}</span>
-              </button>
+        {/* Universal Minimal Top Header (Left: Route Back button, Right: Profile Icon with hover-flip & dropdown) */}
+        <header className="sticky top-0 z-40 h-12 bg-white/95 backdrop-blur-xs border-b border-slate-200/90 px-3 sm:px-5 flex items-center justify-between shrink-0 w-full">
+          {previousRouteTarget ? (
+            <button
+              type="button"
+              onClick={() => router.push(previousRouteTarget)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+              title={`Back to ${previousRouteTarget}`}
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>Back</span>
+            </button>
+          ) : (
+            <div />
+          )}
 
-              {!hidePortalBackButton && (
-                <Link
-                  href="/portal"
-                  className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 text-xs font-semibold shadow-2xs transition-all cursor-pointer"
-                  title="Return to Main Portal"
-                >
-                  <ArrowLeft className="h-3.5 w-3.5 text-slate-500" />
-                  <span className="hidden sm:inline">Portal Hub</span>
-                </Link>
-              )}
+          <div
+            className="relative"
+            onMouseEnter={() => setIsProfileMenuOpen(true)}
+            onMouseLeave={() => setIsProfileMenuOpen(false)}
+          >
+            <button
+              type="button"
+              onClick={() => setIsProfileMenuOpen((prev) => !prev)}
+              aria-label="Profile menu"
+              aria-expanded={isProfileMenuOpen}
+              className="group h-9 w-9 rounded-full bg-gradient-to-br from-[#0B3D91] to-[#0066FF] text-white flex items-center justify-center shadow-xs hover:shadow-md ring-2 ring-blue-100 transition-all cursor-pointer"
+            >
+              <User
+                className={cn(
+                  'h-4 w-4 transition-transform duration-300 ease-in-out',
+                  isProfileMenuOpen ? 'rotate-180' : 'group-hover:rotate-180'
+                )}
+              />
+            </button>
 
-              {/* Brand Mark (visible on left when sidebar is collapsed) */}
-              {(!showSidebar || !sidebarOpen) && (
-                <Link
-                  href={isSampleIntakeUser ? '/samples' : isQcAnalystUser ? '/testing' : hidePortalBackButton ? '/documentation-manager' : '/'}
-                  className="flex items-center gap-2 border-l border-slate-200 pl-3 group"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src="/city-pharma-logo.png"
-                    alt="Citi Pharma Logo"
-                    className="h-8 w-8 object-contain shrink-0"
-                  />
-                  <span className="hidden sm:inline text-slate-900 font-bold text-base tracking-tight">
-                    Citi Pharma
-                  </span>
-                  <span className="bg-teal-50 text-teal-700 border border-teal-200 text-xs font-semibold px-2 py-0.5 rounded-md">
-                    LIMS
-                  </span>
-                </Link>
-              )}
-            </div>
+            {isProfileMenuOpen && (
+              <div className="absolute right-0 top-full pt-1.5 w-44 z-50">
+                <div className="bg-white rounded-xl border border-slate-200 shadow-xl py-1 text-xs overflow-hidden">
+                  <div className="p-1 space-y-0.5">
+                    <Link
+                      href={dashboardTarget}
+                      onClick={() => setIsProfileMenuOpen(false)}
+                      className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-slate-700 hover:bg-blue-50 hover:text-blue-700 font-semibold transition-colors"
+                    >
+                      <LayoutDashboard className="h-3.5 w-3.5 text-blue-600" />
+                      <span>Dashboard</span>
+                    </Link>
 
-            {/* Right: Sign Out */}
-            <div className="flex items-center gap-1.5 sm:gap-2.5">
-              <button
-                onClick={() => logout()}
-                className="flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-200 text-xs font-semibold text-rose-600 transition-colors cursor-pointer shadow-2xs"
-                title="Sign Out"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Sign Out</span>
-              </button>
-            </div>
-          </header>
-        )}
+                    <Link
+                      href="/profile"
+                      onClick={() => setIsProfileMenuOpen(false)}
+                      className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 font-semibold transition-colors"
+                    >
+                      <UserCheck className="h-3.5 w-3.5 text-indigo-600" />
+                      <span>Profile</span>
+                    </Link>
 
-        {/* Main Full-Width Content View */}
-        <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden">
-          <div className="w-full max-w-full min-w-0 p-4 lg:p-6">
+                    <div className="my-1 border-t border-slate-100" />
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsProfileMenuOpen(false);
+                        setIsLogoutConfirmOpen(true);
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-rose-600 hover:bg-rose-50 font-semibold transition-colors cursor-pointer text-left"
+                    >
+                      <LogOut className="h-3.5 w-3.5 text-rose-600" />
+                      <span>Logout</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </header>
+
+        {/* Main Full-Width Content View — Scrolls independently from sidebar */}
+        <main className="flex-1 min-h-0 w-full min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain">
+          <div className={cn('w-full max-w-full min-w-0', isPortalPage ? 'p-3 sm:p-4 lg:px-6 lg:py-4' : 'p-2.5 sm:p-4 lg:p-5')}>
             {children}
           </div>
         </main>
@@ -368,6 +447,47 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         isOpen={isAccessionOpen}
         onClose={() => setIsAccessionOpen(false)}
       />
+
+      {/* Logout Confirmation Modal */}
+      <Modal
+        isOpen={isLogoutConfirmOpen}
+        onClose={() => !isConfirmingLogout && setIsLogoutConfirmOpen(false)}
+        title="Confirm Logout"
+        maxWidth="sm"
+      >
+        <div className="space-y-4 text-xs">
+          <p className="text-slate-600">Are you sure you want to log out?</p>
+
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+            <button
+              type="button"
+              disabled={isConfirmingLogout}
+              onClick={() => setIsLogoutConfirmOpen(false)}
+              className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold transition-colors cursor-pointer disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={isConfirmingLogout}
+              onClick={handleConfirmLogout}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {isConfirmingLogout ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span>Logging out...</span>
+                </>
+              ) : (
+                <>
+                  <LogOut className="h-3.5 w-3.5" />
+                  <span>Logout</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

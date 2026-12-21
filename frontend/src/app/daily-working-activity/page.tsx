@@ -1009,10 +1009,12 @@ export default function DailyWorkingActivityPage() {
         'SUPER_ADMIN',
         'ADMIN',
         'HOD',
-        'DEPUTY_MANAGER',
         'MANAGER',
+        'DEPUTY_MANAGER',
+        'ASSISTANT_MANAGER',
         'SHIFT_INCHARGE',
       ]}
+      requiredPermissions={['activity.view']}
       moduleName="Daily Working Activity & Audit Trail"
     >
       <Suspense

@@ -4,15 +4,18 @@ import React from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
 import { Role } from '@/types/lims';
+import { getRoleDashboardPath } from '@/lib/roleRouting';
+import { hasAnyPermission } from '@/lib/rbac';
 import { Lock, Home } from 'lucide-react';
 
 interface RoleRouteGuardProps {
   allowedRoles: Role[];
+  requiredPermissions?: string[];
   children: React.ReactNode;
   moduleName?: string;
 }
 
-export function RoleRouteGuard({ allowedRoles, children, moduleName = 'This Module' }: RoleRouteGuardProps) {
+export function RoleRouteGuard({ allowedRoles, requiredPermissions, children, moduleName = 'This Module' }: RoleRouteGuardProps) {
   const { user, isLoading, isLoggingOut } = useAuth();
 
   React.useEffect(() => {
@@ -43,8 +46,12 @@ export function RoleRouteGuard({ allowedRoles, children, moduleName = 'This Modu
   const userRole = (user?.role || 'QC_ANALYST') as Role;
   const isSuperAdmin = userRole === 'SUPER_ADMIN';
   const isAdminOrHod = userRole === 'ADMIN' || (userRole as string) === 'HOD';
+  const hasPermissionMatch = requiredPermissions && requiredPermissions.length > 0
+    ? hasAnyPermission(user, requiredPermissions)
+    : false;
   const isAllowed =
     isSuperAdmin ||
+    hasPermissionMatch ||
     allowedRoles.includes(userRole) ||
     (isAdminOrHod && (allowedRoles.includes('ADMIN') || allowedRoles.includes('SUPER_ADMIN')));
 
@@ -82,7 +89,7 @@ export function RoleRouteGuard({ allowedRoles, children, moduleName = 'This Modu
 
           <div className="pt-2">
             <Link
-              href="/dashboard"
+              href={getRoleDashboardPath(user)}
               className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs bg-navy-950 hover:bg-navy-900 text-white transition-colors shadow-sm"
             >
               <Home className="w-4 h-4" />
