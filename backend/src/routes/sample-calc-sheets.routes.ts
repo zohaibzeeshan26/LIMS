@@ -1,11 +1,17 @@
 import { Router } from 'express';
 import { sampleCalcSheetsController } from '../controllers/sample-calc-sheets.controller';
+import { uploadPdfMiddleware } from '../controllers/products.controller';
 import { authenticateToken } from '../middlewares/auth.middleware';
 import { requireAnyPermission, requireRoles } from '../middlewares/roles.middleware';
 import { Role } from '@prisma/client';
 
 const router = Router();
-router.use(authenticateToken);
+router.use((req, res, next) => {
+  if (!req.headers.authorization && req.query.token) {
+    req.headers.authorization = `Bearer ${req.query.token}`;
+  }
+  authenticateToken(req, res, next);
+});
 
 router.get(
   '/queue',
@@ -23,6 +29,19 @@ router.get(
   '/sheet/:sheetId/workbook',
   requireAnyPermission('testing.view', 'testing.execute', 'testing.verify', 'tasks.assign', 'batches.view'),
   (req, res, next) => sampleCalcSheetsController.getSheetWorkbook(req, res, next)
+);
+
+router.get(
+  '/sheet/:sheetId/file',
+  requireAnyPermission('testing.view', 'testing.execute', 'testing.verify', 'tasks.assign', 'batches.view'),
+  (req, res, next) => sampleCalcSheetsController.getSheetFile(req, res, next)
+);
+
+router.post(
+  '/sheet/:sheetId/upload',
+  requireAnyPermission('testing.execute', 'testing.edit'),
+  uploadPdfMiddleware.single('file'),
+  (req, res, next) => sampleCalcSheetsController.uploadSheetFile(req, res, next)
 );
 
 router.post(

@@ -37,6 +37,7 @@ export const DOC_MANAGEMENT_ALLOWED_ROLES = new Set([
   'MANAGER',
   'QC_MANAGER',
   'DOCUMENTATION_MANAGER',
+  'DATA_ENTRY_OPERATOR',
 ]);
 
 export function canAccessDocumentationManagement(role?: string | null): boolean {

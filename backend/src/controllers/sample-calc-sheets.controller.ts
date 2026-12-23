@@ -1,5 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
+import fs from 'fs';
 import { sampleCalcSheetsService } from '../services/sample-calc-sheets.service';
+import { AppError } from '../middlewares/error.middleware';
 
 export class SampleCalcSheetsController {
   async getWorkspace(req: Request, res: Response, next: NextFunction) {
@@ -18,6 +20,42 @@ export class SampleCalcSheetsController {
     try {
       const result = await sampleCalcSheetsService.getSheetWorkbook(
         String(req.params.sheetId),
+        req.user
+      );
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async getSheetFile(req: Request, res: Response, next: NextFunction) {
+    try {
+      const fileInfo = await sampleCalcSheetsService.getSheetFileDetails(
+        String(req.params.sheetId),
+        req.user
+      );
+      res.setHeader('Content-Type', fileInfo.mimeType);
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="${encodeURIComponent(fileInfo.fileName)}"`
+      );
+      res.setHeader('Content-Length', fileInfo.fileSize);
+      const stream = fs.createReadStream(fileInfo.filePath);
+      stream.on('error', next);
+      stream.pipe(res);
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async uploadSheetFile(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!req.file) {
+        throw new AppError('Calculation sheet file is required', 400);
+      }
+      const result = await sampleCalcSheetsService.replaceSheetFile(
+        String(req.params.sheetId),
+        req.file,
         req.user
       );
       res.json(result);

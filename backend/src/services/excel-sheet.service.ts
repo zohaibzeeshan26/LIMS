@@ -1,6 +1,9 @@
 import ExcelJS from 'exceljs';
 import fs from 'fs';
+import path from 'path';
 import { AppError } from '../middlewares/error.middleware';
+
+const xlsx = require('xlsx');
 
 export interface ParsedCell {
   address: string;
@@ -31,6 +34,10 @@ export interface ParsedWorksheet {
 }
 
 export interface ParsedWorkbookPayload {
+  fileType?: 'excel' | 'word';
+  readOnlyWorkbook?: boolean;
+  fileName?: string;
+  wordHtml?: string;
   sheets: ParsedWorksheet[];
 }
 
@@ -65,6 +72,47 @@ export class ExcelSheetService {
   async parseWorkbook(filePath: string): Promise<ParsedWorkbookPayload> {
     if (!fs.existsSync(filePath)) {
       throw new Error(`Calculation sheet file not found on disk: ${filePath}`);
+    }
+
+    const ext = path.extname(filePath).toLowerCase();
+    if (ext === '.xls') {
+      const legacyWb = xlsx.readFile(filePath);
+      const sheets: ParsedWorksheet[] = (legacyWb.SheetNames || []).map((name: string) => {
+        const sheet = legacyWb.Sheets[name];
+        const rows: any[][] = xlsx.utils.sheet_to_json(sheet, { header: 1, defval: null }) || [];
+        const maxRows = Math.max(rows.length, 15);
+        const maxCols = Math.max(
+          8,
+          rows.reduce((acc: number, r: any[]) => Math.max(acc, Array.isArray(r) ? r.length : 0), 0)
+        );
+        const colWidths = Array.from({ length: maxCols }, () => 120);
+        const cells: ParsedCell[][] = [];
+        for (let r = 1; r <= maxRows; r++) {
+          const srcRow = rows[r - 1] || [];
+          const rowArr: ParsedCell[] = [];
+          for (let c = 1; c <= maxCols; c++) {
+            const addr = xlsx.utils.encode_cell({ r: r - 1, c: c - 1 });
+            rowArr.push({
+              address: addr,
+              row: r,
+              col: c,
+              value: extractPrimitiveValue(srcRow[c - 1]),
+              locked: true,
+              isFormula: false,
+            });
+          }
+          cells.push(rowArr);
+        }
+        return {
+          name,
+          protected: true,
+          rowCount: maxRows,
+          colCount: maxCols,
+          colWidths,
+          cells,
+        };
+      });
+      return { fileType: 'excel', readOnlyWorkbook: true, sheets };
     }
 
     const wb = new ExcelJS.Workbook();
@@ -153,7 +201,7 @@ export class ExcelSheetService {
       });
     }
 
-    return { sheets };
+    return { fileType: 'excel', sheets };
   }
 
   async writeWorkbookUpdates(

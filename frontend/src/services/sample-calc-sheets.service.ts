@@ -1,4 +1,6 @@
-import { api } from '@/lib/api';
+import { api, getStoredToken } from '@/lib/api';
+
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
 
 export interface ParsedCell {
   address: string;
@@ -29,6 +31,10 @@ export interface ParsedWorksheet {
 }
 
 export interface ParsedWorkbookPayload {
+  fileType?: 'excel' | 'word';
+  readOnlyWorkbook?: boolean;
+  fileName?: string;
+  wordHtml?: string;
   sheets: ParsedWorksheet[];
 }
 
@@ -39,7 +45,8 @@ export interface SampleCalcSheetSummary {
   productId: string | null;
   testTitle: string;
   sheetOrder: number;
-  fileName: string;
+  fileName?: string;
+  originalFileName?: string;
   sampleFilePath: string;
   status: 'PENDING' | 'IN_PROGRESS' | 'SUBMITTED' | 'CHECKED' | 'APPROVED' | string;
   isLocked?: boolean;
@@ -108,6 +115,14 @@ export const sampleCalcSheetsService = {
     api.get<{ sheet: SampleCalcSheetSummary; workbook: ParsedWorkbookPayload }>(
       `/sample-calc-sheets/sheet/${sheetId}/workbook`
     ),
+
+  getSheetFileUrl: (sheetId: string) => {
+    const token = getStoredToken();
+    return `${API_BASE}/sample-calc-sheets/sheet/${sheetId}/file${token ? `?token=${encodeURIComponent(token)}` : ''}`;
+  },
+
+  uploadSheetFile: (sheetId: string, formData: FormData) =>
+    api.upload<SampleCalcSheetSummary>(`/sample-calc-sheets/sheet/${sheetId}/upload`, formData),
 
   saveDraft: (sheetId: string, updates: SheetUpdateItem[]) =>
     api.post<SampleCalcSheetSummary>(

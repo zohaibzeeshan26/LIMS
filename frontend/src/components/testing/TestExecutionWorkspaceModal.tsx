@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   X,
   FileText,
@@ -11,6 +11,10 @@ import {
   PanelLeft,
   RefreshCw,
   AlertTriangle,
+  Download,
+  UploadCloud,
+  Save,
+  Send,
 } from 'lucide-react';
 import {
   ParsedWorkbookPayload,
@@ -63,8 +67,10 @@ export function TestExecutionWorkspaceModal({
   const [loadingSheet, setLoadingSheet] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isUploadingSheetFile, setIsUploadingSheetFile] = useState(false);
   const [isReviewAction, setIsReviewAction] = useState(false);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const sheetUploadInputRef = useRef<HTMLInputElement | null>(null);
 
   const upperRole = String(userRole || '').toUpperCase();
   const canCheck =
@@ -123,7 +129,7 @@ export function TestExecutionWorkspaceModal({
         if (!cancelled) {
           setBanner({
             type: 'error',
-            text: err?.message || 'Failed to parse Excel calculation sheet.',
+            text: err?.message || 'Failed to parse calculation sheet.',
           });
         }
       })
@@ -248,6 +254,40 @@ export function TestExecutionWorkspaceModal({
       setBanner({ type: 'error', text: err?.message || 'Failed to approve sample sheets.' });
     } finally {
       setIsReviewAction(false);
+    }
+  };
+
+  const handleUploadCompletedSheetFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !selectedSheetId) return;
+    setIsUploadingSheetFile(true);
+    setBanner(null);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const updatedSheet = await sampleCalcSheetsService.uploadSheetFile(selectedSheetId, fd);
+      const wbRes = await sampleCalcSheetsService.getSheetWorkbook(selectedSheetId);
+      setSelectedSheet(wbRes.sheet);
+      setWorkbook(wbRes.workbook);
+      if (workspace) {
+        setWorkspace({
+          ...workspace,
+          sheets: workspace.sheets.map((s) => (s.id === updatedSheet.id ? updatedSheet : s)),
+        });
+      }
+      setBanner({
+        type: 'success',
+        text: `Uploaded updated calculation file "${file.name}" successfully.`,
+      });
+      onUpdated?.();
+    } catch (err: any) {
+      setBanner({
+        type: 'error',
+        text: err?.message || 'Failed to upload calculation sheet file.',
+      });
+    } finally {
+      setIsUploadingSheetFile(false);
     }
   };
 
@@ -398,7 +438,7 @@ export function TestExecutionWorkspaceModal({
                       <span>No Calculation Sheets Linked</span>
                     </div>
                     <p className="text-[11px]">
-                      Ask Documentation Manager (Asim) to upload `.xlsx` Calculation Sheets for this product in{' '}
+                      Ask Documentation Manager (Asim) to upload Excel (`.xlsx`, `.xlsm`, `.xls`) or Word (`.docx`, `.doc`) Calculation Sheets for this product in{' '}
                       {workspace?.sample.laboratoryType || 'the target'} Lab.
                     </p>
                   </div>
@@ -431,7 +471,7 @@ export function TestExecutionWorkspaceModal({
                           {sheet.status}
                         </span>
                         <span className="text-[10px] text-slate-500 truncate max-w-[110px]">
-                          {sheet.fileName}
+                          {sheet.originalFileName || sheet.fileName}
                         </span>
                       </div>
                       {(sheet.preparedByName || sheet.checkedByName || sheet.approvedByName) && (
@@ -477,17 +517,88 @@ export function TestExecutionWorkspaceModal({
               </div>
             )}
 
-            {/* Main Excel Editor Pane */}
+            {/* Main Excel / Word Sheet Pane */}
             <div className="flex-1 p-3 bg-slate-50 overflow-hidden flex flex-col">
+              <input
+                ref={sheetUploadInputRef}
+                type="file"
+                accept=".xlsx,.xlsm,.xls,.docx,.doc"
+                onChange={handleUploadCompletedSheetFile}
+                className="hidden"
+              />
               {loadingSheet ? (
                 <div className="flex-1 flex items-center justify-center text-slate-500 gap-2 text-sm">
                   <RefreshCw className="w-4 h-4 animate-spin text-teal-600" />
-                  <span>Loading Excel workbook...</span>
+                  <span>Loading calculation sheet...</span>
+                </div>
+              ) : workbook?.fileType === 'word' ? (
+                <div className="flex flex-col h-full bg-white rounded-xl border border-slate-200 overflow-hidden">
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-slate-50 border-b border-slate-200">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-[11px] font-bold text-blue-700">
+                        <FileText className="w-3.5 h-3.5" />
+                        Word Calculation Sheet
+                      </span>
+                      <span className="text-xs font-semibold text-slate-700 truncate max-w-[260px]">
+                        {workbook.fileName || selectedSheet?.originalFileName || selectedSheet?.fileName}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {selectedSheetId && (
+                        <a
+                          href={sampleCalcSheetsService.getSheetFileUrl(selectedSheetId)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 text-xs font-bold transition-colors"
+                        >
+                          <Download className="w-3.5 h-3.5 text-blue-600" />
+                          <span>Download Word File</span>
+                        </a>
+                      )}
+                      {!sheetReadOnly && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={isUploadingSheetFile || isSaving || isSubmitting}
+                            onClick={() => sheetUploadInputRef.current?.click()}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            <UploadCloud className="w-3.5 h-3.5" />
+                            <span>{isUploadingSheetFile ? 'Uploading...' : 'Upload Filled Word / Excel'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isSaving || isSubmitting || isUploadingSheetFile}
+                            onClick={() => handleSaveDraft([])}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            <Save className="w-3.5 h-3.5 text-teal-600" />
+                            <span>{isSaving ? 'Saving...' : 'Save Draft'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isSaving || isSubmitting || isUploadingSheetFile}
+                            onClick={() => handleSubmitSheet([])}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            <Send className="w-3.5 h-3.5" />
+                            <span>{isSubmitting ? 'Submitting...' : 'Submit Sheet'}</span>
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  <iframe
+                    srcDoc={workbook.wordHtml || '<p style="padding:24px;font-family:sans-serif;">No preview available.</p>'}
+                    className="w-full flex-1 border-0 bg-white"
+                    title={workbook.fileName || 'Word Calculation Sheet'}
+                  />
                 </div>
               ) : workbook ? (
                 <ExcelSheetEditor
                   workbook={workbook}
-                  readOnly={sheetReadOnly}
+                  readOnly={sheetReadOnly || Boolean(workbook.readOnlyWorkbook)}
                   isSaving={isSaving}
                   isSubmitting={isSubmitting}
                   onSaveDraft={handleSaveDraft}

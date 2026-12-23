@@ -4,6 +4,14 @@ import { prisma } from '../config/prisma';
 import { AppError } from '../middlewares/error.middleware';
 import { getSampleExecutionDir, sanitizeSegment } from '../config/storage';
 import { excelSheetService } from './excel-sheet.service';
+import { renderDocumentToHtml } from './document-viewer.service';
+
+const WORD_EXTS = new Set(['.docx', '.doc']);
+const EXCEL_EXTS = new Set(['.xlsx', '.xlsm', '.xls']);
+
+function getCalcSheetExtension(filePath?: string | null, originalFileName?: string | null): string {
+  return path.extname(filePath || originalFileName || '').toLowerCase();
+}
 
 function getUserAssignedLab(user?: any): 'GENERAL' | 'PENICILLIN' | 'CEPHALOSPORIN' | 'ALL' {
   if (!user) return 'ALL';
@@ -215,8 +223,124 @@ export class SampleCalcSheetsService {
     if (!sheet) throw new AppError('Calculation sheet not found', 404);
     this.assertLabScope(user, sheet.laboratoryType);
 
+    const ext = getCalcSheetExtension(sheet.sampleFilePath, sheet.originalFileName);
+    if (WORD_EXTS.has(ext)) {
+      if (!sheet.sampleFilePath || !fs.existsSync(sheet.sampleFilePath)) {
+        throw new AppError(`Calculation sheet file not found on disk: ${sheet.originalFileName}`, 404);
+      }
+      const wordHtml = await renderDocumentToHtml({
+        filePath: sheet.sampleFilePath,
+        fileName: sheet.originalFileName || path.basename(sheet.sampleFilePath),
+        mimeType:
+          ext === '.docx'
+            ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+            : 'application/msword',
+        downloadUrl: `/api/v1/sample-calc-sheets/sheet/${sheet.id}/file?download=true`,
+        title: sheet.testTitle,
+        productName: sheet.sample?.nomenclature || sheet.sample?.materialName || 'Calculation Sheet',
+      });
+      return {
+        sheet,
+        workbook: {
+          fileType: 'word' as const,
+          fileName: sheet.originalFileName,
+          wordHtml,
+          sheets: [],
+        },
+      };
+    }
+
     const workbook = await excelSheetService.parseWorkbook(sheet.sampleFilePath);
     return { sheet, workbook };
+  }
+
+  async getSheetFileDetails(sheetId: string, user: any) {
+    const sheet = await prisma.sampleCalculationSheet.findUnique({
+      where: { id: sheetId },
+    });
+    if (!sheet) throw new AppError('Calculation sheet not found', 404);
+    this.assertLabScope(user, sheet.laboratoryType);
+    if (!sheet.sampleFilePath || !fs.existsSync(sheet.sampleFilePath)) {
+      throw new AppError('Calculation sheet file not found on disk', 404);
+    }
+    const ext = getCalcSheetExtension(sheet.sampleFilePath, sheet.originalFileName);
+    const mimeType =
+      ext === '.docx'
+        ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        : ext === '.doc'
+        ? 'application/msword'
+        : ext === '.xlsx'
+        ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        : ext === '.xlsm'
+        ? 'application/vnd.ms-excel.sheet.macroEnabled.12'
+        : ext === '.xls'
+        ? 'application/vnd.ms-excel'
+        : 'application/octet-stream';
+    const stat = fs.statSync(sheet.sampleFilePath);
+    return {
+      sheet,
+      filePath: sheet.sampleFilePath,
+      fileName: sheet.originalFileName || path.basename(sheet.sampleFilePath),
+      fileSize: stat.size,
+      mimeType,
+    };
+  }
+
+  async replaceSheetFile(sheetId: string, file: Express.Multer.File, user: any) {
+    const sheet = await prisma.sampleCalculationSheet.findUnique({
+      where: { id: sheetId },
+      include: { sample: true },
+    });
+    if (!sheet) throw new AppError('Calculation sheet not found', 404);
+    this.assertLabScope(user, sheet.laboratoryType);
+
+    if (['SUBMITTED', 'CHECKED', 'APPROVED'].includes(sheet.status)) {
+      throw new AppError('This calculation sheet is locked and cannot be modified.', 403);
+    }
+
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (!WORD_EXTS.has(ext) && !EXCEL_EXTS.has(ext)) {
+      throw new AppError(
+        `Invalid calculation sheet format for ${file.originalname}. Only Excel (.xlsx, .xlsm, .xls) or Word (.docx, .doc) files are allowed.`,
+        400
+      );
+    }
+
+    const targetDir = sheet.sampleFilePath
+      ? path.dirname(sheet.sampleFilePath)
+      : getSampleExecutionDir(
+          sheet.sample?.samplingDate || sheet.createdAt,
+          sheet.laboratoryType,
+          sheet.sample?.sampleCode || sheet.sampleId
+        );
+    if (!fs.existsSync(targetDir)) {
+      fs.mkdirSync(targetDir, { recursive: true });
+    }
+
+    const safeName = `${String(sheet.sheetOrder || 1).padStart(2, '0')}_${sanitizeSegment(
+      file.originalname,
+      `sheet_${sheet.sheetOrder || 1}${ext}`
+    )}`;
+    const destPath = path.join(targetDir, safeName);
+    try {
+      fs.renameSync(file.path, destPath);
+    } catch {
+      fs.copyFileSync(file.path, destPath);
+      try {
+        fs.unlinkSync(file.path);
+      } catch {}
+    }
+
+    return prisma.sampleCalculationSheet.update({
+      where: { id: sheetId },
+      data: {
+        originalFileName: file.originalname,
+        sampleFilePath: destPath,
+        status: 'IN_PROGRESS',
+        preparedById: user.id,
+        preparedByName: cleanDisplayName(user.fullName, user.username),
+      },
+    });
   }
 
   async saveSheetDraft(sheetId: string, updates: any[], user: any) {
@@ -228,7 +352,10 @@ export class SampleCalcSheetsService {
       throw new AppError('This calculation sheet is locked and cannot be edited.', 403);
     }
 
-    await excelSheetService.writeWorkbookUpdates(sheet.sampleFilePath, updates);
+    const ext = getCalcSheetExtension(sheet.sampleFilePath, sheet.originalFileName);
+    if (!WORD_EXTS.has(ext) && ext !== '.xls' && Array.isArray(updates) && updates.length > 0) {
+      await excelSheetService.writeWorkbookUpdates(sheet.sampleFilePath, updates);
+    }
 
     return prisma.sampleCalculationSheet.update({
       where: { id: sheetId },
@@ -252,7 +379,8 @@ export class SampleCalcSheetsService {
       throw new AppError('This calculation sheet has already been submitted or approved.', 403);
     }
 
-    if (Array.isArray(updates) && updates.length > 0) {
+    const ext = getCalcSheetExtension(sheet.sampleFilePath, sheet.originalFileName);
+    if (!WORD_EXTS.has(ext) && ext !== '.xls' && Array.isArray(updates) && updates.length > 0) {
       await excelSheetService.writeWorkbookUpdates(sheet.sampleFilePath, updates);
     }
 

@@ -1272,7 +1272,7 @@ export function ProductFolderViewerModal({
                         ref={bulkCalcInputRef}
                         type="file"
                         multiple
-                        accept=".xlsx,.xlsm"
+                        accept=".xlsx,.xlsm,.xls,.docx,.doc"
                         className="hidden"
                         onChange={async (e) => {
                           const files = Array.from(e.target.files || []);
@@ -1287,14 +1287,14 @@ export function ProductFolderViewerModal({
                             const res = await productService.bulkUploadCalcSheets(product.id, fd);
                             setActionNotice({
                               type: 'success',
-                              message: res.message || `Uploaded ${files.length} calculation sheet(s) (.xlsx) successfully.`,
+                              message: res.message || `Uploaded ${files.length} calculation sheet(s) (Excel / Word) successfully.`,
                             });
                             refetch();
                             if (onDocumentUploaded) onDocumentUploaded();
                           } catch (err: any) {
                             setActionNotice({
                               type: 'error',
-                              message: err?.message || 'Failed to upload .xlsx calculation sheets.',
+                              message: err?.message || 'Failed to upload calculation sheets.',
                             });
                           } finally {
                             setIsBulkUploadingCalc(false);
@@ -1306,10 +1306,10 @@ export function ProductFolderViewerModal({
                         disabled={isBulkUploadingCalc}
                         onClick={() => bulkCalcInputRef.current?.click()}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
-                        title="Upload multiple .xlsx Calculation Sheets for this product"
+                        title="Upload multiple Excel (.xlsx, .xlsm, .xls) or Word (.docx, .doc) Calculation Sheets for this product"
                       >
                         <UploadCloud className="w-3.5 h-3.5" />
-                        <span>{isBulkUploadingCalc ? 'Uploading Sheets...' : 'Bulk Upload Calc Sheets (.xlsx)'}</span>
+                        <span>{isBulkUploadingCalc ? 'Uploading Sheets...' : 'Bulk Upload Calc Sheets (Excel / Word)'}</span>
                       </button>
                     </div>
                   )}

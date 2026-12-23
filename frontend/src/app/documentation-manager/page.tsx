@@ -700,7 +700,7 @@ function DocumentationManagerContent() {
 
   return (
     <RoleRouteGuard
-      allowedRoles={['SUPER_ADMIN', 'ADMIN', 'HOD', 'MANAGER', 'QC_MANAGER' as any, 'DOCUMENTATION_MANAGER']}
+      allowedRoles={['SUPER_ADMIN', 'ADMIN', 'HOD', 'MANAGER', 'QC_MANAGER' as any, 'DOCUMENTATION_MANAGER', 'DATA_ENTRY_OPERATOR']}
       moduleName="Product Documentation Repository"
     >
       <div className="space-y-2.5 w-full max-w-full min-w-0 pb-6">
@@ -1950,22 +1950,22 @@ function DocumentationManagerContent() {
                 )}
               </div>
 
-              {/* Multi-File Master Calculation Sheets (.xlsx) */}
+              {/* Multi-File Master Calculation Sheets (Excel / Word) */}
               <div className="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/40 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <label className="block text-xs font-bold text-emerald-950">
-                      6. Attach Master Calculation Sheets (.xlsx) — Multiple Files Allowed
+                      6. Attach Master Calculation Sheets (Excel / Word) — Multiple Files Allowed
                     </label>
                     <p className="text-[11px] text-emerald-700">
-                      Select 5, 10, or more .xlsx sheets under this product (auto-cloned per sample)
+                      Select Excel (.xlsx, .xlsm, .xls) or Word (.docx, .doc) sheets under this product (auto-cloned per sample)
                     </p>
                   </div>
                   <input
                     ref={calcFilesInputRef}
                     type="file"
                     multiple
-                    accept=".xlsx,.xlsm"
+                    accept=".xlsx,.xlsm,.xls,.docx,.doc"
                     className="hidden"
                     onChange={(e) => {
                       const files = Array.from(e.target.files || []);
@@ -1981,32 +1981,47 @@ function DocumentationManagerContent() {
                     onClick={() => calcFilesInputRef.current?.click()}
                     className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer shrink-0"
                   >
-                    + Add .xlsx Sheets
+                    + Add Excel / Word Sheets
                   </button>
                 </div>
 
                 {selectedCalcFiles.length > 0 && (
                   <div className="max-h-32 overflow-y-auto space-y-1 pt-1">
-                    {selectedCalcFiles.map((cf, idx) => (
-                      <div
-                        key={`${cf.name}-${idx}`}
-                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-emerald-200 text-xs"
-                      >
-                        <span className="font-medium text-slate-800 truncate">
-                          {idx + 1}. {cf.name} ({(cf.size / 1024).toFixed(1)} KB)
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setSelectedCalcFiles((prev) => prev.filter((_, i) => i !== idx))
-                          }
-                          className="text-slate-400 hover:text-rose-600 cursor-pointer"
-                          title="Remove sheet"
+                    {selectedCalcFiles.map((cf, idx) => {
+                      const isWord = /\.(docx?|DOCX?)$/.test(cf.name);
+                      return (
+                        <div
+                          key={`${cf.name}-${idx}`}
+                          className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-emerald-200 text-xs"
                         >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ))}
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className={cn(
+                                'text-[10px] font-bold px-1.5 py-0.5 rounded border shrink-0',
+                                isWord
+                                  ? 'bg-blue-50 text-blue-700 border-blue-200'
+                                  : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              )}
+                            >
+                              {isWord ? 'Word' : 'Excel'}
+                            </span>
+                            <span className="font-medium text-slate-800 truncate">
+                              {idx + 1}. {cf.name} ({(cf.size / 1024).toFixed(1)} KB)
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSelectedCalcFiles((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            className="text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
+                            title="Remove sheet"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -2117,7 +2132,7 @@ function DocumentationManagerContent() {
                     onChange={(e) => setBulkDocType(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold"
                   >
-                    <option value="CALC_SHEET">Master Calculation Sheets (.xlsx)</option>
+                    <option value="CALC_SHEET">Master Calculation Sheets (Excel / Word)</option>
                     <option value="ATM">Master ATM (STP / Method)</option>
                     <option value="Specification">Finished Product Specification</option>
                     <option value="COA Format">COA Format</option>
@@ -2132,9 +2147,19 @@ function DocumentationManagerContent() {
                 <input
                   type="file"
                   multiple
+                  accept={
+                    bulkDocType === 'CALC_SHEET'
+                      ? '.xlsx,.xlsm,.xls,.docx,.doc'
+                      : '*/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,image/*'
+                  }
                   onChange={(e) => setBulkFiles(Array.from(e.target.files || []))}
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50"
                 />
+                {bulkDocType === 'CALC_SHEET' && (
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Both Excel (.xlsx, .xlsm, .xls) and Word (.docx, .doc) calculation sheets are supported.
+                  </p>
+                )}
                 {bulkFiles.length > 0 && (
                   <p className="text-[11px] text-teal-700 font-semibold mt-1">
                     {bulkFiles.length} file(s) selected for upload.

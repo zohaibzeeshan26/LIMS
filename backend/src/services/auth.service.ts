@@ -7,7 +7,7 @@ import { resolveEffectivePermissions } from '../config/rbac';
 
 export class AuthService {
   async validateUser(identifier: string, pass: string) {
-    const cleanId = (identifier || '').trim();
+    const cleanId = (identifier || '').trim().replace(/^@+/, '');
     if (!cleanId) return null;
     const cleanPass = (pass || '').trim();
     const lower = cleanId.toLowerCase();
@@ -30,9 +30,9 @@ export class AuthService {
           where: { username: 'hod' },
         });
       } else if (lower === 'manager' || lower === 'qc.manager' || lower === 'qcmanager' || lower.includes('raza')) {
-        user = await prisma.user.findFirst({
-          where: { OR: [{ username: 'qc.manager' }, { username: 'qc.analyst' }] },
-        });
+        user =
+          (await prisma.user.findFirst({ where: { username: 'qc.manager' } })) ||
+          (await prisma.user.findFirst({ where: { username: 'qc.analyst' } }));
       } else if (lower === 'deputy' || lower === 'deputy.manager' || lower === 'deputymanager' || lower.includes('azaz')) {
         user = await prisma.user.findFirst({ where: { username: 'deputy.manager' } });
       } else if (lower === 'assistant' || lower === 'assistant.manager' || lower === 'assistantmanager' || lower === 'shift' || lower === 'shift.incharge' || lower === 'shiftincharge' || lower.includes('amir')) {

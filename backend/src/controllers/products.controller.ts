@@ -363,20 +363,24 @@ export class ProductsController {
         throw new AppError('Product ID is required', 400);
       }
       if (!files.length) {
-        throw new AppError('At least one .xlsx calculation sheet file is required', 400);
+        throw new AppError('At least one Excel (.xlsx, .xlsm, .xls) or Word (.docx, .doc) calculation sheet file is required', 400);
       }
 
       const product = await productsService.getProductById(productId);
       assertLabAccess(req.user, product.laboratory);
 
+      const allowedCalcExts = new Set(['.xlsx', '.xlsm', '.xls', '.docx', '.doc']);
       const rawMeta = req.body.metadata ? JSON.parse(String(req.body.metadata)) : [];
       const results = [];
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
         const meta = Array.isArray(rawMeta) ? rawMeta[i] || {} : {};
         const ext = path.extname(file.originalname).toLowerCase();
-        if (ext !== '.xlsx' && ext !== '.xlsm') {
-          throw new AppError(`Invalid calculation sheet format for ${file.originalname}. Only .xlsx/.xlsm workbooks are allowed.`, 400);
+        if (!allowedCalcExts.has(ext)) {
+          throw new AppError(
+            `Invalid calculation sheet format for ${file.originalname}. Only Excel (.xlsx, .xlsm, .xls) or Word (.docx, .doc) files are allowed.`,
+            400
+          );
         }
         const cleanTitle =
           String(meta.testTitle || meta.title || path.basename(file.originalname, ext)).trim();
