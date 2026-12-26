@@ -106,7 +106,7 @@ function SidebarInner({ isOpen, onOpen, onClose }: SidebarProps) {
     queryKey: ['sidebar-live-lab-metrics'],
     queryFn: () => samplingService.getMetrics(),
     enabled: !!user,
-    refetchInterval: 3000,
+    refetchInterval: 30000,
   });
 
   // Dedicated query to fetch ALL active expedited (Immediate / STAT & Urgent) samples
@@ -120,7 +120,7 @@ function SidebarInner({ isOpen, onOpen, onClose }: SidebarProps) {
         sortOrder: 'desc',
       }),
     enabled: !!user,
-    refetchInterval: 5000,
+    refetchInterval: 30000,
   });
 
   const urgentAdminNotices = React.useMemo(() => {
@@ -191,7 +191,7 @@ function SidebarInner({ isOpen, onOpen, onClose }: SidebarProps) {
     queryKey: ['doc-deletion-requests'],
     queryFn: () => productService.getDeletionUpdates(),
     enabled: canSeeDocTabs,
-    refetchInterval: 10000,
+    refetchInterval: 30000,
   });
 
   const pendingDocDeletionCount = React.useMemo(

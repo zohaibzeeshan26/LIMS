@@ -228,10 +228,19 @@ export class ProductsService {
         where,
         skip,
         take: limit,
-        orderBy: [{ brandName: 'asc' }, { createdAt: 'desc' }],
+        orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }],
         include: {
           _count: {
-            select: { documents: true },
+            select: { documents: true, samples: true },
+          },
+          samples: {
+            orderBy: { createdAt: 'desc' },
+            take: 3,
+            select: {
+              id: true,
+              sampleCode: true,
+              createdAt: true,
+            },
           },
           documents: {
             orderBy: { createdAt: 'desc' },

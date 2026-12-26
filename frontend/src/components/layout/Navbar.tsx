@@ -122,18 +122,18 @@ function NavbarInner({ onToggleSidebar }: NavbarProps) {
 
   const isDocManager = user?.role === 'DOCUMENTATION_MANAGER';
 
-  // Query live real-time audit logs from database (refreshes every 5 seconds)
+  // Query live real-time audit logs from database (refreshes every 30 seconds)
   const { data: rawAuditLogs } = useQuery({
     queryKey: ['navbar-audit-alerts'],
     queryFn: () => auditService.getAll({ limit: 25 }),
-    refetchInterval: 5000,
+    refetchInterval: 30000,
   });
 
   // Query live active Urgent & STAT samples (synchronized with Dashboard notice)
   const { data: urgentSamplesRes } = useQuery({
     queryKey: ['active-expedited-urgent-samples'],
     queryFn: () => samplingService.getAll({ priority: 'STAT,URGENT', limit: 100 }),
-    refetchInterval: 5000,
+    refetchInterval: 30000,
   });
 
   // Query pending document deletion requests for Administrator & HOD
@@ -141,7 +141,7 @@ function NavbarInner({ onToggleSidebar }: NavbarProps) {
     queryKey: ['admin-pending-deletions-count'],
     queryFn: () => productService.getPendingDeletions(),
     enabled: canApproveDeletions,
-    refetchInterval: 5000,
+    refetchInterval: 30000,
   });
 
   // Query document deletion updates (APPROVED / REJECTED) for Documentation Manager & HOD/Admin
@@ -149,7 +149,7 @@ function NavbarInner({ onToggleSidebar }: NavbarProps) {
     queryKey: ['doc-deletion-updates'],
     queryFn: () => productService.getDeletionUpdates(),
     enabled: isDocManager || canApproveDeletions,
-    refetchInterval: 5000,
+    refetchInterval: 30000,
   });
 
   const activeUrgentSamples: Sample[] = React.useMemo(() => {

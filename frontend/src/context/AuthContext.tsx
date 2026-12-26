@@ -212,8 +212,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setRememberedIdentifier(identifier.trim());
       }
 
-      const redirectPath = getRoleDashboardPath(syncedUser);
-      router.replace(redirectPath);
       return syncedUser;
     } finally {
       setIsLoading(false);
