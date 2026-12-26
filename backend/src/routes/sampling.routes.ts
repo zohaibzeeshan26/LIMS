@@ -22,6 +22,11 @@ router.get(
   (req, res, next) => samplingController.getMetrics(req, res, next)
 );
 router.get(
+  '/monthly-counts',
+  requireAnyPermission('samples.view', 'tasks.view', 'testing.view', 'dashboard.view'),
+  (_req, res) => res.json({ months: {} })
+);
+router.get(
   '/next-sample-id',
   requireAnyPermission('samples.create', 'samples.view'),
   (req, res, next) => samplingController.getNextSampleId(req, res, next)

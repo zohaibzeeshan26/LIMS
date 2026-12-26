@@ -270,7 +270,7 @@ function SamplesPageInner() {
 
   // Pagination & Sorting state
   const [page, setPage] = useState(1);
-  const [limit] = useState(25);
+  const [limit, setLimit] = useState(25);
   const [sortBy, setSortBy] = useState('createdAt');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
 
@@ -870,7 +870,7 @@ function SamplesPageInner() {
                 {activeSection === 'all'
                   ? `${activeLab.name} — All Samples`
                   : activeSection === 'semi-base'
-                    ? `${activeLab.name} — Semi Basics`
+                    ? `${activeLab.name} — API`
                     : `${activeLab.name} — Formulation`}
               </h1>
             </div>
@@ -1016,12 +1016,12 @@ function SamplesPageInner() {
             },
             {
               key: 'semi-base' as const,
-              label: 'Semi Basics',
+              label: 'API',
               icon: Layers,
               count: semiBaseCount,
-              countTitle: `${semiBaseCount.toLocaleString('en-US')} Total Semi Basics Samples`,
+              countTitle: `${semiBaseCount.toLocaleString('en-US')} Total API Samples`,
               urgentCount: semiBaseUrgentSamples.length,
-              urgentTitle: `${semiBaseUrgentSamples.length.toLocaleString('en-US')} Total Urgent Semi Basics Samples`,
+              urgentTitle: `${semiBaseUrgentSamples.length.toLocaleString('en-US')} Total Urgent API Samples`,
               inactiveBadgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
             },
             {
@@ -1301,8 +1301,8 @@ function SamplesPageInner() {
             <div className="flex items-center gap-2 flex-wrap">
               <span className="font-bold text-xs text-slate-800">
                 {isAllLabs
-                  ? `All Sampling Records — ${activeSection === 'all' ? 'All' : activeSection === 'semi-base' ? 'Semi Basics' : 'Formulation'}`
-                  : `${activeLab.name} — ${activeSection === 'all' ? 'All Samples' : activeSection === 'semi-base' ? 'Semi Basics' : 'Formulation'}`}
+                  ? `All Sampling Records — ${activeSection === 'all' ? 'All' : activeSection === 'semi-base' ? 'API' : 'Formulation'}`
+                  : `${activeLab.name} — ${activeSection === 'all' ? 'All Samples' : activeSection === 'semi-base' ? 'API' : 'Formulation'}`}
               </span>
               <span className="text-[11px] text-slate-500 font-medium">
                 ({meta.total} {meta.total === 1 ? 'record' : 'records'})
@@ -1470,15 +1470,26 @@ function SamplesPageInner() {
                   /* State D: Clean Essential Data Rows (Full details open inside View modal) */
                   samplesList.map((sample) => {
                     const batchLotText = sample.lotNumber || sample.batch?.batchNumber || '—';
+                    const isUrgent = sample.priority === 'URGENT' || sample.priority === 'STAT';
 
                     return (
                       <tr
                         key={sample.id}
                         onClick={() => setSelectedSampleId(sample.id)}
-                        className="odd:bg-white even:bg-slate-100/55 hover:bg-blue-50/60 transition-colors cursor-pointer group"
+                        className={cn(
+                          'transition-colors cursor-pointer group',
+                          isUrgent
+                            ? 'bg-amber-50/30 hover:bg-amber-50/65'
+                            : 'odd:bg-white even:bg-slate-100/55 hover:bg-blue-50/60'
+                        )}
                       >
                         {/* 1. A. No. */}
-                        <td className="py-2 px-2.5 font-mono font-bold text-navy-950 group-hover:text-blue-700 text-xs whitespace-nowrap">
+                        <td
+                          className={cn(
+                            'py-2 px-2.5 font-mono font-bold text-navy-950 group-hover:text-blue-700 text-xs whitespace-nowrap border-l-4',
+                            isUrgent ? 'border-l-amber-400' : 'border-l-transparent'
+                          )}
+                        >
                           {sample.accessionNo || 'A-0001'}
                         </td>
 
@@ -1546,10 +1557,14 @@ function SamplesPageInner() {
           {/* 5. Pagination Bar (Server-Side) */}
           <TablePagination
             page={meta.page}
-            limit={meta.limit}
+            limit={limit}
             total={meta.total}
             totalPages={meta.totalPages}
             onPageChange={setPage}
+            onLimitChange={(nextLimit) => {
+              setLimit(nextLimit);
+              setPage(1);
+            }}
             isLoading={isLoading}
             itemLabel="records"
           />

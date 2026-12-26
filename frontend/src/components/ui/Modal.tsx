@@ -10,8 +10,10 @@ interface ModalProps {
   title: string;
   subtitle?: string;
   children: React.ReactNode;
+  footer?: React.ReactNode;
   maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl';
   zIndexClass?: string;
+  dialogClassName?: string;
 }
 
 export function Modal({
@@ -20,8 +22,10 @@ export function Modal({
   title,
   subtitle,
   children,
+  footer,
   maxWidth = 'lg',
   zIndexClass = 'z-50',
+  dialogClassName,
 }: ModalProps) {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -61,7 +65,8 @@ export function Modal({
       <div
         className={cn(
           'relative w-full max-h-[90vh] flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200/80 overflow-hidden transform transition-all z-10 mx-4 my-4 print:static print:block print:max-h-none print:overflow-visible print:transform-none print:shadow-none print:border-0 print:m-0 print:rounded-none',
-          maxWidthStyles[maxWidth]
+          maxWidthStyles[maxWidth],
+          dialogClassName
         )}
       >
         {/* Header */}
@@ -81,6 +86,13 @@ export function Modal({
 
         {/* Content Body */}
         <div className="p-4 sm:p-6 flex-1 min-h-0 overflow-y-auto overflow-x-hidden print:p-0 print:overflow-visible">{children}</div>
+
+        {/* Sticky Footer */}
+        {footer && (
+          <div className="px-5 sm:px-6 py-3.5 border-t border-slate-100 bg-slate-50/80 shrink-0 print:hidden">
+            {footer}
+          </div>
+        )}
       </div>
     </div>
   );

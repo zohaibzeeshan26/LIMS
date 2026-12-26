@@ -10,6 +10,8 @@ interface TablePaginationProps {
   total: number;
   totalPages: number;
   onPageChange: (nextPage: number) => void;
+  onLimitChange?: (nextLimit: number) => void;
+  limitOptions?: number[];
   isLoading?: boolean;
   itemLabel?: string;
   className?: string;
@@ -55,6 +57,8 @@ export function TablePagination({
   total,
   totalPages,
   onPageChange,
+  onLimitChange,
+  limitOptions = [25, 50, 100],
   isLoading = false,
   itemLabel = 'records',
   className,
@@ -92,7 +96,7 @@ export function TablePagination({
         className
       )}
     >
-      <div className="text-slate-500 whitespace-nowrap shrink-0">
+      <div className="flex items-center gap-3 flex-wrap text-slate-500 whitespace-nowrap shrink-0">
         {total > 0 ? (
           <span>
             Showing <strong className="text-slate-800">{startRecord.toLocaleString('en-US')}</strong> to{' '}
@@ -101,6 +105,25 @@ export function TablePagination({
           </span>
         ) : (
           <span>0 {itemLabel}</span>
+        )}
+
+        {onLimitChange && (
+          <label className="inline-flex items-center gap-1.5 pl-2.5 border-l border-slate-200 text-slate-500 whitespace-nowrap">
+            <span>Rows per page:</span>
+            <select
+              aria-label="Rows per page"
+              disabled={isLoading}
+              value={limit}
+              onChange={(e) => onLimitChange(Number(e.target.value))}
+              className="h-7 px-1.5 text-xs font-semibold rounded-md border border-slate-200 bg-white text-slate-800 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 outline-none cursor-pointer disabled:opacity-60"
+            >
+              {limitOptions.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt}
+                </option>
+              ))}
+            </select>
+          </label>
         )}
       </div>
 

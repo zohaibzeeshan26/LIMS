@@ -350,11 +350,7 @@ export default function LoginPage() {
     return { click1, click2, click3 };
   }, [dbQuickUsers]);
 
-  useEffect(() => {
-    if (!isLoading && !isLoggingOut && user) {
-      router.replace(getRoleDashboardPath(user as any));
-    }
-  }, [user, isLoading, isLoggingOut, router]);
+
 
   const handleIdentifierChange = (value: string) => {
     setIdentifier(value);
@@ -387,7 +383,7 @@ export default function LoginPage() {
     try {
       const loggedUser = await login(identifier.trim(), password.trim(), rememberMe);
       const targetDashboard = getRoleDashboardPath(loggedUser as any);
-      router.replace(targetDashboard);
+      window.location.replace(targetDashboard);
     } catch (err: any) {
       console.error('Login error:', err);
       const rawMsg = err.message || '';
@@ -409,7 +405,7 @@ export default function LoginPage() {
     try {
       const loggedUser = await login(id, pass, true);
       const targetDashboard = getRoleDashboardPath(loggedUser as any);
-      router.replace(targetDashboard);
+      window.location.replace(targetDashboard);
     } catch (err: any) {
       console.error('Direct login error:', err);
       const msg = err.message || 'Authentication failed. Please check your credentials.';

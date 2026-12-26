@@ -114,12 +114,6 @@ function DocumentationManagerContent() {
   const [folderModalOpen, setFolderModalOpen] = useState(false);
   const [selectedFolderProduct, setSelectedFolderProduct] = useState<Product | null>(null);
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
-  const [bulkModalOpen, setBulkModalOpen] = useState(false);
-  const [bulkFiles, setBulkFiles] = useState<File[]>([]);
-  const [bulkLab, setBulkLab] = useState<string>('GENERAL');
-  const [bulkDocType, setBulkDocType] = useState<string>('Calculation Sheet');
-  const [isBulkUploading, setIsBulkUploading] = useState(false);
-  const [bulkResultMsg, setBulkResultMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [withdrawingDocId, setWithdrawingDocId] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -155,7 +149,7 @@ function DocumentationManagerContent() {
   const [productCategoryFilter, setProductCategoryFilter] = useState<'ALL' | 'API' | 'FORMULATION' | 'CUSTOM'>('ALL');
   const [recentlyUpdatedOnly, setRecentlyUpdatedOnly] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
-  const ITEMS_PER_PAGE = 25;
+  const [itemsPerPage, setItemsPerPage] = useState(25);
 
   useEffect(() => {
     if (isLabRestricted) {
@@ -258,7 +252,7 @@ function DocumentationManagerContent() {
     queryKey: [
       'products-paginated',
       currentPage,
-      ITEMS_PER_PAGE,
+      itemsPerPage,
       debouncedSearch,
       searchBy,
       labFilter,
@@ -271,7 +265,7 @@ function DocumentationManagerContent() {
       try {
         const res = await productService.getPaginated({
           page: currentPage,
-          limit: ITEMS_PER_PAGE,
+          limit: itemsPerPage,
           search: debouncedSearch,
           searchBy,
           laboratory: labFilter,
@@ -660,7 +654,7 @@ function DocumentationManagerContent() {
         productService.getDeletionUpdates(true),
         productService.getPaginated({
           page: currentPage,
-          limit: ITEMS_PER_PAGE,
+          limit: itemsPerPage,
           search: debouncedSearch,
           searchBy,
           laboratory: labFilter,
@@ -674,7 +668,7 @@ function DocumentationManagerContent() {
         [
           'products-paginated',
           currentPage,
-          ITEMS_PER_PAGE,
+          itemsPerPage,
           debouncedSearch,
           searchBy,
           labFilter,
@@ -715,47 +709,6 @@ function DocumentationManagerContent() {
                 Documentation Manager
               </h1>
             </div>
-          </div>
-
-          <div className="flex items-center gap-1.5 flex-wrap shrink-0">
-            <button
-              type="button"
-              onClick={() => router.replace('/documentation-manager?tab=master-files', { scroll: false })}
-              className={cn(
-                'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-all cursor-pointer whitespace-nowrap',
-                activeTab === 'master-files'
-                  ? 'bg-gradient-to-r from-[#0B3D91] to-[#0066FF] border-[#0052CC] text-white shadow-xs'
-                  : 'bg-slate-50 hover:bg-white border-slate-200 text-slate-700 hover:border-blue-300'
-              )}
-            >
-              <Folder className="w-3.5 h-3.5 shrink-0" />
-              <span>Product Master Files</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => router.replace('/documentation-manager?tab=approvals', { scroll: false })}
-              className={cn(
-                'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-all cursor-pointer whitespace-nowrap',
-                activeTab === 'approvals'
-                  ? 'bg-gradient-to-r from-[#0B3D91] to-[#0066FF] border-[#0052CC] text-white shadow-xs'
-                  : 'bg-slate-50 hover:bg-white border-slate-200 text-slate-700 hover:border-blue-300'
-              )}
-            >
-              <FileCheck2 className="w-3.5 h-3.5 shrink-0" />
-              <span>Approval &amp; Deletion Requests</span>
-              {stats.pendingDeletions > 0 && (
-                <span
-                  className={cn(
-                    'text-[10px] px-1.5 py-0.2 rounded-full font-mono',
-                    activeTab === 'approvals'
-                      ? 'bg-white/20 text-white'
-                      : 'bg-amber-100 text-amber-800'
-                  )}
-                >
-                  {stats.pendingDeletions}
-                </span>
-              )}
-            </button>
           </div>
         </div>
 
@@ -913,19 +866,6 @@ function DocumentationManagerContent() {
                     <button
                       type="button"
                       onClick={() => {
-                        setBulkFiles([]);
-                        setBulkResultMsg(null);
-                        setBulkLab(isLabRestricted ? userLabAccess : 'GENERAL');
-                        setBulkModalOpen(true);
-                      }}
-                      className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-[11px] font-semibold transition-colors cursor-pointer"
-                    >
-                      <UploadCloud className="w-3.5 h-3.5" />
-                      <span>Bulk Upload</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
                         setStatusMessage(null);
                         resetUploadForm();
                         setUploadModalOpen(true);
@@ -1072,6 +1012,18 @@ function DocumentationManagerContent() {
                               <div className="font-semibold text-slate-900 capitalize">
                                 {(p.brandName || '').toLowerCase()}
                               </div>
+                              {((p as any)._count?.samples > 0 || ((p as any).samples && (p as any).samples.length > 0)) && (
+                                <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                                  <span className="inline-flex items-center px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-medium tabular-nums">
+                                    {(p as any)._count?.samples || (p as any).samples?.length} Sample{((p as any)._count?.samples || (p as any).samples?.length) === 1 ? '' : 's'}
+                                  </span>
+                                  {(p as any).samples?.[0]?.sampleCode && (
+                                    <span className="text-[10px] text-blue-700 font-medium truncate max-w-[170px]" title={(p as any).samples[0].sampleCode}>
+                                      {(p as any).samples[0].sampleCode}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
                             </td>
 
                             {/* Laboratory */}
@@ -1093,17 +1045,17 @@ function DocumentationManagerContent() {
                             {/* Latest Document */}
                             <td className="py-2 px-2.5">
                               {activeDocs.length > 0 ? (
-                                <div className="flex items-center gap-1.5 flex-wrap">
+                                <div className="flex items-center gap-1.5 flex-nowrap min-w-0">
                                   <span
-                                    className="max-w-[180px] sm:max-w-[240px] truncate font-medium text-slate-900"
+                                    className="truncate max-w-[200px] sm:max-w-[260px] font-medium text-slate-900"
                                     title={activeDocs[0].fileName}
                                   >
                                     {activeDocs[0].fileName}
                                   </span>
-                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-semibold whitespace-nowrap">
+                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-semibold whitespace-nowrap shrink-0">
                                     {activeDocs[0].documentNumber || 'N/A'}
                                   </span>
-                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200 text-[10px] font-semibold whitespace-nowrap">
+                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200 text-[10px] font-semibold whitespace-nowrap shrink-0">
                                     {activeDocs[0].versionNumber || `v${activeDocs[0].version || 1}.0`}
                                   </span>
                                 </div>
@@ -1117,11 +1069,11 @@ function DocumentationManagerContent() {
                             {/* Upload Date & Time */}
                             <td className="py-2 px-2.5 whitespace-nowrap">
                               {uploadDate ? (
-                                <span className="font-mono text-[11px] text-slate-600">
+                                <span className="text-xs text-slate-600 tabular-nums">
                                   {formatted.date}{formatted.time ? ` ${formatted.time}` : ''}
                                 </span>
                               ) : (
-                                <span className="text-slate-300 font-mono">—</span>
+                                <span className="text-slate-300">—</span>
                               )}
                             </td>
 
@@ -1156,10 +1108,15 @@ function DocumentationManagerContent() {
                     <div className="p-2 border-t border-slate-100 bg-white">
                       <TablePagination
                         page={safeCurrentPage}
-                        limit={ITEMS_PER_PAGE}
+                        limit={itemsPerPage}
                         total={totalFilteredProducts}
                         totalPages={totalPages}
                         onPageChange={setCurrentPage}
+                        onLimitChange={(nextLimit) => {
+                          setItemsPerPage(nextLimit);
+                          setCurrentPage(1);
+                        }}
+                        isLoading={isLoading}
                         itemLabel="products"
                       />
                     </div>
@@ -1424,8 +1381,33 @@ function DocumentationManagerContent() {
           title="Upload Product & Quality Documents"
           subtitle="All Formats supported (Word, PDF, Excel, Text, Images)"
           maxWidth="lg"
+          dialogClassName="max-h-[85vh]"
+          footer={
+            <button
+              type="submit"
+              form="single-upload-form"
+              disabled={!canUpload || uploadMutation.isPending}
+              className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            >
+              {uploadMutation.isPending ? (
+                <>
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  <span>Uploading Document...</span>
+                </>
+              ) : (
+                <>
+                  <UploadCloud className="w-4 h-4" />
+                  <span>
+                    {activeProduct?.currentDocument
+                      ? `Upload Revision (v${activeProduct.currentDocument.version + 1}.0)`
+                      : 'Upload Document'}
+                  </span>
+                </>
+              )}
+            </button>
+          }
         >
-          <div className="space-y-4 mt-5">
+          <div className="space-y-4">
             {/* Status Message */}
             {statusMessage && (
               <div
@@ -1449,6 +1431,7 @@ function DocumentationManagerContent() {
 
             {/* Form */}
             <form
+              id="single-upload-form"
               noValidate
               autoComplete="new-password"
               onSubmit={(e) => {
@@ -1560,7 +1543,7 @@ function DocumentationManagerContent() {
                       'w-full text-xs rounded-lg border py-2 px-3 focus:outline-none focus:ring-2 bg-white text-slate-900 font-medium',
                       formErrors.productInput
                         ? 'border-red-500 focus:ring-red-500 focus:border-red-500'
-                        : 'border-slate-300 focus:ring-teal-500 focus:border-teal-500'
+                        : 'border-slate-300 focus:ring-blue-500 focus:border-blue-500'
                     )}
                   />
                 ) : (
@@ -1586,7 +1569,7 @@ function DocumentationManagerContent() {
                         'w-full text-xs rounded-lg border py-2 pl-8 pr-3 focus:outline-none focus:ring-2 bg-white text-slate-900 font-medium',
                         formErrors.productInput
                           ? 'border-red-500 focus:ring-red-500 focus:border-red-500'
-                          : 'border-slate-300 focus:ring-teal-500 focus:border-teal-500'
+                          : 'border-slate-300 focus:ring-blue-500 focus:border-blue-500'
                       )}
                     />
                     {masterDropdownOpen && (
@@ -1619,12 +1602,12 @@ function DocumentationManagerContent() {
                                   setFormErrors((prev) => ({ ...prev, productInput: '' }));
                                 }}
                                 className={cn(
-                                  'w-full text-left px-3 py-2 text-xs hover:bg-teal-50 transition-colors cursor-pointer flex items-center justify-between gap-2',
-                                  isSel && 'bg-teal-50 font-bold text-teal-900'
+                                  'w-full text-left px-3 py-2 text-xs hover:bg-blue-50 transition-colors cursor-pointer flex items-center justify-between gap-2',
+                                  isSel && 'bg-blue-50 font-bold text-blue-900'
                                 )}
                               >
                                 <span className="truncate">{label}</span>
-                                {isSel && <CheckCircle2 className="w-3.5 h-3.5 text-teal-600 shrink-0" />}
+                                {isSel && <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
                               </button>
                             );
                           })
@@ -1644,7 +1627,7 @@ function DocumentationManagerContent() {
                   <span>
                     2. Select Target Laboratory <span className="text-rose-500">*</span>
                   </span>
-                  <span className="text-[10px] font-medium text-teal-700">
+                  <span className="text-[10px] font-medium text-blue-700">
                     Product will be saved in this lab
                   </span>
                 </label>
@@ -1711,7 +1694,7 @@ function DocumentationManagerContent() {
                     selectedCategory ? 'text-slate-900' : 'text-slate-400',
                     formErrors.selectedCategory
                       ? 'border-red-500 focus:ring-red-500 focus:border-red-500'
-                      : 'border-slate-300 focus:ring-teal-500 focus:border-teal-500'
+                      : 'border-slate-300 focus:ring-blue-500 focus:border-blue-500'
                   )}
                 >
                   <option value="" disabled>
@@ -1749,7 +1732,7 @@ function DocumentationManagerContent() {
                         'mt-2 w-full text-xs rounded-lg border py-2 px-3 focus:outline-none focus:ring-2 bg-white text-slate-900 font-medium',
                         formErrors.customCategory
                           ? 'border-red-500 focus:ring-red-500 focus:border-red-500'
-                          : 'border-slate-300 focus:ring-teal-500 focus:border-teal-500'
+                          : 'border-slate-300 focus:ring-blue-500 focus:border-blue-500'
                       )}
                     />
                     {formErrors.customCategory && (
@@ -1784,7 +1767,7 @@ function DocumentationManagerContent() {
                         'w-full text-xs rounded-lg border py-2 px-3 focus:outline-none focus:ring-2 bg-white text-slate-900',
                         isDuplicateDocVersion || formErrors.documentNumber
                           ? 'border-red-500 focus:ring-red-500 focus:border-red-500'
-                          : 'border-slate-300 focus:ring-teal-500 focus:border-teal-500'
+                          : 'border-slate-300 focus:ring-blue-500 focus:border-blue-500'
                       )}
                     />
                     {formErrors.documentNumber && (
@@ -1813,7 +1796,7 @@ function DocumentationManagerContent() {
                         'w-full text-xs rounded-lg border py-2 px-3 focus:outline-none focus:ring-2 bg-white text-slate-900',
                         isDuplicateDocVersion || formErrors.versionNumber
                           ? 'border-red-500 focus:ring-red-500 focus:border-red-500'
-                          : 'border-slate-300 focus:ring-teal-500 focus:border-teal-500'
+                          : 'border-slate-300 focus:ring-blue-500 focus:border-blue-500'
                       )}
                     />
                     {formErrors.versionNumber && (
@@ -1852,7 +1835,7 @@ function DocumentationManagerContent() {
                     'w-full text-xs rounded-lg border py-2 px-3 focus:outline-none focus:ring-2 bg-white text-slate-900',
                     formErrors.docTitle
                       ? 'border-red-500 focus:ring-red-500 focus:border-red-500'
-                      : 'border-slate-300 focus:ring-teal-500 focus:border-teal-500'
+                      : 'border-slate-300 focus:ring-blue-500 focus:border-blue-500'
                   )}
                 />
                 {formErrors.docTitle && (
@@ -1875,13 +1858,13 @@ function DocumentationManagerContent() {
                 />
 
                 {selectedFile ? (
-                  <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-teal-300 bg-teal-50/50">
+                  <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-blue-300 bg-blue-50/50">
                     <div
                       onClick={() => fileInputRef.current?.click()}
                       className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer"
                       title="Click to replace selected file"
                     >
-                      <div className="w-9 h-9 rounded-lg bg-teal-600 text-white flex items-center justify-center shrink-0">
+                      <div className="w-9 h-9 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0">
                         <FileText className="w-4 h-4" />
                       </div>
                       <div className="min-w-0 flex-1">
@@ -1919,18 +1902,18 @@ function DocumentationManagerContent() {
                       'border-2 border-dashed rounded-xl p-4 text-center cursor-pointer transition-colors focus:outline-none',
                       formErrors.selectedFile
                         ? 'border-red-500 bg-red-50/30 hover:border-red-600'
-                        : 'border-slate-300 hover:border-teal-400 bg-slate-50/50 hover:bg-teal-50/20'
+                        : 'border-slate-300 hover:border-blue-400 bg-slate-50/50 hover:bg-blue-50/20'
                     )}
                   >
                     <div className="flex flex-col items-center justify-center space-y-1.5">
-                      <div className="w-10 h-10 rounded-full bg-teal-50 text-teal-600 flex items-center justify-center">
+                      <div className="w-10 h-10 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center">
                         <FileText className="w-5 h-5" />
                       </div>
                       <div>
                         <p className="text-xs font-medium text-slate-700">
                           Click to browse or drop any document file here
                         </p>
-                        <p className="text-[10px] text-teal-600 font-medium mt-0.5">
+                        <p className="text-[10px] text-blue-600 font-medium mt-0.5">
                           All formats supported (Word, PDF, Excel, Text, Images) • Up to 100MB
                         </p>
                       </div>
@@ -2026,28 +2009,6 @@ function DocumentationManagerContent() {
                 )}
               </div>
 
-              {/* Submit Button */}
-              <button
-                type="submit"
-                disabled={!canUpload || uploadMutation.isPending}
-                className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-medium text-xs shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-              >
-                {uploadMutation.isPending ? (
-                  <>
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                    <span>Uploading Document...</span>
-                  </>
-                ) : (
-                  <>
-                    <UploadCloud className="w-4 h-4" />
-                    <span>
-                      {activeProduct?.currentDocument
-                        ? `Upload Revision (v${activeProduct.currentDocument.version + 1}.0)`
-                        : 'Upload Document'}
-                    </span>
-                  </>
-                )}
-              </button>
             </form>
           </div>
         </Modal>
@@ -2088,129 +2049,6 @@ function DocumentationManagerContent() {
           }}
         />
 
-        {bulkModalOpen && (
-          <Modal
-            isOpen={bulkModalOpen}
-            onClose={() => setBulkModalOpen(false)}
-            title="Bulk Master Documentation Upload"
-            subtitle="Upload up to 50 STPs, Specifications, Calculation Sheets, or COA templates in one batch"
-            maxWidth="lg"
-          >
-            <div className="space-y-4 text-xs">
-              {bulkResultMsg && (
-                <div
-                  className={cn(
-                    'p-3 rounded-xl border font-semibold',
-                    bulkResultMsg.type === 'success'
-                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                      : 'bg-rose-50 border-rose-200 text-rose-800'
-                  )}
-                >
-                  {bulkResultMsg.text}
-                </div>
-              )}
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Target Laboratory</label>
-                  <select
-                    value={bulkLab}
-                    disabled={isLabRestricted}
-                    onChange={(e) => setBulkLab(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold"
-                  >
-                    {(!isLabRestricted || userLabAccess === 'GENERAL') && <option value="GENERAL">General Lab</option>}
-                    {(!isLabRestricted || userLabAccess === 'PENICILLIN') && <option value="PENICILLIN">Penicillin Lab</option>}
-                    {(!isLabRestricted || userLabAccess === 'CEPHALOSPORIN') && <option value="CEPHALOSPORIN">Cephalosporin Lab</option>}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Document Category</label>
-                  <select
-                    value={bulkDocType}
-                    onChange={(e) => setBulkDocType(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold"
-                  >
-                    <option value="CALC_SHEET">Master Calculation Sheets (Excel / Word)</option>
-                    <option value="ATM">Master ATM (STP / Method)</option>
-                    <option value="Specification">Finished Product Specification</option>
-                    <option value="COA Format">COA Format</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">
-                  Select Files (Filename becomes Product Title automatically)
-                </label>
-                <input
-                  type="file"
-                  multiple
-                  accept={
-                    bulkDocType === 'CALC_SHEET'
-                      ? '.xlsx,.xlsm,.xls,.docx,.doc'
-                      : '*/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,image/*'
-                  }
-                  onChange={(e) => setBulkFiles(Array.from(e.target.files || []))}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50"
-                />
-                {bulkDocType === 'CALC_SHEET' && (
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    Both Excel (.xlsx, .xlsm, .xls) and Word (.docx, .doc) calculation sheets are supported.
-                  </p>
-                )}
-                {bulkFiles.length > 0 && (
-                  <p className="text-[11px] text-teal-700 font-semibold mt-1">
-                    {bulkFiles.length} file(s) selected for upload.
-                  </p>
-                )}
-              </div>
-
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setBulkModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 font-semibold cursor-pointer"
-                >
-                  Close
-                </button>
-                <button
-                  type="button"
-                  disabled={isBulkUploading || bulkFiles.length === 0}
-                  onClick={async () => {
-                    setIsBulkUploading(true);
-                    setBulkResultMsg(null);
-                    try {
-                      const fd = new FormData();
-                      fd.append('laboratory', bulkLab);
-                      fd.append('docType', bulkDocType);
-                      for (const f of bulkFiles) fd.append('files', f);
-                      const res = await productService.bulkUpload(fd);
-                      setBulkResultMsg({
-                        type: 'success',
-                        text: `Successfully uploaded ${res.uploadedCount || bulkFiles.length} master document(s).`,
-                      });
-                      setBulkFiles([]);
-                      queryClient.invalidateQueries({ queryKey: ['products'] });
-                      queryClient.invalidateQueries({ queryKey: ['products-paginated'] });
-                    } catch (err: any) {
-                      setBulkResultMsg({
-                        type: 'error',
-                        text: err?.message || 'Bulk upload failed.',
-                      });
-                    } finally {
-                      setIsBulkUploading(false);
-                    }
-                  }}
-                  className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white font-bold cursor-pointer"
-                >
-                  {isBulkUploading ? 'Uploading...' : `Upload ${bulkFiles.length || ''} File(s)`}
-                </button>
-              </div>
-            </div>
-          </Modal>
-        )}
       </div>
     </RoleRouteGuard>
   );

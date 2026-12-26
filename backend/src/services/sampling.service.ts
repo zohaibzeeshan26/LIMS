@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { prisma } from '../config/prisma';
 import { AppError } from '../middlewares/error.middleware';
 import { isAssignedOnlyRole } from '../config/rbac';
@@ -886,6 +887,46 @@ export class SamplingService {
           ],
         },
         select: { id: true },
+      });
+    }
+
+    if (!matchedProduct && productSearchName) {
+      const labDisplayName =
+        laboratoryType === 'CEPHALOSPORIN'
+          ? 'Cephalosporin Lab'
+          : laboratoryType === 'PENICILLIN'
+          ? 'Penicillin Lab'
+          : 'General Lab';
+      const inferredCategory = createDto.productCategory
+        ? String(createDto.productCategory).trim().toUpperCase()
+        : createDto.section === 'formulation'
+        ? 'FORMULATION'
+        : 'API';
+
+      matchedProduct = await prisma.product.create({
+        data: {
+          id: randomUUID(),
+          brandName: productSearchName,
+          genericName: productSearchName,
+          dosageForm: stageTypeVal || 'Sample',
+          strength: createDto.eNumber ? String(createDto.eNumber).trim() : '—',
+          packSize: '—',
+          laboratory: laboratoryType,
+          labName: labDisplayName,
+          atmCode: 'PENDING',
+          version: '1.0',
+          status: 'ACTIVE',
+          specs: createDto.specification ? String(createDto.specification).trim() : 'USP / BP',
+          description: `Auto-created from Sample Registration (${sampleCode})`,
+          masterCatalogProductId,
+          productCategory: inferredCategory,
+        },
+        select: { id: true },
+      });
+    } else if (matchedProduct) {
+      await prisma.product.update({
+        where: { id: matchedProduct.id },
+        data: { updatedAt: new Date() },
       });
     }
 
