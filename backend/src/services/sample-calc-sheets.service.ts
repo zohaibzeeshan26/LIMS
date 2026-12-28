@@ -5,6 +5,7 @@ import { AppError } from '../middlewares/error.middleware';
 import { getSampleExecutionDir, sanitizeSegment } from '../config/storage';
 import { excelSheetService } from './excel-sheet.service';
 import { renderDocumentToHtml } from './document-viewer.service';
+import { wordSheetService } from './word-sheet.service';
 
 const WORD_EXTS = new Set(['.docx', '.doc']);
 const EXCEL_EXTS = new Set(['.xlsx', '.xlsm', '.xls']);
@@ -224,6 +225,31 @@ export class SampleCalcSheetsService {
     this.assertLabScope(user, sheet.laboratoryType);
 
     const ext = getCalcSheetExtension(sheet.sampleFilePath, sheet.originalFileName);
+    if (ext === '.docx') {
+      if (!sheet.sampleFilePath || !fs.existsSync(sheet.sampleFilePath)) {
+        throw new AppError(`Calculation sheet file not found on disk: ${sheet.originalFileName}`, 404);
+      }
+      const savedRows = await prisma.sampleWordCellValue.findMany({
+        where: { sheetId: sheet.id },
+        select: { cellId: true, value: true },
+      });
+      const cellValues: Record<string, string> = {};
+      for (const r of savedRows) {
+        cellValues[r.cellId] = r.value;
+      }
+      const wordDoc = await wordSheetService.parseDocx(sheet.sampleFilePath, cellValues);
+      return {
+        sheet,
+        workbook: {
+          fileType: 'word' as const,
+          fileName: sheet.originalFileName,
+          wordDoc,
+          cellValues,
+          sheets: [],
+        },
+      };
+    }
+
     if (WORD_EXTS.has(ext)) {
       if (!sheet.sampleFilePath || !fs.existsSync(sheet.sampleFilePath)) {
         throw new AppError(`Calculation sheet file not found on disk: ${sheet.originalFileName}`, 404);
@@ -231,10 +257,7 @@ export class SampleCalcSheetsService {
       const wordHtml = await renderDocumentToHtml({
         filePath: sheet.sampleFilePath,
         fileName: sheet.originalFileName || path.basename(sheet.sampleFilePath),
-        mimeType:
-          ext === '.docx'
-            ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-            : 'application/msword',
+        mimeType: 'application/msword',
         downloadUrl: `/api/v1/sample-calc-sheets/sheet/${sheet.id}/file?download=true`,
         title: sheet.testTitle,
         productName: sheet.sample?.nomenclature || sheet.sample?.materialName || 'Calculation Sheet',
@@ -277,12 +300,27 @@ export class SampleCalcSheetsService {
         ? 'application/vnd.ms-excel'
         : 'application/octet-stream';
     const stat = fs.statSync(sheet.sampleFilePath);
+    let buffer: Buffer | undefined;
+    if (ext === '.docx') {
+      const savedRows = await prisma.sampleWordCellValue.findMany({
+        where: { sheetId: sheet.id },
+        select: { cellId: true, value: true },
+      });
+      if (savedRows.length > 0) {
+        const cellValues: Record<string, string> = {};
+        for (const r of savedRows) {
+          cellValues[r.cellId] = r.value;
+        }
+        buffer = await wordSheetService.mergeValuesIntoDocxBuffer(sheet.sampleFilePath, cellValues);
+      }
+    }
     return {
       sheet,
       filePath: sheet.sampleFilePath,
       fileName: sheet.originalFileName || path.basename(sheet.sampleFilePath),
-      fileSize: stat.size,
+      fileSize: buffer ? buffer.length : stat.size,
       mimeType,
+      buffer,
     };
   }
 
@@ -343,7 +381,48 @@ export class SampleCalcSheetsService {
     });
   }
 
-  async saveSheetDraft(sheetId: string, updates: any[], user: any) {
+  private async persistWordCellUpdates(sheet: any, updates: any, userId: string) {
+    const entries: Array<{ cellId: string; value: string }> = [];
+    if (Array.isArray(updates)) {
+      for (const item of updates) {
+        if (item && typeof item.cellId === 'string') {
+          entries.push({ cellId: item.cellId, value: String(item.value ?? '') });
+        }
+      }
+    } else if (updates && typeof updates === 'object') {
+      for (const [cellId, value] of Object.entries(updates)) {
+        entries.push({ cellId, value: String(value ?? '') });
+      }
+    }
+    if (entries.length === 0) return;
+
+    await prisma.$transaction(
+      entries.map((entry) =>
+        prisma.sampleWordCellValue.upsert({
+          where: {
+            sheetId_cellId: {
+              sheetId: sheet.id,
+              cellId: entry.cellId,
+            },
+          },
+          create: {
+            sheetId: sheet.id,
+            sampleId: sheet.sampleId,
+            documentId: sheet.templateId || null,
+            cellId: entry.cellId,
+            value: entry.value,
+            updatedById: userId,
+          },
+          update: {
+            value: entry.value,
+            updatedById: userId,
+          },
+        })
+      )
+    );
+  }
+
+  async saveSheetDraft(sheetId: string, updates: any, user: any) {
     const sheet = await prisma.sampleCalculationSheet.findUnique({ where: { id: sheetId } });
     if (!sheet) throw new AppError('Calculation sheet not found', 404);
     this.assertLabScope(user, sheet.laboratoryType);
@@ -353,7 +432,9 @@ export class SampleCalcSheetsService {
     }
 
     const ext = getCalcSheetExtension(sheet.sampleFilePath, sheet.originalFileName);
-    if (!WORD_EXTS.has(ext) && ext !== '.xls' && Array.isArray(updates) && updates.length > 0) {
+    if (ext === '.docx') {
+      await this.persistWordCellUpdates(sheet, updates, user.id);
+    } else if (!WORD_EXTS.has(ext) && ext !== '.xls' && Array.isArray(updates) && updates.length > 0) {
       await excelSheetService.writeWorkbookUpdates(sheet.sampleFilePath, updates);
     }
 
@@ -367,7 +448,7 @@ export class SampleCalcSheetsService {
     });
   }
 
-  async submitSheet(sheetId: string, updates: any[] | undefined, user: any) {
+  async submitSheet(sheetId: string, updates: any | undefined, user: any) {
     const sheet = await prisma.sampleCalculationSheet.findUnique({
       where: { id: sheetId },
       include: { sample: true },
@@ -380,7 +461,9 @@ export class SampleCalcSheetsService {
     }
 
     const ext = getCalcSheetExtension(sheet.sampleFilePath, sheet.originalFileName);
-    if (!WORD_EXTS.has(ext) && ext !== '.xls' && Array.isArray(updates) && updates.length > 0) {
+    if (ext === '.docx') {
+      await this.persistWordCellUpdates(sheet, updates, user.id);
+    } else if (!WORD_EXTS.has(ext) && ext !== '.xls' && Array.isArray(updates) && updates.length > 0) {
       await excelSheetService.writeWorkbookUpdates(sheet.sampleFilePath, updates);
     }
 

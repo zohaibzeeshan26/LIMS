@@ -646,6 +646,7 @@ model ProductDocument {
   product          Product                  @relation(fields: [productId], references: [id], onDelete: Cascade)
   uploadedBy       User?                    @relation("UploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)
   sampleCalcSheets SampleCalculationSheet[]
+  atmEditRequests  AtmEditRequest[]
 
   @@index([productId])
   @@index([productId, isCurrent])
@@ -659,6 +660,29 @@ model ProductDocument {
   @@index([createdAt])
   @@index([updatedAt])
   @@map("product_documents")
+}
+
+model AtmEditRequest {
+  id              String    @id @default(uuid())
+  documentId      String    @map("document_id")
+  requestedBy     String    @map("requested_by")
+  requestedByName String?   @map("requested_by_name")
+  reason          String
+  status          String    @default("PENDING") // PENDING | APPROVED | REJECTED | COMPLETED
+  reviewedBy      String?   @map("reviewed_by")
+  reviewedByName  String?   @map("reviewed_by_name")
+  reviewedAt      DateTime? @map("reviewed_at")
+  rejectionReason String?   @map("rejection_reason")
+  completedAt     DateTime? @map("completed_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  document ProductDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([documentId, status])
+  @@index([requestedBy, status])
+  @@index([status, createdAt])
+  @@map("atm_edit_requests")
 }
 
 model CalculationExecution {
@@ -715,13 +739,33 @@ model SampleCalculationSheet {
   createdAt        DateTime       @default(now()) @map("created_at")
   updatedAt        DateTime       @updatedAt @map("updated_at")
 
-  sample   Sample           @relation(fields: [sampleId], references: [id], onDelete: Cascade)
-  template ProductDocument? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  sample         Sample                  @relation(fields: [sampleId], references: [id], onDelete: Cascade)
+  template       ProductDocument?        @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  wordCellValues SampleWordCellValue[]
 
   @@index([sampleId])
   @@index([laboratoryType, status])
   @@index([createdAt])
   @@map("sample_calculation_sheets")
+}
+
+model SampleWordCellValue {
+  id          String   @id @default(uuid())
+  sheetId     String   @map("sheet_id")
+  sampleId    String   @map("sample_id")
+  documentId  String?  @map("document_id")
+  cellId      String   @map("cell_id")
+  value       String   @default("")
+  updatedById String?  @map("updated_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  sheet SampleCalculationSheet @relation(fields: [sheetId], references: [id], onDelete: Cascade)
+
+  @@unique([sheetId, cellId])
+  @@index([sampleId])
+  @@index([documentId])
+  @@map("sample_word_cell_values")
 }
 
 model UserPermission {

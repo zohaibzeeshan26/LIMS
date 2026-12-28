@@ -35,6 +35,8 @@ export interface ParsedWorkbookPayload {
   readOnlyWorkbook?: boolean;
   fileName?: string;
   wordHtml?: string;
+  wordDoc?: any;
+  cellValues?: Record<string, string>;
   sheets: ParsedWorksheet[];
 }
 

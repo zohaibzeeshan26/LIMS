@@ -4,6 +4,7 @@ import React, { useState, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Product, ProductDocument } from '@/types/lims';
 import { productService } from '@/services/product.service';
+import { atmService } from '@/services/atm.service';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/lib/utils';
 import { matchesDateRangeFilter } from '@/lib/date';
@@ -34,6 +35,8 @@ import {
   ChevronRight,
   Printer,
   Search,
+  Edit3,
+  Lock,
 } from 'lucide-react';
 
 export interface DocumentCategoryConfig {
@@ -180,6 +183,31 @@ export function ProductFolderViewerModal({
   const [deleteReasonInput, setDeleteReasonInput] = useState<string>('');
   const [isSubmittingDeleteRequest, setIsSubmittingDeleteRequest] = useState<boolean>(false);
   const [actionNotice, setActionNotice] = useState<{ type: 'success' | 'info' | 'error'; message: string } | null>(null);
+
+  // ATM Edit Request & Replace modal state
+  const [requestAtmEditOpen, setRequestAtmEditOpen] = useState(false);
+  const [atmEditReason, setAtmEditReason] = useState('');
+  const [isSubmittingAtmRequest, setIsSubmittingAtmRequest] = useState(false);
+  const [replaceAtmOpen, setReplaceAtmOpen] = useState(false);
+  const [replaceAtmFile, setReplaceAtmFile] = useState<File | null>(null);
+  const [replaceAtmVersion, setReplaceAtmVersion] = useState('');
+  const [replaceAtmNotes, setReplaceAtmNotes] = useState('');
+  const [isReplacingAtm, setIsReplacingAtm] = useState(false);
+
+  const isActiveDocAtm = Boolean(
+    activeViewingDoc &&
+      (((activeViewingDoc as any).docType || '').toUpperCase() === 'ATM' ||
+        (activeViewingDoc.category || '').toUpperCase().includes('ATM'))
+  );
+
+  const {
+    data: atmEditStatus,
+    refetch: refetchAtmEditStatus,
+  } = useQuery({
+    queryKey: ['atm-edit-status', activeViewingDoc?.id],
+    queryFn: () => atmService.getEditStatus(activeViewingDoc!.id),
+    enabled: Boolean(isOpen && activeViewingDoc && isActiveDocAtm),
+  });
 
   // In-modal direct upload state
   const [isUploadingInModal, setIsUploadingInModal] = useState<boolean>(false);
@@ -1218,6 +1246,45 @@ export function ProductFolderViewerModal({
                     <ExternalLink className="w-3.5 h-3.5 text-teal-600" />
                     <span>New Tab</span>
                   </a>
+                  {isActiveDocAtm && atmEditStatus && (
+                    atmEditStatus.canDirectEdit || (atmEditStatus.canRequestEdit && atmEditStatus.activeRequest?.status === 'APPROVED') ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReplaceAtmFile(null);
+                          setReplaceAtmVersion('');
+                          setReplaceAtmNotes('');
+                          setReplaceAtmOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-2xs transition-colors cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>Edit / Replace ATM</span>
+                      </button>
+                    ) : atmEditStatus.canRequestEdit && atmEditStatus.activeRequest?.status === 'PENDING' ? (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 border border-amber-200 text-amber-800 cursor-not-allowed">
+                        <Clock className="w-3.5 h-3.5" />
+                        <span>Edit Request Pending (Waiting for Super Admin)</span>
+                      </span>
+                    ) : atmEditStatus.canRequestEdit ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAtmEditReason('');
+                          setRequestAtmEditOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-2xs transition-colors cursor-pointer"
+                      >
+                        <Lock className="w-3.5 h-3.5" />
+                        <span>Request Edit Access</span>
+                      </button>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 border border-slate-200 text-slate-600">
+                        <Lock className="w-3.5 h-3.5" />
+                        <span>Read-Only ATM</span>
+                      </span>
+                    )
+                  )}
                   <a
                     href={productService.getDocumentDownloadUrl(activeViewingDoc.id)}
                     target="_blank"
@@ -1798,6 +1865,184 @@ export function ProductFolderViewerModal({
                     <span>Submit to Admin for Approval</span>
                   </>
                 )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Request ATM Edit Access Modal (Documentation Manager -> Super Admin) */}
+      {requestAtmEditOpen && activeViewingDoc && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <Lock className="w-4 h-4 text-amber-600" />
+                <span>Request ATM Edit Access</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setRequestAtmEditOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="text-xs text-slate-600 space-y-1">
+              <p>
+                ATM File: <strong className="text-slate-900">{activeViewingDoc.fileName}</strong>
+              </p>
+              <p>Super Admin approval is required before replacing this ATM.</p>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Reason for Change <span className="text-rose-500">*</span>
+              </label>
+              <textarea
+                rows={3}
+                value={atmEditReason}
+                onChange={(e) => setAtmEditReason(e.target.value)}
+                placeholder="Explain why this ATM file needs to be edited/replaced..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                disabled={isSubmittingAtmRequest}
+                onClick={() => setRequestAtmEditOpen(false)}
+                className="px-3.5 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isSubmittingAtmRequest || !atmEditReason.trim()}
+                onClick={async () => {
+                  setIsSubmittingAtmRequest(true);
+                  try {
+                    await atmService.requestEdit(activeViewingDoc.id, atmEditReason.trim());
+                    setRequestAtmEditOpen(false);
+                    setActionNotice({
+                      type: 'success',
+                      message: 'ATM edit request submitted to Super Admin for approval.',
+                    });
+                    await refetchAtmEditStatus();
+                  } catch (err: any) {
+                    setActionNotice({
+                      type: 'error',
+                      message: err?.message || 'Failed to submit ATM edit request.',
+                    });
+                  } finally {
+                    setIsSubmittingAtmRequest(false);
+                  }
+                }}
+                className="px-4 py-1.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white cursor-pointer disabled:opacity-50"
+              >
+                {isSubmittingAtmRequest ? 'Submitting...' : 'Submit Request'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit / Replace ATM Modal (Super Admin or Approved Documentation Manager) */}
+      {replaceAtmOpen && activeViewingDoc && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <Edit3 className="w-4 h-4 text-blue-600" />
+                <span>Edit / Replace ATM Document</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setReplaceAtmOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="text-xs text-slate-600">
+              Current ATM: <strong className="text-slate-900">{activeViewingDoc.fileName}</strong>
+            </div>
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Select Updated ATM File (.pdf / .docx) <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="file"
+                  accept=".pdf,.docx,.doc"
+                  onChange={(e) => setReplaceAtmFile(e.target.files?.[0] || null)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">New Version (Optional)</label>
+                <input
+                  type="text"
+                  value={replaceAtmVersion}
+                  onChange={(e) => setReplaceAtmVersion(e.target.value)}
+                  placeholder="e.g., v2.0"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Change Summary</label>
+                <input
+                  type="text"
+                  value={replaceAtmNotes}
+                  onChange={(e) => setReplaceAtmNotes(e.target.value)}
+                  placeholder="Brief note on ATM update"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                disabled={isReplacingAtm}
+                onClick={() => setReplaceAtmOpen(false)}
+                className="px-3.5 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isReplacingAtm || !replaceAtmFile}
+                onClick={async () => {
+                  if (!replaceAtmFile) return;
+                  setIsReplacingAtm(true);
+                  try {
+                    const fd = new FormData();
+                    fd.append('file', replaceAtmFile);
+                    if (replaceAtmVersion.trim()) fd.append('versionNumber', replaceAtmVersion.trim());
+                    if (replaceAtmNotes.trim()) fd.append('versionNotes', replaceAtmNotes.trim());
+                    const res = await atmService.replaceAtmDocument(activeViewingDoc.id, fd);
+                    setReplaceAtmOpen(false);
+                    setActionNotice({
+                      type: 'success',
+                      message: res.message || 'ATM file replaced successfully.',
+                    });
+                    if (res.document) {
+                      setActiveViewingDoc(res.document);
+                    }
+                    await refetch();
+                    await refetchAtmEditStatus();
+                    onDocumentUploaded?.();
+                  } catch (err: any) {
+                    setActionNotice({
+                      type: 'error',
+                      message: err?.message || 'Failed to replace ATM document.',
+                    });
+                  } finally {
+                    setIsReplacingAtm(false);
+                  }
+                }}
+                className="px-4 py-1.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white cursor-pointer disabled:opacity-50"
+              >
+                {isReplacingAtm ? 'Uploading...' : 'Upload & Lock ATM'}
               </button>
             </div>
           </div>

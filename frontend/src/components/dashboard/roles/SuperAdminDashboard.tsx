@@ -57,6 +57,7 @@ import { formatDateTime } from '@/lib/date';
 import { Role, User, LaboratoryAccess } from '@/types/lims';
 import { NewSampleModal } from '@/components/samples/NewSampleModal';
 import { PendingDocumentDeletionsCard } from '@/components/dashboard/PendingDocumentDeletionsCard';
+import { PendingAtmEditRequestsCard } from '@/components/dashboard/PendingAtmEditRequestsCard';
 
 interface SystemSettingsState {
   electronicSignatureEnforced: boolean;
@@ -723,8 +724,9 @@ export function SuperAdminDashboard({ dateFilter = 'ALL', onSelectDateFilter }: 
       {/* ================= TAB 1: COMMAND OVERVIEW & MODULE LAUNCHPAD ================= */}
       {adminTab === 'overview' && (
         <div className="space-y-3.5 sm:space-y-4">
-          {/* Pending Document Deletion Requests (Admin Approval Gate) */}
+          {/* Pending Document Deletion Requests & ATM Edit Requests (Admin Approval Gate) */}
           <PendingDocumentDeletionsCard />
+          <PendingAtmEditRequestsCard />
 
           {/* Key System Metrics */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

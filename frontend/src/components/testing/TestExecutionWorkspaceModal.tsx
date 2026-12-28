@@ -15,6 +15,7 @@ import {
   UploadCloud,
   Save,
   Send,
+  Edit3,
 } from 'lucide-react';
 import {
   ParsedWorkbookPayload,
@@ -25,6 +26,7 @@ import {
 } from '@/services/sample-calc-sheets.service';
 import { productService } from '@/services/product.service';
 import { ExcelSheetEditor } from './ExcelSheetEditor';
+import { WordSheetEditor } from './WordSheetEditor';
 import { cn } from '@/lib/utils';
 
 interface TestExecutionWorkspaceModalProps {
@@ -70,6 +72,9 @@ export function TestExecutionWorkspaceModal({
   const [isUploadingSheetFile, setIsUploadingSheetFile] = useState(false);
   const [isReviewAction, setIsReviewAction] = useState(false);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [wordCellValues, setWordCellValues] = useState<Record<string, string>>({});
+  const [savedWordCellValues, setSavedWordCellValues] = useState<Record<string, string>>({});
+  const [isWordEditing, setIsWordEditing] = useState(false);
   const sheetUploadInputRef = useRef<HTMLInputElement | null>(null);
 
   const upperRole = String(userRole || '').toUpperCase();
@@ -105,6 +110,7 @@ export function TestExecutionWorkspaceModal({
       setWorkbook(null);
       setSelectedSheet(null);
       setShowAtmSplit(false);
+      setIsWordEditing(false);
       loadWorkspace(sampleId);
     }
   }, [isOpen, sampleId]);
@@ -113,9 +119,11 @@ export function TestExecutionWorkspaceModal({
     if (!isOpen || !selectedSheetId) {
       setWorkbook(null);
       setSelectedSheet(null);
+      setIsWordEditing(false);
       return;
     }
     let cancelled = false;
+    setIsWordEditing(false);
     setLoadingSheet(true);
     sampleCalcSheetsService
       .getSheetWorkbook(selectedSheetId)
@@ -123,6 +131,9 @@ export function TestExecutionWorkspaceModal({
         if (!cancelled) {
           setSelectedSheet(res.sheet);
           setWorkbook(res.workbook);
+          const vals = res.workbook?.cellValues || {};
+          setWordCellValues(vals);
+          setSavedWordCellValues(vals);
         }
       })
       .catch((err: any) => {
@@ -153,6 +164,9 @@ export function TestExecutionWorkspaceModal({
       const wbRes = await sampleCalcSheetsService.getSheetWorkbook(selectedSheetId);
       setSelectedSheet(wbRes.sheet);
       setWorkbook(wbRes.workbook);
+      const vals = wbRes.workbook?.cellValues || {};
+      setWordCellValues(vals);
+      setSavedWordCellValues(vals);
       if (workspace) {
         setWorkspace({
           ...workspace,
@@ -177,6 +191,10 @@ export function TestExecutionWorkspaceModal({
       const wbRes = await sampleCalcSheetsService.getSheetWorkbook(selectedSheetId);
       setSelectedSheet(wbRes.sheet);
       setWorkbook(wbRes.workbook);
+      const vals = wbRes.workbook?.cellValues || {};
+      setWordCellValues(vals);
+      setSavedWordCellValues(vals);
+      setIsWordEditing(false);
       if (workspace) {
         setWorkspace({
           ...workspace,
@@ -270,6 +288,7 @@ export function TestExecutionWorkspaceModal({
       const wbRes = await sampleCalcSheetsService.getSheetWorkbook(selectedSheetId);
       setSelectedSheet(wbRes.sheet);
       setWorkbook(wbRes.workbook);
+      setWordCellValues(wbRes.workbook?.cellValues || {});
       if (workspace) {
         setWorkspace({
           ...workspace,
@@ -558,42 +577,115 @@ export function TestExecutionWorkspaceModal({
                       )}
                       {!sheetReadOnly && (
                         <>
-                          <button
-                            type="button"
-                            disabled={isUploadingSheetFile || isSaving || isSubmitting}
-                            onClick={() => sheetUploadInputRef.current?.click()}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
-                          >
-                            <UploadCloud className="w-3.5 h-3.5" />
-                            <span>{isUploadingSheetFile ? 'Uploading...' : 'Upload Filled Word / Excel'}</span>
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isSaving || isSubmitting || isUploadingSheetFile}
-                            onClick={() => handleSaveDraft([])}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
-                          >
-                            <Save className="w-3.5 h-3.5 text-teal-600" />
-                            <span>{isSaving ? 'Saving...' : 'Save Draft'}</span>
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isSaving || isSubmitting || isUploadingSheetFile}
-                            onClick={() => handleSubmitSheet([])}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
-                          >
-                            <Send className="w-3.5 h-3.5" />
-                            <span>{isSubmitting ? 'Submitting...' : 'Submit Sheet'}</span>
-                          </button>
+                          {workbook.wordDoc ? (
+                            isWordEditing ? (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={isSaving || isSubmitting || isUploadingSheetFile}
+                                  onClick={() => {
+                                    const payload = Object.entries(wordCellValues).map(
+                                      ([cellId, value]) => ({ cellId, value })
+                                    ) as any;
+                                    handleSaveDraft(payload);
+                                  }}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                                >
+                                  <Save className="w-3.5 h-3.5 text-blue-600" />
+                                  <span>{isSaving ? 'Saving...' : 'Save Draft'}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isSaving || isSubmitting || isUploadingSheetFile}
+                                  onClick={() => {
+                                    const payload = Object.entries(wordCellValues).map(
+                                      ([cellId, value]) => ({ cellId, value })
+                                    ) as any;
+                                    handleSubmitSheet(payload);
+                                  }}
+                                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                                >
+                                  <Send className="w-3.5 h-3.5" />
+                                  <span>{isSubmitting ? 'Submitting...' : 'Submit'}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isSaving || isSubmitting || isUploadingSheetFile}
+                                  onClick={() => {
+                                    setWordCellValues(savedWordCellValues);
+                                    setIsWordEditing(false);
+                                  }}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-rose-50 border border-slate-300 hover:border-rose-300 text-slate-700 hover:text-rose-700 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                  <span>Cancel</span>
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={isUploadingSheetFile || isSaving || isSubmitting}
+                                onClick={() => setIsWordEditing(true)}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                                <span>Edit File</span>
+                              </button>
+                            )
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                disabled={isUploadingSheetFile || isSaving || isSubmitting}
+                                onClick={() => sheetUploadInputRef.current?.click()}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                <UploadCloud className="w-3.5 h-3.5" />
+                                <span>{isUploadingSheetFile ? 'Uploading...' : 'Upload Filled Word / Excel'}</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isSaving || isSubmitting || isUploadingSheetFile}
+                                onClick={() => handleSaveDraft([])}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                <Save className="w-3.5 h-3.5 text-teal-600" />
+                                <span>{isSaving ? 'Saving...' : 'Save Draft'}</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isSaving || isSubmitting || isUploadingSheetFile}
+                                onClick={() => handleSubmitSheet([])}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                <Send className="w-3.5 h-3.5" />
+                                <span>{isSubmitting ? 'Submitting...' : 'Submit for Approval'}</span>
+                              </button>
+                            </>
+                          )}
                         </>
                       )}
                     </div>
                   </div>
-                  <iframe
-                    srcDoc={workbook.wordHtml || '<p style="padding:24px;font-family:sans-serif;">No preview available.</p>'}
-                    className="w-full flex-1 border-0 bg-white"
-                    title={workbook.fileName || 'Word Calculation Sheet'}
-                  />
+                  {workbook.wordDoc ? (
+                    <div className="flex-1 overflow-auto bg-slate-100 p-4">
+                      <WordSheetEditor
+                        wordDoc={workbook.wordDoc}
+                        values={wordCellValues}
+                        onChangeCell={(cellId, val) =>
+                          setWordCellValues((prev) => ({ ...prev, [cellId]: val }))
+                        }
+                        isLocked={sheetReadOnly || !isWordEditing}
+                        isFinalLocked={sheetReadOnly}
+                      />
+                    </div>
+                  ) : (
+                    <iframe
+                      srcDoc={workbook.wordHtml || '<p style="padding:24px;font-family:sans-serif;">No preview available.</p>'}
+                      className="w-full flex-1 border-0 bg-white"
+                      title={workbook.fileName || 'Word Calculation Sheet'}
+                    />
+                  )}
                 </div>
               ) : workbook ? (
                 <ExcelSheetEditor

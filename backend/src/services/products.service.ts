@@ -554,6 +554,7 @@ export class ProductsService {
     isActive?: boolean;
     file: Express.Multer.File;
     user: any;
+    bypassAtmApprovalCheck?: boolean;
   }) {
     if (!data.file) {
       throw new AppError('Document file is required', 400);
@@ -689,6 +690,42 @@ export class ProductsService {
         ? 'ATM'
         : null;
 
+    // Enforce 2-step ATM Edit Approval when replacing an existing active ATM
+    let approvedAtmEditReqId: string | null = null;
+    if (normalizedDocType === 'ATM' && !data.bypassAtmApprovalCheck) {
+      const existingAtm = (product.documents || []).find(
+        (d: any) =>
+          d.isCurrent &&
+          d.isActive !== false &&
+          (String(d.docType || '').toUpperCase() === 'ATM' ||
+            String(d.category || '').toUpperCase().includes('ATM'))
+      );
+      if (existingAtm) {
+        const uploaderRole = String(data.user?.role || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
+        if (uploaderRole !== 'SUPER_ADMIN' && uploaderRole !== 'ADMIN') {
+          if (uploaderRole === 'DOCUMENTATION_MANAGER') {
+            const approvedReq = await prisma.atmEditRequest.findFirst({
+              where: {
+                documentId: existingAtm.id,
+                requestedBy: data.user?.id,
+                status: 'APPROVED',
+              },
+              orderBy: { reviewedAt: 'desc' },
+            });
+            if (!approvedReq) {
+              throw new AppError(
+                'ATM files are strictly read-only. You must request and receive Super Admin approval before replacing this ATM.',
+                403
+              );
+            }
+            approvedAtmEditReqId = approvedReq.id;
+          } else {
+            throw new AppError('Access denied: ATM files are strictly read-only for your role.', 403);
+          }
+        }
+      }
+    }
+
     // Move uploaded file to structured LIMS_STORAGE_ROOT master template directory when ATM or CALC_SHEET
     let storedFilePath = data.file.path;
     if (normalizedDocType === 'ATM' || normalizedDocType === 'CALC_SHEET') {
@@ -819,6 +856,16 @@ export class ProductsService {
       });
     } catch (auditErr) {
       console.warn('Could not write audit trail for document upload:', auditErr);
+    }
+
+    if (approvedAtmEditReqId) {
+      await prisma.atmEditRequest.update({
+        where: { id: approvedAtmEditReqId },
+        data: {
+          status: 'COMPLETED',
+          completedAt: new Date(),
+        },
+      });
     }
 
     return newDocument;

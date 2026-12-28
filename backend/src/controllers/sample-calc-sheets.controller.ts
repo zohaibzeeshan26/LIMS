@@ -40,6 +40,10 @@ export class SampleCalcSheetsController {
         `attachment; filename="${encodeURIComponent(fileInfo.fileName)}"`
       );
       res.setHeader('Content-Length', fileInfo.fileSize);
+      if (fileInfo.buffer) {
+        res.send(fileInfo.buffer);
+        return;
+      }
       const stream = fs.createReadStream(fileInfo.filePath);
       stream.on('error', next);
       stream.pipe(res);
