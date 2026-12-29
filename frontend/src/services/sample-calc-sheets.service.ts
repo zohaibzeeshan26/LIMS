@@ -167,4 +167,22 @@ export const sampleCalcSheetsService = {
       `/sample-calc-sheets/sample/${sampleId}/approve`,
       {}
     ),
+
+  uploadSampleCoa: (sampleId: string, formData: FormData) =>
+    api.upload<{
+      id: string;
+      sampleCode?: string;
+      coaFileName: string;
+      coaMimeType?: string;
+      coaUploadedAt?: string;
+      coaUploadedByName?: string;
+    }>(`/sample-calc-sheets/sample/${sampleId}/coa`, formData),
+
+  getSampleCoaFileUrl: (sampleId: string, download: boolean = false) => {
+    const token = getStoredToken();
+    const qs = new URLSearchParams();
+    if (download) qs.set('download', 'true');
+    if (token) qs.set('token', token);
+    return `${API_BASE}/sample-calc-sheets/sample/${sampleId}/coa?${qs.toString()}`;
+  },
 };

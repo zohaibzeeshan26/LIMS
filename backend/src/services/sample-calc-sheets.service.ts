@@ -638,6 +638,69 @@ export class SampleCalcSheetsService {
 
     return { updatedCount: sheetsRes.count, approvedByName };
   }
+
+  async uploadSampleCoa(sampleId: string, file: Express.Multer.File, user: any) {
+    if (!file) throw new AppError('COA file is required.', 400);
+    const sample = await prisma.sample.findUnique({ where: { id: sampleId } });
+    if (!sample) throw new AppError('Sample not found', 404);
+    this.assertLabScope(user, sample.laboratoryType);
+
+    const coaDir = path.join(
+      getSampleExecutionDir(sample.createdAt, sample.laboratoryType, sample.sampleCode || sample.id),
+      'COA'
+    );
+    if (!fs.existsSync(coaDir)) {
+      fs.mkdirSync(coaDir, { recursive: true });
+    }
+    const ext = path.extname(file.originalname).toLowerCase() || '.pdf';
+    const safeName = `${Date.now()}_${sanitizeSegment(path.basename(file.originalname, ext), 'COA')}${ext}`;
+    const destPath = path.join(coaDir, safeName);
+    try {
+      fs.renameSync(file.path, destPath);
+    } catch {
+      fs.copyFileSync(file.path, destPath);
+      try {
+        fs.unlinkSync(file.path);
+      } catch {}
+    }
+
+    const uploaderName = cleanDisplayName(user?.fullName, user?.username || 'QC Analyst');
+    return prisma.sample.update({
+      where: { id: sample.id },
+      data: {
+        coaFileName: file.originalname,
+        coaFilePath: destPath,
+        coaMimeType: file.mimetype || 'application/pdf',
+        coaUploadedAt: new Date(),
+        coaUploadedByName: uploaderName,
+      },
+      select: {
+        id: true,
+        sampleCode: true,
+        coaFileName: true,
+        coaMimeType: true,
+        coaUploadedAt: true,
+        coaUploadedByName: true,
+      },
+    });
+  }
+
+  async getSampleCoaFile(sampleId: string, user: any) {
+    const sample = await prisma.sample.findUnique({ where: { id: sampleId } });
+    if (!sample) throw new AppError('Sample not found', 404);
+    this.assertLabScope(user, sample.laboratoryType);
+
+    if (!sample.coaFilePath || !fs.existsSync(sample.coaFilePath)) {
+      throw new AppError('No COA file has been uploaded for this sample yet.', 404);
+    }
+    const stat = fs.statSync(sample.coaFilePath);
+    return {
+      filePath: sample.coaFilePath,
+      fileName: sample.coaFileName || path.basename(sample.coaFilePath),
+      mimeType: sample.coaMimeType || 'application/pdf',
+      fileSize: stat.size,
+    };
+  }
 }
 
 export const sampleCalcSheetsService = new SampleCalcSheetsService();

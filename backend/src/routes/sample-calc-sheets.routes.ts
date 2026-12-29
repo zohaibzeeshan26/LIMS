@@ -74,5 +74,18 @@ router.post(
   (req, res, next) => sampleCalcSheetsController.approveSample(req, res, next)
 );
 
+router.post(
+  '/sample/:sampleId/coa',
+  requireAnyPermission('testing.execute', 'testing.edit', 'testing.view', 'coa.release', 'samples.view'),
+  uploadPdfMiddleware.single('file'),
+  (req, res, next) => sampleCalcSheetsController.uploadSampleCoa(req, res, next)
+);
+
+router.get(
+  '/sample/:sampleId/coa',
+  requireAnyPermission('testing.view', 'testing.execute', 'testing.verify', 'coa.view', 'samples.view'),
+  (req, res, next) => sampleCalcSheetsController.getSampleCoaFile(req, res, next)
+);
+
 export default router;
 

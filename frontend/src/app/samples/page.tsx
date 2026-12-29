@@ -870,7 +870,7 @@ function SamplesPageInner() {
                 {activeSection === 'all'
                   ? `${activeLab.name} — All Samples`
                   : activeSection === 'semi-base'
-                    ? `${activeLab.name} — API`
+                    ? `${activeLab.name} — Semi Basics`
                     : `${activeLab.name} — Formulation`}
               </h1>
             </div>
@@ -1016,12 +1016,12 @@ function SamplesPageInner() {
             },
             {
               key: 'semi-base' as const,
-              label: 'API',
+              label: 'Semi Basics',
               icon: Layers,
               count: semiBaseCount,
-              countTitle: `${semiBaseCount.toLocaleString('en-US')} Total API Samples`,
+              countTitle: `${semiBaseCount.toLocaleString('en-US')} Total Semi Basics Samples`,
               urgentCount: semiBaseUrgentSamples.length,
-              urgentTitle: `${semiBaseUrgentSamples.length.toLocaleString('en-US')} Total Urgent API Samples`,
+              urgentTitle: `${semiBaseUrgentSamples.length.toLocaleString('en-US')} Total Urgent Semi Basics Samples`,
               inactiveBadgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
             },
             {
@@ -1301,8 +1301,8 @@ function SamplesPageInner() {
             <div className="flex items-center gap-2 flex-wrap">
               <span className="font-bold text-xs text-slate-800">
                 {isAllLabs
-                  ? `All Sampling Records — ${activeSection === 'all' ? 'All' : activeSection === 'semi-base' ? 'API' : 'Formulation'}`
-                  : `${activeLab.name} — ${activeSection === 'all' ? 'All Samples' : activeSection === 'semi-base' ? 'API' : 'Formulation'}`}
+                  ? `All Sampling Records — ${activeSection === 'all' ? 'All' : activeSection === 'semi-base' ? 'Semi Basics' : 'Formulation'}`
+                  : `${activeLab.name} — ${activeSection === 'all' ? 'All Samples' : activeSection === 'semi-base' ? 'Semi Basics' : 'Formulation'}`}
               </span>
               <span className="text-[11px] text-slate-500 font-medium">
                 ({meta.total} {meta.total === 1 ? 'record' : 'records'})

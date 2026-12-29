@@ -233,6 +233,11 @@ model Sample {
   specification    String?
   productId              String?         @map("product_id")
   masterCatalogProductId String?         @map("master_catalog_product_id")
+  coaFileName            String?         @map("coa_file_name")
+  coaFilePath            String?         @map("coa_file_path")
+  coaMimeType            String?         @map("coa_mime_type")
+  coaUploadedAt          DateTime?       @map("coa_uploaded_at")
+  coaUploadedByName      String?         @map("coa_uploaded_by_name")
   createdAt              DateTime        @default(now())
   updatedAt              DateTime        @updatedAt
 

@@ -35,6 +35,7 @@ import {
   Play,
   Loader2,
   FileText,
+  FileCheck2,
   Download,
   Eye,
   RotateCcw,
@@ -387,6 +388,11 @@ function TestingPageContent() {
   const [isLabDocsModalOpen, setIsLabDocsModalOpen] = useState(false);
   const [calcSampleId, setCalcSampleId] = useState<string | null>(null);
   const [workspaceSampleId, setWorkspaceSampleId] = useState<string | null>(null);
+  const [coaModalSample, setCoaModalSample] = useState<any | null>(null);
+  const [coaFile, setCoaFile] = useState<File | null>(null);
+  const [isUploadingCoa, setIsUploadingCoa] = useState(false);
+  const [coaFeedback, setCoaFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [coaCacheKey, setCoaCacheKey] = useState(0);
   const [atmModal, setAtmModal] = useState<{
     sampleCode: string;
     productName: string;
@@ -1211,6 +1217,17 @@ function TestingPageContent() {
 
                           <button
                             type="button"
+                            disabled={atmLoadingId === sample.id}
+                            onClick={() => handleOpenViewAtm(sample)}
+                            className="h-7 px-2 rounded-lg text-[10px] font-bold border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-800 inline-flex items-center gap-1 transition-colors cursor-pointer shadow-2xs disabled:opacity-50"
+                            title="View Linked Master ATM PDF (Read-Only)"
+                          >
+                            <FileText className="h-3 w-3 text-teal-600" />
+                            <span>{atmLoadingId === sample.id ? 'Loading...' : 'ATM'}</span>
+                          </button>
+
+                          <button
+                            type="button"
                             onClick={() => setWorkspaceSampleId(sample.id)}
                             className="h-7 px-2 rounded-lg text-[10px] font-bold border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 inline-flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
                             title="Open Linked Calculation Sheet Workbook"
@@ -1223,13 +1240,25 @@ function TestingPageContent() {
 
                           <button
                             type="button"
-                            disabled={atmLoadingId === sample.id}
-                            onClick={() => handleOpenViewAtm(sample)}
-                            className="h-7 px-2 rounded-lg text-[10px] font-bold border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-800 inline-flex items-center gap-1 transition-colors cursor-pointer shadow-2xs disabled:opacity-50"
-                            title="View Linked Master ATM PDF (Read-Only)"
+                            onClick={() => {
+                              setCoaModalSample(sample);
+                              setCoaFile(null);
+                              setCoaFeedback(null);
+                            }}
+                            className={cn(
+                              'h-7 px-2 rounded-lg text-[10px] font-bold border inline-flex items-center gap-1 transition-colors cursor-pointer shadow-2xs',
+                              (sample as any).coaFileName
+                                ? 'border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-800'
+                                : 'border-blue-300 bg-blue-50 hover:bg-blue-100 text-blue-800'
+                            )}
+                            title={
+                              (sample as any).coaFileName
+                                ? `COA Uploaded: ${(sample as any).coaFileName}`
+                                : 'Upload / View COA File'
+                            }
                           >
-                            <FileText className="h-3 w-3 text-teal-600" />
-                            <span>{atmLoadingId === sample.id ? 'Loading...' : 'View ATM'}</span>
+                            <FileCheck2 className="h-3 w-3" />
+                            <span>{(sample as any).coaFileName ? 'COA ✓' : 'COA'}</span>
                           </button>
                         </div>
                       </td>
@@ -1340,6 +1369,19 @@ function TestingPageContent() {
                     size="sm"
                     variant="outline"
                     onClick={() => {
+                      const target = detailSample;
+                      setDetailSample(null);
+                      handleOpenViewAtm(target);
+                    }}
+                    className="h-7 px-2.5 text-[11px] border-teal-300 bg-teal-50 text-teal-800 hover:bg-teal-100 font-semibold cursor-pointer"
+                  >
+                    <FileText className="h-3.5 w-3.5 mr-1 text-teal-600" />
+                    <span>ATM</span>
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
                       const id = detailSample.id;
                       setDetailSample(null);
                       setWorkspaceSampleId(id);
@@ -1355,12 +1397,14 @@ function TestingPageContent() {
                     onClick={() => {
                       const target = detailSample;
                       setDetailSample(null);
-                      handleOpenViewAtm(target);
+                      setCoaModalSample(target);
+                      setCoaFile(null);
+                      setCoaFeedback(null);
                     }}
-                    className="h-7 px-2.5 text-[11px] border-teal-300 bg-teal-50 text-teal-800 hover:bg-teal-100 font-semibold cursor-pointer"
+                    className="h-7 px-2.5 text-[11px] border-indigo-300 bg-indigo-50 text-indigo-800 hover:bg-indigo-100 font-semibold cursor-pointer"
                   >
-                    <FileText className="h-3.5 w-3.5 mr-1 text-teal-600" />
-                    <span>View ATM</span>
+                    <FileCheck2 className="h-3.5 w-3.5 mr-1 text-indigo-600" />
+                    <span>{(detailSample as any).coaFileName ? 'COA ✓' : 'COA'}</span>
                   </Button>
                 </div>
               </div>
@@ -1670,6 +1714,138 @@ function TestingPageContent() {
           </div>
         );
       })()}
+      {/* Sample COA Upload & Preview Modal */}
+      {coaModalSample && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+          <div className="w-full max-w-4xl max-h-[88vh] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
+            <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between gap-3 shrink-0">
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold truncate flex items-center gap-2">
+                  <FileCheck2 className="w-4 h-4 text-indigo-400" />
+                  <span>
+                    COA File — {coaModalSample.sampleCode || coaModalSample.accessionNo} (
+                    {coaModalSample.nomenclature || coaModalSample.materialName})
+                  </span>
+                </h3>
+                {coaModalSample.coaFileName && (
+                  <p className="text-[11px] text-slate-300 truncate mt-0.5">
+                    Uploaded: {coaModalSample.coaFileName}
+                    {coaModalSample.coaUploadedByName ? ` • By ${coaModalSample.coaUploadedByName}` : ''}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setCoaModalSample(null)}
+                className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white cursor-pointer"
+                aria-label="Close COA Modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3 overflow-y-auto flex-1">
+              {coaFeedback && (
+                <div
+                  className={cn(
+                    'px-3 py-2 rounded-xl border text-xs font-semibold',
+                    coaFeedback.type === 'success'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      : 'bg-rose-50 border-rose-200 text-rose-800'
+                  )}
+                >
+                  {coaFeedback.text}
+                </div>
+              )}
+
+              {/* Upload / Replace Form */}
+              <div className="p-3.5 rounded-xl border border-indigo-200 bg-indigo-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex-1 min-w-0">
+                  <label className="block text-xs font-bold text-slate-800 mb-1">
+                    {coaModalSample.coaFileName ? 'Replace / Upload New COA File' : 'Upload COA File (PDF, Word, Excel, Image)'}
+                  </label>
+                  <input
+                    type="file"
+                    accept=".pdf,.doc,.docx,.xls,.xlsx,image/*"
+                    onChange={(e) => setCoaFile(e.target.files?.[0] || null)}
+                    className="w-full text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-700 cursor-pointer"
+                  />
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {coaModalSample.coaFileName && (
+                    <a
+                      href={sampleCalcSheetsService.getSampleCoaFileUrl(coaModalSample.id, true)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold"
+                    >
+                      <span>Download COA</span>
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    disabled={!coaFile || isUploadingCoa}
+                    onClick={async () => {
+                      if (!coaFile) return;
+                      setIsUploadingCoa(true);
+                      setCoaFeedback(null);
+                      try {
+                        const fd = new FormData();
+                        fd.append('file', coaFile);
+                        const res = await sampleCalcSheetsService.uploadSampleCoa(coaModalSample.id, fd);
+                        setCoaModalSample((prev: any) =>
+                          prev
+                            ? {
+                                ...prev,
+                                coaFileName: res.coaFileName,
+                                coaMimeType: res.coaMimeType,
+                                coaUploadedAt: res.coaUploadedAt,
+                                coaUploadedByName: res.coaUploadedByName,
+                              }
+                            : prev
+                        );
+                        setCoaFile(null);
+                        setCoaCacheKey((k) => k + 1);
+                        setCoaFeedback({
+                          type: 'success',
+                          text: `COA file "${res.coaFileName}" uploaded and saved successfully.`,
+                        });
+                        await refetch();
+                      } catch (err: any) {
+                        setCoaFeedback({
+                          type: 'error',
+                          text: err?.message || 'Failed to upload COA file.',
+                        });
+                      } finally {
+                        setIsUploadingCoa(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    <span>{isUploadingCoa ? 'Uploading...' : 'Upload COA'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Inline Preview for Uploaded COA */}
+              {coaModalSample.coaFileName ? (
+                <div className="w-full h-[55vh] rounded-xl border border-slate-200 overflow-hidden bg-slate-100">
+                  <iframe
+                    key={`${coaModalSample.id}-${coaCacheKey}`}
+                    src={sampleCalcSheetsService.getSampleCoaFileUrl(coaModalSample.id, false)}
+                    className="w-full h-full border-0 bg-white"
+                    title={coaModalSample.coaFileName}
+                  />
+                </div>
+              ) : (
+                <div className="py-10 text-center text-xs text-slate-500 border border-dashed border-slate-200 rounded-xl bg-slate-50">
+                  No COA file uploaded yet for this sample. Select a file above and click <strong>Upload COA</strong>.
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
     </RoleRouteGuard>
   );
