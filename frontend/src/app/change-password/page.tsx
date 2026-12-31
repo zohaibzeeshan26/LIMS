@@ -14,6 +14,31 @@ export default function ChangePasswordPage() {
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const isSuperAdmin = String(user?.role || '').trim().toUpperCase() === 'SUPER_ADMIN';
+
+  if (user && !isSuperAdmin) {
+    const target = getRoleDashboardPath(user as any);
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
+        <div className="max-w-md w-full bg-white rounded-2xl border border-rose-200 shadow-lg p-6 text-center space-y-3">
+          <div className="w-12 h-12 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
+            <AlertCircle className="w-6 h-6" />
+          </div>
+          <h1 className="text-base font-bold text-slate-900">Access Restricted</h1>
+          <p className="text-xs text-slate-600">
+            Password change access is restricted exclusively to <strong>Super Admin</strong>. Please contact your Super Admin for password assistance.
+          </p>
+          <a
+            href={target === '/change-password' ? '/portal' : target}
+            className="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold"
+          >
+            Return to Dashboard
+          </a>
+        </div>
+      </div>
+    );
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newPassword || newPassword.length < 4) {

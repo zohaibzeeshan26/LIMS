@@ -169,18 +169,12 @@ export const sampleFormSchema = z
       .refine((v) => parseDateDDMMYYYY(v) !== null, 'Enter a valid date (dd/mm/yyyy)'),
     submittedBy: z.string().trim().min(1, 'Submitted By is required'),
     batchSize: z
-      .string()
+      .string({ required_error: 'Batch Size is required' })
       .trim()
-      .optional()
+      .min(1, 'Batch Size is required')
       .refine(
-        (val) => {
-          if (!val) return true;
-          const cleaned = val.replace(/,/g, '');
-          if (!/^\d+(?:\.\d+)?$/.test(cleaned)) return false;
-          const num = Number(cleaned);
-          return !isNaN(num) && num > 0;
-        },
-        'Batch Size must be a positive number'
+        (val) => /^[a-zA-Z0-9 ]+$/.test(val),
+        'Batch Size can only contain letters, numbers, and spaces (no commas or special characters)'
       ),
     receivedBy: z.string().trim().min(1, 'Received By is required'),
     samplingLocation: z.string().optional(),
@@ -450,6 +444,7 @@ export function NewSampleModal({
     handleSubmit,
     watch,
     setValue,
+    setError,
     reset,
     trigger,
     clearErrors,
@@ -860,6 +855,14 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
   const handleFormValid = (data: SampleFormValues) => {
     setSubmitError(null);
     setToastMessage(null);
+    if (productMode === 'MANUAL' && !/^[a-zA-Z ]+$/.test(data.nomenclature.trim())) {
+      setError('nomenclature', {
+        type: 'manual',
+        message: 'Material / Bulk Name can only contain alphabetic characters and spaces (no numbers or symbols)',
+      });
+      scrollToFirstError({ nomenclature: { type: 'manual' } as any }, '#new-sample-form-modal');
+      return;
+    }
     void refetchNextId();
     setPendingConfirmationData(data);
     setIsConfirmModalOpen(true); // Guaranteed: Confirmation modal NEVER opens if validation fails
@@ -923,6 +926,7 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
       accessionNo: nextIdData?.accessionNo || undefined,
       sampleQty: Number(data.sampleQty),
       unit: finalUnit.trim(),
+      batchSize: batchSizeText,
       batchId: data.batchId || undefined,
       lotNumber: data.lotNumber.trim(),
       mfgDate: toISODateString(data.mfgDate.trim()),
@@ -1357,29 +1361,42 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
                     </div>
 
                     {productMode === 'MANUAL' ? (
-                      <div className="space-y-2">
-                        <input
-                          type="text"
-                          id="nomenclature"
-                          autoComplete="off"
-                          placeholder=""
-                          {...register('nomenclature')}
-                          className={cn(
-                            'w-full px-3 py-2 text-xs rounded-lg border outline-none font-medium transition-all',
-                            errors.nomenclature
-                              ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20 text-slate-900'
-                              : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 bg-white text-slate-900'
-                          )}
-                        />
-                        <input
-                          type="text"
-                          autoComplete="off"
-                          value={selectedENumber}
-                          onChange={(e) => setSelectedENumber(e.target.value)}
-                          placeholder=""
-                          className="w-full px-3 py-1.5 text-[11px] font-mono rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:border-navy-900 outline-none text-slate-800"
-                        />
-                      </div>
+                      (() => {
+                        const { onChange: rhfNomenclatureOnChange, ...nomenclatureRest } = register('nomenclature');
+                        return (
+                          <input
+                            type="text"
+                            id="nomenclature"
+                            autoComplete="off"
+                            placeholder=""
+                            {...nomenclatureRest}
+                            onKeyDown={(e) => {
+                              if (
+                                e.key.length === 1 &&
+                                !e.ctrlKey &&
+                                !e.metaKey &&
+                                !e.altKey &&
+                                !/^[a-zA-Z ]$/.test(e.key)
+                              ) {
+                                e.preventDefault();
+                              }
+                            }}
+                            onChange={(e) => {
+                              const sanitized = e.target.value.replace(/[^a-zA-Z ]/g, '');
+                              if (sanitized !== e.target.value) {
+                                e.target.value = sanitized;
+                              }
+                              rhfNomenclatureOnChange(e);
+                            }}
+                            className={cn(
+                              'w-full px-3 py-2 text-xs rounded-lg border outline-none font-medium transition-all',
+                              errors.nomenclature
+                                ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20 text-slate-900'
+                                : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 bg-white text-slate-900'
+                            )}
+                          />
+                        );
+                      })()
                     ) : (
                       <div className="relative">
                         <input
@@ -1522,21 +1539,44 @@ View Details: ${origin}/samples?sampleId=${encodeURIComponent(activeSampleCode)}
 
                   <div id="batchSize-container">
                     <label className="block text-xs font-bold text-slate-800 mb-1">
-                      Batch Size
+                      Batch Size <span className="text-red-500">*</span>
                     </label>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      id="batchSize"
-                      autoComplete="off"
-                      {...register('batchSize')}
-                      className={cn(
-                        'w-full min-w-0 px-2.5 py-2 text-xs font-mono rounded-lg border outline-none transition-all',
-                        errors.batchSize
-                          ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20 text-slate-900'
-                          : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 bg-white text-slate-800'
-                      )}
-                    />
+                    {(() => {
+                      const { onChange: rhfBatchSizeOnChange, ...batchSizeRest } = register('batchSize');
+                      return (
+                        <input
+                          type="text"
+                          inputMode="text"
+                          id="batchSize"
+                          autoComplete="off"
+                          {...batchSizeRest}
+                          onKeyDown={(e) => {
+                            if (
+                              e.key.length === 1 &&
+                              !e.ctrlKey &&
+                              !e.metaKey &&
+                              !e.altKey &&
+                              !/^[a-zA-Z0-9 ]$/.test(e.key)
+                            ) {
+                              e.preventDefault();
+                            }
+                          }}
+                          onChange={(e) => {
+                            const sanitized = e.target.value.replace(/[^a-zA-Z0-9 ]/g, '');
+                            if (sanitized !== e.target.value) {
+                              e.target.value = sanitized;
+                            }
+                            rhfBatchSizeOnChange(e);
+                          }}
+                          className={cn(
+                            'w-full min-w-0 px-2.5 py-2 text-xs font-mono rounded-lg border outline-none transition-all',
+                            errors.batchSize
+                              ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 bg-red-50/20 text-slate-900'
+                              : 'border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 bg-white text-slate-800'
+                          )}
+                        />
+                      );
+                    })()}
                     {errors.batchSize && (
                       <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1 font-medium">
                         <AlertCircle className="h-3 w-3 shrink-0" />

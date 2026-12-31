@@ -1271,17 +1271,19 @@ export function SuperAdminDashboard({ dateFilter = 'ALL', onSelectDateFilter }: 
                                 Lab
                               </button>
 
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setPasswordModalUser(u);
-                                  setNewPassword('');
-                                }}
-                                className="px-2 py-1 rounded-lg text-[10px] font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition-colors cursor-pointer"
-                                title="Reset Password"
-                              >
-                                Password
-                              </button>
+                              {String(user?.role || '').trim().toUpperCase() === 'SUPER_ADMIN' && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setPasswordModalUser(u);
+                                    setNewPassword('');
+                                  }}
+                                  className="px-2 py-1 rounded-lg text-[10px] font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition-colors cursor-pointer"
+                                  title="Reset Password"
+                                >
+                                  Password
+                                </button>
+                              )}
 
                               <button
                                 type="button"

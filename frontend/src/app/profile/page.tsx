@@ -82,13 +82,15 @@ export default function ProfilePage() {
             <LayoutDashboard className="h-3.5 w-3.5" />
             <span>Dashboard</span>
           </Link>
-          <Link
-            href="/change-password"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/25 text-xs font-semibold transition-colors"
-          >
-            <KeyRound className="h-3.5 w-3.5" />
-            <span>Change Password</span>
-          </Link>
+          {String(user?.role || '').trim().toUpperCase() === 'SUPER_ADMIN' && (
+            <Link
+              href="/change-password"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/25 text-xs font-semibold transition-colors"
+            >
+              <KeyRound className="h-3.5 w-3.5" />
+              <span>Change Password</span>
+            </Link>
+          )}
         </div>
       </div>
 

@@ -464,6 +464,10 @@ export class UsersService {
     }
 
     if (data.password && data.password.trim().length > 0) {
+      const actorRoleStr = String(actor?.role || '').trim().toUpperCase();
+      if (actorRoleStr !== 'SUPER_ADMIN') {
+        throw new AppError('Access denied: Only Super Admin can change or reset user passwords.', 403);
+      }
       if (data.password.trim().length < 4) {
         throw new AppError('Password must be at least 4 characters long', 400);
       }

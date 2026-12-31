@@ -968,18 +968,20 @@ export default function UserManagementPage() {
                           </div>
                         ) : (
                           <div className="flex items-center justify-end gap-1.5">
-                            {/* Reset Password Button */}
-                            <button
-                              onClick={() => {
-                                setResetPasswordUser(u);
-                                setNewPasswordVal('lab123');
-                                setResetPasswordError(null);
-                              }}
-                              className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-amber-50 hover:border-amber-300 text-slate-600 hover:text-amber-700 transition-colors shadow-2xs cursor-pointer"
-                              title="Reset Password for this user"
-                            >
-                              <KeyRound className="h-3.5 w-3.5" />
-                            </button>
+                            {/* Reset Password Button (Super Admin Only) */}
+                            {String(currentUser?.role || '').trim().toUpperCase() === 'SUPER_ADMIN' && (
+                              <button
+                                onClick={() => {
+                                  setResetPasswordUser(u);
+                                  setNewPasswordVal('lab123');
+                                  setResetPasswordError(null);
+                                }}
+                                className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-amber-50 hover:border-amber-300 text-slate-600 hover:text-amber-700 transition-colors shadow-2xs cursor-pointer"
+                                title="Reset Password for this user"
+                              >
+                                <KeyRound className="h-3.5 w-3.5" />
+                              </button>
+                            )}
 
                             {/* View Button */}
                             <button
@@ -1982,19 +1984,21 @@ export default function UserManagementPage() {
                 />
               </div>
 
-              {/* Reset Password */}
-              <div className="sm:col-span-2 p-3.5 rounded-xl border border-slate-200 bg-slate-50/60">
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Reset Password <span className="text-[10px] text-slate-400 font-normal">(Leave empty to keep existing password unchanged)</span>
-                </label>
-                <input
-                  type="password"
-                  value={editForm.password || ''}
-                  onChange={(e) => setEditForm({ ...editForm, password: e.target.value })}
-                  placeholder="Enter new password (optional)"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium focus:outline-hidden focus:border-blue-500 bg-white"
-                />
-              </div>
+              {/* Reset Password (Super Admin Only) */}
+              {String(currentUser?.role || '').trim().toUpperCase() === 'SUPER_ADMIN' && (
+                <div className="sm:col-span-2 p-3.5 rounded-xl border border-slate-200 bg-slate-50/60">
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    Reset Password <span className="text-[10px] text-slate-400 font-normal">(Leave empty to keep existing password unchanged)</span>
+                  </label>
+                  <input
+                    type="password"
+                    value={editForm.password || ''}
+                    onChange={(e) => setEditForm({ ...editForm, password: e.target.value })}
+                    placeholder="Enter new password (optional)"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium focus:outline-hidden focus:border-blue-500 bg-white"
+                  />
+                </div>
+              )}
             </div>
 
             {/* Checkbox Options */}

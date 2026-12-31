@@ -176,7 +176,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<Role, string[]> = {
   TESTING_ANALYST: ['samples.view', 'tasks.view', 'testing.view', 'testing.execute', 'testing.edit'],
   QC_ANALYST: ['samples.view', 'tasks.view', 'testing.view', 'testing.execute', 'testing.edit', 'documents.view'],
   DATA_ENTRY_OPERATOR: ['documents.view', 'documents.create_product', 'documents.upload'],
-  LAB_TECHNICIAN: ['samples.view', 'samples.create', 'samples.edit', 'instruments.view', 'instruments.create'],
+  LAB_TECHNICIAN: ['samples.view', 'samples.create'],
   DOCUMENTATION_MANAGER: [
     'documents.view',
     'documents.create_product',

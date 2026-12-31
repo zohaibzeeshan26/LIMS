@@ -171,6 +171,48 @@ export type SemiBaseStage = SemiBasicsStage;
 export type FormulationStage = typeof FORMULATION_STAGES[number];
 export type LabSection = 'semi-base' | 'formulation';
 
+export function getRoutineEscalationInfo(sample: {
+  priority?: string | null;
+  status?: string | null;
+  samplingDate?: string | Date | null;
+  createdAt?: string | Date | null;
+}) {
+  const status = String(sample?.status || '').toUpperCase();
+  if (['APPROVED', 'REJECTED', 'ARCHIVED'].includes(status)) {
+    return { isEscalatedRoutine: false, daysElapsed: 0, daysRemaining: 5, label: '' };
+  }
+  const prio = String(sample?.priority || '').toUpperCase();
+  if (prio !== 'ROUTINE') {
+    return { isEscalatedRoutine: false, daysElapsed: 0, daysRemaining: 0, label: '' };
+  }
+  const rawDate = sample?.samplingDate || sample?.createdAt;
+  if (!rawDate) {
+    return { isEscalatedRoutine: false, daysElapsed: 0, daysRemaining: 5, label: '' };
+  }
+  const regMs = new Date(rawDate).getTime();
+  if (isNaN(regMs)) {
+    return { isEscalatedRoutine: false, daysElapsed: 0, daysRemaining: 5, label: '' };
+  }
+  const daysElapsed = Math.floor((Date.now() - regMs) / (24 * 60 * 60 * 1000));
+  if (daysElapsed < 2) {
+    return { isEscalatedRoutine: false, daysElapsed, daysRemaining: Math.max(0, 5 - daysElapsed), label: '' };
+  }
+  const daysRemaining = Math.max(0, 5 - daysElapsed);
+  const label =
+    daysRemaining === 0
+      ? 'SLA Due Today (5-Day)'
+      : `${daysRemaining} ${daysRemaining === 1 ? 'Day' : 'Days'} Left (5-Day SLA)`;
+  return { isEscalatedRoutine: true, daysElapsed, daysRemaining, label };
+}
+
+export function isSamplePriorityAlert(sample: any): boolean {
+  const status = String(sample?.status || '').toUpperCase();
+  if (['APPROVED', 'REJECTED', 'ARCHIVED'].includes(status)) return false;
+  const prio = String(sample?.priority || '').toUpperCase();
+  if (prio === 'STAT' || prio === 'URGENT') return true;
+  return getRoutineEscalationInfo(sample).isEscalatedRoutine;
+}
+
 export function getSampleSection(sample: {
   sampleCode?: string | null;
   sampleId?: string | null;

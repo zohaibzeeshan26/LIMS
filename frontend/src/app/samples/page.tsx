@@ -9,7 +9,7 @@ import { hasPermission } from '@/lib/rbac';
 import { useAuth } from '@/context/AuthContext';
 import { samplingService, SamplingFilters } from '@/services/sampling.service';
 import { useDebounce } from '@/hooks/useDebounce';
-import { Sample, SampleType, Priority, SampleStatus, SAMPLE_STAGES, SEMI_BASE_STAGES, FORMULATION_STAGES, LabSection, getSampleSection, getUserLabAccess } from '@/types/lims';
+import { Sample, SampleType, Priority, SampleStatus, SAMPLE_STAGES, SEMI_BASE_STAGES, FORMULATION_STAGES, LabSection, getSampleSection, getUserLabAccess, isSamplePriorityAlert, getRoutineEscalationInfo } from '@/types/lims';
 import { StatusBadge, Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
@@ -577,10 +577,7 @@ function SamplesPageInner() {
       : (urgentAlertsResponse as any).data || [];
     return list.filter(
       (s: Sample) =>
-        (s.priority === 'STAT' || s.priority === 'URGENT') &&
-        s.status !== 'APPROVED' &&
-        s.status !== 'REJECTED' &&
-        s.status !== 'ARCHIVED' &&
+        isSamplePriorityAlert(s) &&
         isSampleInLab(s, activeLab.key)
     );
   }, [urgentAlertsResponse, activeLab.key]);
@@ -1470,7 +1467,8 @@ function SamplesPageInner() {
                   /* State D: Clean Essential Data Rows (Full details open inside View modal) */
                   samplesList.map((sample) => {
                     const batchLotText = sample.lotNumber || sample.batch?.batchNumber || '—';
-                    const isUrgent = sample.priority === 'URGENT' || sample.priority === 'STAT';
+                    const routineEsc = getRoutineEscalationInfo(sample);
+                    const isUrgent = sample.priority === 'URGENT' || sample.priority === 'STAT' || routineEsc.isEscalatedRoutine;
 
                     return (
                       <tr
@@ -1497,11 +1495,15 @@ function SamplesPageInner() {
                         <td className="py-2 px-2.5 font-mono font-bold text-teal-800 whitespace-nowrap">
                           <div className="inline-flex items-center gap-1.5 flex-nowrap">
                             <span>{sample.sampleCode}</span>
-                            {(sample.priority === 'URGENT' || sample.priority === 'STAT') && (
+                            {(sample.priority === 'URGENT' || sample.priority === 'STAT') ? (
                               <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 leading-none shrink-0">
                                 Urgent
                               </span>
-                            )}
+                            ) : routineEsc.isEscalatedRoutine ? (
+                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 leading-none shrink-0" title={routineEsc.label}>
+                                {routineEsc.daysRemaining === 0 ? 'Due Today' : `${routineEsc.daysRemaining}d Left`}
+                              </span>
+                            ) : null}
                           </div>
                         </td>
 

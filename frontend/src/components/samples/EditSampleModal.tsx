@@ -212,7 +212,23 @@ export function EditSampleModal({ isOpen, onClose, sample }: EditSampleModalProp
             type="text"
             required
             value={formData.nomenclature}
-            onChange={(e) => setFormData({ ...formData, nomenclature: e.target.value })}
+            onKeyDown={(e) => {
+              if (
+                String((sample as any).productCategory || '').toUpperCase() === 'MANUAL' &&
+                e.key.length === 1 &&
+                !e.ctrlKey &&
+                !e.metaKey &&
+                !e.altKey &&
+                !/^[a-zA-Z ]$/.test(e.key)
+              ) {
+                e.preventDefault();
+              }
+            }}
+            onChange={(e) => {
+              const isManual = String((sample as any).productCategory || '').toUpperCase() === 'MANUAL';
+              const nextVal = isManual ? e.target.value.replace(/[^a-zA-Z ]/g, '') : e.target.value;
+              setFormData({ ...formData, nomenclature: nextVal });
+            }}
             className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:border-navy-900 focus:ring-1 focus:ring-navy-900 outline-none"
           />
         </div>

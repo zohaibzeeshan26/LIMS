@@ -17,6 +17,7 @@ import {
   FlaskConical,
 } from 'lucide-react';
 import { SystemClock } from './SystemClock';
+import { getRoutineEscalationInfo, isSamplePriorityAlert } from '@/types/lims';
 
 interface NavbarProps {
   onToggleSidebar?: () => void;
@@ -157,13 +158,7 @@ function NavbarInner({ onToggleSidebar }: NavbarProps) {
     const list: Sample[] = Array.isArray(urgentSamplesRes)
       ? urgentSamplesRes
       : (urgentSamplesRes as any).data || [];
-    return list.filter(
-      (s: Sample) =>
-        (s.priority === 'STAT' || s.priority === 'URGENT') &&
-        s.status !== 'APPROVED' &&
-        s.status !== 'REJECTED' &&
-        s.status !== 'ARCHIVED'
-    );
+    return list.filter((s: Sample) => isSamplePriorityAlert(s));
   }, [urgentSamplesRes]);
 
   // Parse and filter non-admin actions (staff below admin) PLUS Critical & Urgent sample notices
@@ -229,22 +224,36 @@ function NavbarInner({ onToggleSidebar }: NavbarProps) {
       });
     }
 
-    // 1. Real-time active Urgent samples (dispatched to Analyst and Admin)
+    // 1. Real-time active Urgent & Escalated 5-Day samples (dispatched to all roles)
     activeUrgentSamples.forEach((sample) => {
       const sampleIdKey = `urgent-${sample.id}`;
       const code = sample.sampleCode || sample.sampleId || 'SMP';
       const name = sample.nomenclature || sample.materialName || 'Product';
       const lot = sample.lotNumber || sample.batchLotNumber || 'N/A';
-      list.push({
-        id: sampleIdKey,
-        title: `⚡ URGENT TESTING (1 Hr - 2 Days)`,
-        description: `Sample ${code}: ${name} (Batch: ${lot}) requires expedited analytical testing.`,
-        timestamp: 'Active SLA',
-        type: 'urgent',
-        read: readAlertIds.includes(sampleIdKey),
-        link: `/samples?sampleId=${sample.id}`,
-        actionBadge: '1 Hr - 2 Days',
-      });
+      const esc = getRoutineEscalationInfo(sample);
+      if (esc.isEscalatedRoutine) {
+        list.push({
+          id: sampleIdKey,
+          title: `⏰ 5-DAY SLA ALERT (${esc.label})`,
+          description: `Sample ${code}: ${name} (Batch: ${lot}) — ${esc.daysElapsed} days passed, ${esc.daysRemaining} day(s) left. Please work on this sample.`,
+          timestamp: `${esc.daysRemaining}d Left`,
+          type: 'warning',
+          read: readAlertIds.includes(sampleIdKey),
+          link: `/samples?sampleId=${sample.id}`,
+          actionBadge: `${esc.daysRemaining}d Left`,
+        });
+      } else {
+        list.push({
+          id: sampleIdKey,
+          title: `⚡ URGENT TESTING (1 Hr - 2 Days)`,
+          description: `Sample ${code}: ${name} (Batch: ${lot}) requires expedited analytical testing.`,
+          timestamp: 'Active SLA',
+          type: 'urgent',
+          read: readAlertIds.includes(sampleIdKey),
+          link: `/samples?sampleId=${sample.id}`,
+          actionBadge: '1 Hr - 2 Days',
+        });
+      }
     });
 
     // 2. Audit Trail Events (urgent priority alerts for all, non-admin actions for Admin)

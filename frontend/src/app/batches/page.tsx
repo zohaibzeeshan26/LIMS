@@ -661,8 +661,19 @@ export default function BatchesPage() {
               <input
                 type="text"
                 value={batchSize}
-                onChange={(e) => setBatchSize(e.target.value)}
-                placeholder="e.g. 500,000 Tablets"
+                onKeyDown={(e) => {
+                  if (
+                    e.key.length === 1 &&
+                    !e.ctrlKey &&
+                    !e.metaKey &&
+                    !e.altKey &&
+                    !/^[a-zA-Z0-9 ]$/.test(e.key)
+                  ) {
+                    e.preventDefault();
+                  }
+                }}
+                onChange={(e) => setBatchSize(e.target.value.replace(/[^a-zA-Z0-9 ]/g, ''))}
+                placeholder="e.g. 500000 Tablets"
                 className="w-full px-3 py-2 rounded-lg border border-slate-200 focus:ring-1 focus:ring-primary-500 outline-none"
                 required
               />

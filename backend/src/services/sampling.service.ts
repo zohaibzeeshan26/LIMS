@@ -385,10 +385,35 @@ export class SamplingService {
 
     // 3. Priority Filter
     if (query.priority) {
-      if (typeof query.priority === 'string' && query.priority.includes(',')) {
-        where.priority = { in: query.priority.split(',').map((p: string) => p.trim()).filter(Boolean) };
-      } else {
-        where.priority = query.priority;
+      const priorities =
+        typeof query.priority === 'string' && query.priority.includes(',')
+          ? query.priority.split(',').map((p: string) => p.trim().toUpperCase()).filter(Boolean)
+          : [String(query.priority).trim().toUpperCase()];
+
+      if (priorities.includes('URGENT') && !priorities.includes('ROUTINE')) {
+        const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+        const prioOrCond = [
+          { priority: { in: priorities } },
+          {
+            priority: 'ROUTINE',
+            OR: [
+              { samplingDate: { lte: twoDaysAgo } },
+              { createdAt: { lte: twoDaysAgo } },
+            ],
+          },
+        ];
+        if (where.AND) {
+          where.AND.push({ OR: prioOrCond });
+        } else if (where.OR) {
+          where.AND = [{ OR: where.OR }, { OR: prioOrCond }];
+          delete where.OR;
+        } else {
+          where.OR = prioOrCond;
+        }
+      } else if (priorities.length > 1) {
+        where.priority = { in: priorities };
+      } else if (priorities.length === 1) {
+        where.priority = priorities[0];
       }
     }
 
@@ -862,6 +887,49 @@ export class SamplingService {
     const qty = createDto.sampleQty ? parseFloat(createDto.sampleQty) : 1;
     const unitStr = createDto.unit || 'units';
     const productSearchName = (createDto.nomenclature || createDto.materialName || '').trim();
+    if (!productSearchName) {
+      throw new AppError('Material / Bulk Name is required.', 400);
+    }
+    const requestedProductCategory = String(createDto.productCategory || '').trim().toUpperCase();
+    if (requestedProductCategory === 'MANUAL' && !/^[a-zA-Z ]+$/.test(productSearchName)) {
+      throw new AppError(
+        'Material / Bulk Name in Manual mode can only contain alphabetic characters and spaces (no numbers or special characters).',
+        400
+      );
+    }
+
+    const rawBatchSize = (
+      createDto.batchSize ||
+      /\[Batch Size:\s*([^\]]+)\]/i.exec(String(createDto.remarks || ''))?.[1] ||
+      ''
+    ).trim();
+    if (!rawBatchSize) {
+      throw new AppError('Batch Size is required.', 400);
+    }
+    if (!/^[a-zA-Z0-9 ]+$/.test(rawBatchSize)) {
+      throw new AppError(
+        'Batch Size can only contain letters, numbers, and spaces (no commas or special characters).',
+        400
+      );
+    }
+    if (!createDto.lotNumber || String(createDto.lotNumber).trim().length < 3) {
+      throw new AppError('Batch No. / Lot No. is required (minimum 3 characters).', 400);
+    }
+    if (!createDto.sampleQty || isNaN(Number(createDto.sampleQty)) || Number(createDto.sampleQty) <= 0) {
+      throw new AppError('Qty. of Sample must be a positive number.', 400);
+    }
+    if (!createDto.unit || !String(createDto.unit).trim()) {
+      throw new AppError('Quantity Unit is required.', 400);
+    }
+    if (!mfgDate || isNaN(mfgDate.getTime())) {
+      throw new AppError('Valid Manufacturing Date is required.', 400);
+    }
+    if (!expDate || isNaN(expDate.getTime())) {
+      throw new AppError('Valid Expiry Date is required.', 400);
+    }
+    if (!createDto.submittedBy || !String(createDto.submittedBy).trim()) {
+      throw new AppError('Submitted By is required.', 400);
+    }
     const masterCatalogProductId = createDto.masterCatalogProductId
       ? String(createDto.masterCatalogProductId).trim()
       : null;

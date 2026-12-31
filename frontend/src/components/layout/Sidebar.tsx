@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
-import { getUserLabAccess } from '@/types/lims';
+import { getUserLabAccess, isSamplePriorityAlert } from '@/types/lims';
 import { samplingService } from '@/services/sampling.service';
 import { productService } from '@/services/product.service';
 import { cn, formatCompactCount } from '@/lib/utils';
@@ -128,13 +128,7 @@ function SidebarInner({ isOpen, onOpen, onClose }: SidebarProps) {
       ? expeditedSamplesData
       : (expeditedSamplesData as any)?.data || [];
 
-    const urgentList = list.filter(
-      (s: any) =>
-        (s.priority === 'STAT' || s.priority === 'URGENT') &&
-        s.status !== 'APPROVED' &&
-        s.status !== 'REJECTED' &&
-        s.status !== 'ARCHIVED'
-    );
+    const urgentList = list.filter((s: any) => isSamplePriorityAlert(s));
 
     // Sort: STAT (Immediate 24h) first, then URGENT (2d), then latest date
     urgentList.sort((a: any, b: any) => {
