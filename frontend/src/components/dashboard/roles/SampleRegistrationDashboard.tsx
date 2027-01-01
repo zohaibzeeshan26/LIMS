@@ -30,7 +30,7 @@ import { NewSampleModal } from '@/components/samples/NewSampleModal';
 import { formatDateTime, getSampleIsoDate, matchesDateRangeFilter } from '@/lib/date';
 import { MonthYearSearchPicker } from '@/components/dashboard/MonthYearSearchPicker';
 import { cn } from '@/lib/utils';
-import { Sample } from '@/types/lims';
+import { Sample, getUserLabAccess, getRoutineEscalationInfo } from '@/types/lims';
 import { Modal } from '@/components/ui/Modal';
 
 export function SampleRegistrationDashboard() {
@@ -525,12 +525,19 @@ export function SampleRegistrationDashboard() {
                     s.status === 'LOGGED' ||
                     s.status === 'PENDING_SUPERVISOR_ASSIGNMENT';
 
+                  const routineEsc = getRoutineEscalationInfo(s);
+
                   return (
-                    <tr key={s.id} className="hover:bg-teal-50/30 transition-colors">
+                    <tr key={s.id} className={cn('transition-colors', routineEsc.isEscalatedRoutine ? 'bg-amber-50/35 hover:bg-amber-50/70' : 'hover:bg-teal-50/30')}>
                       <td className="py-3 px-3.5">
-                        <div className="font-mono font-bold text-teal-950 flex items-center gap-1.5">
+                        <div className="font-mono font-bold text-teal-950 flex items-center gap-1.5 flex-wrap">
                           <QrCode className="w-3.5 h-3.5 text-teal-600 shrink-0" />
                           <span>{s.sampleCode}</span>
+                          {routineEsc.isEscalatedRoutine && (
+                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 leading-none shrink-0" title={routineEsc.label}>
+                              {routineEsc.daysRemaining === 0 ? 'Due Today' : `${routineEsc.daysRemaining}d Left`}
+                            </span>
+                          )}
                         </div>
                         <div className="text-[10px] text-slate-400 font-mono">{s.accessionNo}</div>
                       </td>

@@ -172,7 +172,9 @@ export function ProductFolderViewerModal({
     user?.role === 'QC_ANALYST' ||
     user?.role === 'ANALYST' ||
     user?.role === 'TESTING_ANALYST';
-  const isEffectiveReadOnly = readOnly || isAnalyst;
+  const normRole = String(user?.role || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
+  const isUploaderRole = normRole === 'SUPER_ADMIN' || normRole === 'DOCUMENTATION_MANAGER';
+  const isEffectiveReadOnly = readOnly || isAnalyst || !isUploaderRole;
 
   const [activeViewingDoc, setActiveViewingDoc] = useState<ProductDocument | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);

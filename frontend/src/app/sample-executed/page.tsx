@@ -83,7 +83,7 @@ function SampleExecutedContent() {
         page,
         limit: LIMIT,
       }),
-    refetchInterval: 8000,
+    refetchInterval: 30000,
   });
 
   const executions = data?.data || [];
@@ -97,7 +97,7 @@ function SampleExecutedContent() {
         search: debouncedSearch || undefined,
         limit: 25,
       }),
-    refetchInterval: 8000,
+    refetchInterval: 30000,
   });
   const excelQueueSamples = excelQueueData?.data || [];
 

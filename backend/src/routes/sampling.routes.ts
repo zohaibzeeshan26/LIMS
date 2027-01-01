@@ -13,7 +13,7 @@ router.post('/', requirePermission('samples.create'), (req, res, next) =>
 
 router.get(
   '/',
-  requireAnyPermission('samples.view', 'tasks.view', 'testing.view', 'dashboard.view', 'activity.view', 'priority_notice.view'),
+  requireAnyPermission('samples.view', 'tasks.view', 'testing.view', 'dashboard.view', 'activity.view', 'priority_notice.view', 'documents.view'),
   (req, res, next) => samplingController.findAll(req, res, next)
 );
 router.get(

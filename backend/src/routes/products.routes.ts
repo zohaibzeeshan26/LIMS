@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { productsController, uploadPdfMiddleware } from '../controllers/products.controller';
 import { authenticateToken } from '../middlewares/auth.middleware';
-import { requirePermission, requireAnyPermission } from '../middlewares/roles.middleware';
+import { requirePermission, requireAnyPermission, requireRoles } from '../middlewares/roles.middleware';
+import { Role } from '@prisma/client';
 
 const router = Router();
 
@@ -17,15 +18,17 @@ router.get('/search', requirePermission('documents.view'), productsController.se
 
 router.post(
   '/bulk-upload',
+  requireRoles(Role.SUPER_ADMIN, Role.DOCUMENTATION_MANAGER),
   requirePermission('documents.upload'),
   uploadPdfMiddleware.array('files', 50),
   (req, res, next) => productsController.bulkUploadDocuments(req, res, next)
 );
 
-router.post('/', requirePermission('documents.create_product'), productsController.createProduct);
+router.post('/', requireRoles(Role.SUPER_ADMIN, Role.DOCUMENTATION_MANAGER), requirePermission('documents.create_product'), productsController.createProduct);
 
 router.post(
   '/upload',
+  requireRoles(Role.SUPER_ADMIN, Role.DOCUMENTATION_MANAGER),
   requirePermission('documents.upload'),
   uploadPdfMiddleware.single('file'),
   productsController.uploadDocument
@@ -39,6 +42,7 @@ router.get('/:id/current-document', requirePermission('documents.view'), product
 
 router.post(
   '/:id/documents',
+  requireRoles(Role.SUPER_ADMIN, Role.DOCUMENTATION_MANAGER),
   requirePermission('documents.upload'),
   uploadPdfMiddleware.single('file'),
   productsController.uploadDocument
@@ -46,6 +50,7 @@ router.post(
 
 router.post(
   '/:id/calc-sheets/bulk',
+  requireRoles(Role.SUPER_ADMIN, Role.DOCUMENTATION_MANAGER),
   requirePermission('documents.upload'),
   uploadPdfMiddleware.array('files', 50),
   (req, res, next) => productsController.bulkUploadCalcSheets(req, res, next)

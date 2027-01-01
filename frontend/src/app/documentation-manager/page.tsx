@@ -59,9 +59,11 @@ function DocumentationManagerContent() {
   const activeTab: 'master-files' | 'approvals' =
     rawTab === 'approvals' ? 'approvals' : 'master-files';
 
+  const normalizedRole = String(user?.role || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
   const canApproveDeletion = hasPermission(user, 'documents.approve_deletion');
   const canUploadDocs =
-    hasPermission(user, 'documents.upload') || hasPermission(user, 'documents.create_product');
+    (normalizedRole === 'SUPER_ADMIN' || normalizedRole === 'DOCUMENTATION_MANAGER') &&
+    (hasPermission(user, 'documents.upload') || hasPermission(user, 'documents.create_product'));
   const userLabAccess = getUserLabAccess(user);
   const isLabRestricted = userLabAccess !== 'ALL';
 

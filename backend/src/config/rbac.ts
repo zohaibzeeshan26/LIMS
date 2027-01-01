@@ -144,7 +144,9 @@ const OPERATIONAL_ALL_PERMISSIONS = ALL_PERMISSION_KEYS.filter(
  */
 export const ROLE_DEFAULT_PERMISSIONS: Record<Role, string[]> = {
   SUPER_ADMIN: [...ALL_PERMISSION_KEYS],
-  ADMIN: ALL_PERMISSION_KEYS.filter((k) => k !== 'documents.approve_deletion'),
+  ADMIN: ALL_PERMISSION_KEYS.filter(
+    (k) => k !== 'documents.approve_deletion' && k !== 'documents.upload' && k !== 'documents.create_product'
+  ),
   HOD: [
     'dashboard.view',
     'lab_operations.view',
@@ -175,7 +177,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<Role, string[]> = {
   ANALYST: ['samples.view', 'tasks.view', 'testing.view', 'testing.execute', 'testing.edit'],
   TESTING_ANALYST: ['samples.view', 'tasks.view', 'testing.view', 'testing.execute', 'testing.edit'],
   QC_ANALYST: ['samples.view', 'tasks.view', 'testing.view', 'testing.execute', 'testing.edit', 'documents.view'],
-  DATA_ENTRY_OPERATOR: ['documents.view', 'documents.create_product', 'documents.upload'],
+  DATA_ENTRY_OPERATOR: ['documents.view'],
   LAB_TECHNICIAN: ['samples.view', 'samples.create'],
   DOCUMENTATION_MANAGER: [
     'documents.view',

@@ -78,6 +78,13 @@ export function InchargeDashboard() {
 
           <div className="flex items-center gap-2 flex-wrap">
             <Link
+              href="/sample-executed"
+              className="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-md inline-flex items-center gap-1.5 transition-all"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>Sample Executed</span>
+            </Link>
+            <Link
               href="/tasks"
               className="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-md inline-flex items-center gap-1.5 transition-all"
             >

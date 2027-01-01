@@ -560,6 +560,14 @@ export class ProductsService {
       throw new AppError('Document file is required', 400);
     }
 
+    const actorRole = String(data.user?.role || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
+    if (actorRole !== 'SUPER_ADMIN' && actorRole !== 'DOCUMENTATION_MANAGER') {
+      throw new AppError(
+        'Access denied: Only Documentation Manager (Asim) and Super Admin (Zohaib Zeeshan) are authorized to upload documents.',
+        403
+      );
+    }
+
     const targetLab = data.laboratory?.trim().toUpperCase() || 'GENERAL';
     const targetLabName =
       data.labName?.trim() ||

@@ -451,6 +451,13 @@ export function DeputyManagerDashboard({
               <span>Lab Operations</span>
             </Link>
             <Link
+              href="/sample-executed"
+              className="px-3.5 py-2 rounded-xl text-xs font-bold border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 shadow-2xs inline-flex items-center gap-1.5 transition-all cursor-pointer"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5 text-amber-600" />
+              <span>Sample Executed</span>
+            </Link>
+            <Link
               href="/tasks"
               className="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white shadow-xs inline-flex items-center gap-1.5 transition-all cursor-pointer"
             >

@@ -8,7 +8,7 @@ import { samplingService } from '@/services/sampling.service';
 import { userService } from '@/services/user.service';
 import { Modal } from '@/components/ui/Modal';
 import { cn } from '@/lib/utils';
-import { getSampleSection, getUserLabAccess } from '@/types/lims';
+import { getSampleSection, getUserLabAccess, getRoutineEscalationInfo } from '@/types/lims';
 import { hasPermission } from '@/lib/rbac';
 import { formatDateTime } from '@/lib/date';
 import { AnalystUserOption, isAnalystRole } from '@/lib/analysts';
@@ -1157,14 +1157,22 @@ function TaskAssignmentPageInner() {
                       receivedBy: receivedText,
                     };
 
+                    const routineEsc = matchedSample ? getRoutineEscalationInfo(matchedSample) : { isEscalatedRoutine: false, daysRemaining: 0, label: '' };
+                    const isRowUrgent = t.priority === 'URGENT' || matchedSample?.priority === 'URGENT' || matchedSample?.priority === 'STAT' || routineEsc.isEscalatedRoutine;
+
                     return (
                       <tr
                         key={t.id}
                         onClick={() => setActiveTaskDetails(enrichedTask)}
-                        className="odd:bg-white even:bg-slate-100/55 hover:bg-blue-50/60 transition-colors cursor-pointer group"
+                        className={cn(
+                          'transition-colors cursor-pointer group',
+                          isRowUrgent
+                            ? 'bg-amber-50/30 hover:bg-amber-50/65'
+                            : 'odd:bg-white even:bg-slate-100/55 hover:bg-blue-50/60'
+                        )}
                       >
                         {/* 1. Task ID */}
-                        <td className="py-2 px-2.5 whitespace-nowrap">
+                        <td className={cn('py-2 px-2.5 whitespace-nowrap border-l-4', isRowUrgent ? 'border-l-amber-400' : 'border-l-transparent')}>
                           <span className="font-mono font-bold text-blue-700">{t.taskCode}</span>
                         </td>
 
@@ -1173,6 +1181,11 @@ function TaskAssignmentPageInner() {
                           <div className="inline-flex items-center gap-1.5">
                             <span>{sampleIdCode}</span>
                             <span className="text-[10px] text-slate-400 font-normal">({aNo})</span>
+                            {routineEsc.isEscalatedRoutine && (
+                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 leading-none shrink-0" title={routineEsc.label}>
+                                {routineEsc.daysRemaining === 0 ? 'Due Today' : `${routineEsc.daysRemaining}d Left`}
+                              </span>
+                            )}
                           </div>
                         </td>
 

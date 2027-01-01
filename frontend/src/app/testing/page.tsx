@@ -8,7 +8,7 @@ import { api } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { samplingService, SamplingFilters } from '@/services/sampling.service';
 import { useDebounce } from '@/hooks/useDebounce';
-import { Sample, SampleStatus, Priority, getSampleSection, Product, ProductDocument } from '@/types/lims';
+import { Sample, SampleStatus, Priority, getSampleSection, Product, ProductDocument, getRoutineEscalationInfo } from '@/types/lims';
 import { StatusBadge, Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
@@ -1139,14 +1139,31 @@ function TestingPageContent() {
                     ['SUBMITTED', 'CHECKED', 'APPROVED'].includes(s.status)
                   ).length;
 
+                  const routineEsc = getRoutineEscalationInfo(sample);
+                  const isRowUrgent =
+                    sample.priority === 'URGENT' ||
+                    sample.priority === 'STAT' ||
+                    matchingStoredTask?.priority === 'URGENT' ||
+                    routineEsc.isEscalatedRoutine;
+
                   return (
                     <tr
                       key={sample.id}
                       onClick={() => setDetailSample(sample)}
-                      className="odd:bg-white even:bg-slate-100/55 hover:bg-blue-50/60 transition-colors cursor-pointer group"
+                      className={cn(
+                        'transition-colors cursor-pointer group',
+                        isRowUrgent
+                          ? 'bg-amber-50/30 hover:bg-amber-50/65'
+                          : 'odd:bg-white even:bg-slate-100/55 hover:bg-blue-50/60'
+                      )}
                     >
                       {/* 1. A. No. */}
-                      <td className="py-2 px-2.5 font-mono font-bold text-navy-950 group-hover:text-blue-700 text-xs whitespace-nowrap">
+                      <td
+                        className={cn(
+                          'py-2 px-2.5 font-mono font-bold text-navy-950 group-hover:text-blue-700 text-xs whitespace-nowrap border-l-4',
+                          isRowUrgent ? 'border-l-amber-400' : 'border-l-transparent'
+                        )}
+                      >
                         {sample.accessionNo || 'A-0001'}
                       </td>
 
@@ -1154,11 +1171,15 @@ function TestingPageContent() {
                       <td className="py-2 px-2.5 font-mono font-bold text-teal-800 whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
                           <span>{sample.sampleCode}</span>
-                          {(sample.priority === 'URGENT' || sample.priority === 'STAT' || matchingStoredTask?.priority === 'URGENT') && (
+                          {(sample.priority === 'URGENT' || sample.priority === 'STAT' || matchingStoredTask?.priority === 'URGENT') ? (
                             <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 leading-none shrink-0">
                               Urgent
                             </span>
-                          )}
+                          ) : routineEsc.isEscalatedRoutine ? (
+                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 leading-none shrink-0" title={routineEsc.label}>
+                              {routineEsc.daysRemaining === 0 ? 'Due Today' : `${routineEsc.daysRemaining}d Left`}
+                            </span>
+                          ) : null}
                         </div>
                       </td>
 

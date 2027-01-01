@@ -29,7 +29,6 @@ import {
   FileCheck2,
   Activity,
   Clock,
-  BookOpen,
   ChevronDown,
 } from 'lucide-react';
 
@@ -260,22 +259,16 @@ function SidebarInner({ isOpen, onOpen, onClose }: SidebarProps) {
         requiredAny: ['testing.view', 'testing.execute', 'testing.edit', 'testing.verify'],
       },
       {
-        name: 'Sample Executed',
-        href: '/sample-executed',
-        icon: FileCheck2,
-        requiredAny: ['tasks.assign', 'testing.verify', 'batches.approve', 'batches.view'],
-      },
-      {
-        name: 'Reference Documents',
-        href: '/testing/documentation',
-        icon: BookOpen,
-        requiredAny: ['testing.view'],
-      },
-      {
         name: 'Quality Review & CoA',
         href: '/quality-review',
         icon: FileCheck2,
         requiredAny: ['batches.view', 'batches.create', 'batches.approve'],
+      },
+      {
+        name: 'Sample Executed',
+        href: '/sample-executed',
+        icon: FileCheck2,
+        requiredAny: ['tasks.assign', 'testing.verify', 'batches.approve', 'batches.view'],
       },
     ];
 
@@ -298,7 +291,7 @@ function SidebarInner({ isOpen, onOpen, onClose }: SidebarProps) {
       if (hasExplicit) {
         return true;
       }
-      if (userRole === 'QC_ANALYST') return item.href === '/testing' || item.href === '/testing/documentation';
+      if (userRole === 'QC_ANALYST') return item.href === '/testing';
       if (
         (userRole === 'ASSISTANT_MANAGER' ||
           userRole === 'SHIFT_INCHARGE' ||

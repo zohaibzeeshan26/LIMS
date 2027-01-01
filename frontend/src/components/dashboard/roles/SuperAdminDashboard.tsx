@@ -891,6 +891,27 @@ export function SuperAdminDashboard({ dateFilter = 'ALL', onSelectDateFilter }: 
               </Link>
 
               <Link
+                href="/sample-executed"
+                className="p-3 rounded-xl border border-slate-200 hover:border-amber-400 hover:bg-amber-50/40 transition-all flex flex-col justify-between group"
+              >
+                <div className="space-y-1">
+                  <div className="w-7 h-7 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center font-bold">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                  </div>
+                  <div className="font-bold text-xs text-slate-900 group-hover:text-amber-800">
+                    Sample Executed
+                  </div>
+                  <p className="text-[11px] text-slate-500 leading-tight line-clamp-2">
+                    Review analyst-submitted workbooks, Checked By &amp; HOD Approved sign-off
+                  </p>
+                </div>
+                <div className="pt-2 flex items-center justify-between text-[11px] font-semibold text-amber-600">
+                  <span>Open Module</span>
+                  <ExternalLink className="w-3 h-3" />
+                </div>
+              </Link>
+
+              <Link
                 href="/dashboard?tab=lab-operations"
                 className="p-3 rounded-xl border border-slate-200 hover:border-cyan-400 hover:bg-cyan-50/40 transition-all flex flex-col justify-between group"
               >

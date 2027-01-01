@@ -133,7 +133,9 @@ const OPERATIONAL_ALL = ALL_PERMISSION_KEYS.filter((k) => !PRIVILEGED_PERMISSION
 
 export const ROLE_DEFAULT_PERMISSIONS: Record<string, string[]> = {
   SUPER_ADMIN: [...ALL_PERMISSION_KEYS],
-  ADMIN: ALL_PERMISSION_KEYS.filter((k) => k !== 'documents.approve_deletion'),
+  ADMIN: ALL_PERMISSION_KEYS.filter(
+    (k) => k !== 'documents.approve_deletion' && k !== 'documents.upload' && k !== 'documents.create_product'
+  ),
   HOD: [
     'dashboard.view', 'lab_operations.view', 'activity.view', 'priority_notice.view',
     'samples.view', 'samples.create', 'samples.edit', 'tasks.view', 'testing.view', 'documents.view', 'documents.approve_deletion',
@@ -146,7 +148,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<string, string[]> = {
   ANALYST: ['samples.view', 'tasks.view', 'testing.view', 'testing.execute', 'testing.edit'],
   TESTING_ANALYST: ['samples.view', 'tasks.view', 'testing.view', 'testing.execute', 'testing.edit'],
   QC_ANALYST: ['samples.view', 'tasks.view', 'testing.view', 'testing.execute', 'testing.edit', 'documents.view'],
-  DATA_ENTRY_OPERATOR: ['documents.view', 'documents.create_product', 'documents.upload'],
+  DATA_ENTRY_OPERATOR: ['documents.view'],
   LAB_TECHNICIAN: ['samples.view', 'samples.create'],
   DOCUMENTATION_MANAGER: ['documents.view', 'documents.create_product', 'documents.upload', 'documents.delete'],
   USER: [],

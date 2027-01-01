@@ -164,6 +164,17 @@ export function PortalHubView() {
       arrowColor: 'text-slate-400 group-hover:text-[#16a34a]',
     },
     {
+      id: 'sample-executed',
+      title: 'Sample Executed',
+      description: 'Review analyst-submitted Excel & Word workbooks, perform Manager Check and HOD Final Approval.',
+      href: '/sample-executed',
+      icon: FileCheck2,
+      badgeText: 'Checked & Approved',
+      cardBg: 'bg-[#fffbeb] border-[#fde68a] hover:border-[#fbbf24] hover:shadow-md',
+      iconBg: 'bg-[#fef3c7] text-[#d97706]',
+      arrowColor: 'text-slate-400 group-hover:text-[#d97706]',
+    },
+    {
       id: 'users',
       title: 'User & Access Control',
       description: 'Manage LIMS user accounts, role permissions, lab assignments, and Quick 1-Click Login visibility.',
@@ -196,6 +207,7 @@ export function PortalHubView() {
       samples: ['samples.view', 'samples.create', 'samples.edit'],
       tasks: ['tasks.view', 'tasks.assign', 'tasks.edit'],
       testing: ['testing.view', 'testing.execute', 'testing.edit', 'testing.verify'],
+      'sample-executed': ['tasks.assign', 'testing.verify', 'batches.approve', 'batches.view'],
       'documentation-manager': [
         'documents.view',
         'documents.create_product',
