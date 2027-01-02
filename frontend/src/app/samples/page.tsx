@@ -625,8 +625,12 @@ function SamplesPageInner() {
       // 4. Live Sample ID / Accession No Search
       if (sampleIdSearch) {
         const q = sampleIdSearch.trim().toLowerCase();
-        const sid = (s.sampleCode || s.sampleId || s.accessionNo || s.recordNumber || '').toLowerCase();
-        if (!sid.includes(q)) return false;
+        const matchesId =
+          (s.sampleCode || '').toLowerCase().includes(q) ||
+          (s.sampleId || '').toLowerCase().includes(q) ||
+          (s.accessionNo || '').toLowerCase().includes(q) ||
+          (s.recordNumber || '').toLowerCase().includes(q);
+        if (!matchesId) return false;
       }
 
       // 5. Live Nomenclature Search

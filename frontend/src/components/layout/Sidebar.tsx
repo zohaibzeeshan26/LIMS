@@ -291,7 +291,9 @@ function SidebarInner({ isOpen, onOpen, onClose }: SidebarProps) {
       if (hasExplicit) {
         return true;
       }
-      if (userRole === 'QC_ANALYST') return item.href === '/testing';
+      if (userRole === 'QC_ANALYST' || userRole === 'ANALYST' || userRole === 'TESTING_ANALYST') {
+        return item.href === '/testing';
+      }
       if (
         (userRole === 'ASSISTANT_MANAGER' ||
           userRole === 'SHIFT_INCHARGE' ||

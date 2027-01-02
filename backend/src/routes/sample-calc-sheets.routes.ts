@@ -76,7 +76,7 @@ router.post(
 
 router.post(
   '/sample/:sampleId/coa',
-  requireAnyPermission('testing.execute', 'testing.edit', 'testing.view', 'coa.release', 'samples.view'),
+  requireRoles(Role.SUPER_ADMIN, Role.DOCUMENTATION_MANAGER),
   uploadPdfMiddleware.single('file'),
   (req, res, next) => sampleCalcSheetsController.uploadSampleCoa(req, res, next)
 );

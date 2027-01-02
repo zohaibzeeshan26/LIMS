@@ -156,6 +156,8 @@ export function AnalystDashboard() {
     const term = searchTerm.toLowerCase();
     return (
       (s.sampleCode || '').toLowerCase().includes(term) ||
+      (s.accessionNo || '').toLowerCase().includes(term) ||
+      (s.recordNumber || '').toLowerCase().includes(term) ||
       (s.nomenclature || s.materialName || '').toLowerCase().includes(term) ||
       (s.lotNumber || '').toLowerCase().includes(term)
     );

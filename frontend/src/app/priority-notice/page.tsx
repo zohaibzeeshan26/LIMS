@@ -171,6 +171,8 @@ export default function PriorityNoticePage() {
       return {
         uuid: s.id,
         id: s.sampleCode || s.sampleId || s.accessionNo || s.id,
+        accessionNo: s.accessionNo || '',
+        recordNumber: s.recordNumber || '',
         product: s.nomenclature || s.materialName || 'Pharmaceutical Sample',
         batchNumber: s.lotNumber || s.batchLotNumber || s.batch?.batchNumber || 'N/A',
         section: sectionKey === 'FORMULATION' ? 'Formulation' : 'Semi Basics',
@@ -214,8 +216,11 @@ export default function PriorityNoticePage() {
 
       // Search query
       if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const matchesId = s.id.toLowerCase().includes(q);
+        const q = searchQuery.trim().toLowerCase();
+        const matchesId =
+          s.id.toLowerCase().includes(q) ||
+          (s.accessionNo || '').toLowerCase().includes(q) ||
+          (s.recordNumber || '').toLowerCase().includes(q);
         const matchesProduct = s.product.toLowerCase().includes(q);
         const matchesBatch = s.batchNumber.toLowerCase().includes(q);
         const matchesLab = s.labName.toLowerCase().includes(q);

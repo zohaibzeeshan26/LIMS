@@ -1439,22 +1439,26 @@ export function ProductFolderViewerModal({
                     This Product Folder is Currently Empty
                   </h5>
                   <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-                    You can upload as many files as needed (STP methods, specs, calculations, validation reports, etc.). There is no limit.
+                    {isEffectiveReadOnly
+                      ? 'No documents have been uploaded for this product yet. Only Documentation Manager (Asim) or Super Admin can upload documents.'
+                      : 'You can upload as many files as needed (STP methods, specs, calculations, validation reports, etc.). There is no limit.'}
                   </p>
-                  <button
-                    onClick={() => {
-                      if (onOpenMainUploadForProduct) {
-                        onOpenMainUploadForProduct(product);
-                        return;
-                      }
-                      setActiveViewingDoc(null);
-                      setIsUploadingInModal(true);
-                    }}
-                    className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition-colors cursor-pointer"
-                  >
-                    <UploadCloud className="w-4 h-4" />
-                    <span>Upload First Document</span>
-                  </button>
+                  {!isEffectiveReadOnly && (
+                    <button
+                      onClick={() => {
+                        if (onOpenMainUploadForProduct) {
+                          onOpenMainUploadForProduct(product);
+                          return;
+                        }
+                        setActiveViewingDoc(null);
+                        setIsUploadingInModal(true);
+                      }}
+                      className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition-colors cursor-pointer"
+                    >
+                      <UploadCloud className="w-4 h-4" />
+                      <span>Upload First Document</span>
+                    </button>
+                  )}
                 </div>
                 )
               ) : (

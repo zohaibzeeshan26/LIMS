@@ -104,8 +104,9 @@ export class ProductsService {
 
     const versionWhereClause = {
       OR: [
-        { versionNumber: { equals: withVVersion, mode: 'insensitive' as const } },
-        { versionNumber: { equals: strippedVersion, mode: 'insensitive' as const } },
+        { versionNumber: { contains: trimmedSearch, mode: 'insensitive' as const } },
+        { versionNumber: { contains: withVVersion, mode: 'insensitive' as const } },
+        { versionNumber: { contains: strippedVersion, mode: 'insensitive' as const } },
         ...(numericVersionMatch !== null
           ? [{ AND: [{ versionNumber: null }, { version: numericVersionMatch }] }]
           : []),
@@ -116,15 +117,24 @@ export class ProductsService {
       if (searchBy === 'NAME') {
         andConditions.push({
           OR: [
-            { brandName: { equals: trimmedSearch, mode: 'insensitive' } },
-            { genericName: { equals: trimmedSearch, mode: 'insensitive' } },
-            { atmCode: { equals: trimmedSearch, mode: 'insensitive' } },
+            { brandName: { contains: trimmedSearch, mode: 'insensitive' } },
+            { genericName: { contains: trimmedSearch, mode: 'insensitive' } },
+            { atmCode: { contains: trimmedSearch, mode: 'insensitive' } },
+            {
+              documents: {
+                some: {
+                  OR: [
+                    { fileName: { contains: trimmedSearch, mode: 'insensitive' } },
+                  ],
+                },
+              },
+            },
           ],
         });
       } else if (searchBy === 'DOC_NUMBER') {
         andConditions.push({
           documents: {
-            some: { documentNumber: { equals: trimmedSearch, mode: 'insensitive' } },
+            some: { documentNumber: { contains: trimmedSearch, mode: 'insensitive' } },
           },
         });
       } else if (searchBy === 'VERSION') {
@@ -136,14 +146,15 @@ export class ProductsService {
       } else {
         andConditions.push({
           OR: [
-            { brandName: { equals: trimmedSearch, mode: 'insensitive' } },
-            { genericName: { equals: trimmedSearch, mode: 'insensitive' } },
-            { atmCode: { equals: trimmedSearch, mode: 'insensitive' } },
+            { brandName: { contains: trimmedSearch, mode: 'insensitive' } },
+            { genericName: { contains: trimmedSearch, mode: 'insensitive' } },
+            { atmCode: { contains: trimmedSearch, mode: 'insensitive' } },
             {
               documents: {
                 some: {
                   OR: [
-                    { documentNumber: { equals: trimmedSearch, mode: 'insensitive' } },
+                    { fileName: { contains: trimmedSearch, mode: 'insensitive' } },
+                    { documentNumber: { contains: trimmedSearch, mode: 'insensitive' } },
                     ...versionWhereClause.OR,
                   ],
                 },
@@ -313,13 +324,18 @@ export class ProductsService {
       if (trimmedSearch) {
         const docNum = (doc.documentNumber || '').trim().toLowerCase();
         const verNum = (doc.versionNumber || `v${doc.version || 1}.0`).trim().toLowerCase();
+        const fName = (doc.fileName || '').trim().toLowerCase();
         const termLower = trimmedSearch.toLowerCase();
-        const matchesDocNum = docNum === termLower;
+        const matchesDocNum = docNum.includes(termLower);
+        const matchesName = fName.includes(termLower);
         const matchesVer =
-          verNum === withVVersion.toLowerCase() || verNum === strippedVersion.toLowerCase();
-        if (searchBy === 'DOC_NUMBER') matchedBySearch = matchesDocNum;
+          verNum.includes(termLower) ||
+          verNum.includes(withVVersion.toLowerCase()) ||
+          verNum.includes(strippedVersion.toLowerCase());
+        if (searchBy === 'NAME') matchedBySearch = matchesName;
+        else if (searchBy === 'DOC_NUMBER') matchedBySearch = matchesDocNum;
         else if (searchBy === 'VERSION') matchedBySearch = matchesVer;
-        else if (searchBy === 'ALL') matchedBySearch = matchesDocNum || matchesVer;
+        else if (searchBy === 'ALL') matchedBySearch = matchesName || matchesDocNum || matchesVer;
       }
       const matchedByCategory = activeCategory
         ? (doc.category || '').trim().toLowerCase() === activeCategory.toLowerCase()

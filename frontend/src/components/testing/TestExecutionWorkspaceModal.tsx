@@ -634,15 +634,17 @@ export function TestExecutionWorkspaceModal({
                             )
                           ) : (
                             <>
-                              <button
-                                type="button"
-                                disabled={isUploadingSheetFile || isSaving || isSubmitting}
-                                onClick={() => sheetUploadInputRef.current?.click()}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
-                              >
-                                <UploadCloud className="w-3.5 h-3.5" />
-                                <span>{isUploadingSheetFile ? 'Uploading...' : 'Upload Filled Word / Excel'}</span>
-                              </button>
+                              {(upperRole === 'SUPER_ADMIN' || upperRole === 'DOCUMENTATION_MANAGER') && (
+                                <button
+                                  type="button"
+                                  disabled={isUploadingSheetFile || isSaving || isSubmitting}
+                                  onClick={() => sheetUploadInputRef.current?.click()}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                                >
+                                  <UploadCloud className="w-3.5 h-3.5" />
+                                  <span>{isUploadingSheetFile ? 'Uploading...' : 'Upload Filled Word / Excel'}</span>
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 disabled={isSaving || isSubmitting || isUploadingSheetFile}

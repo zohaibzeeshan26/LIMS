@@ -781,11 +781,12 @@ function TaskAssignmentPageInner() {
 
       const matchesSearch =
         searchTerm === '' ||
-        t.taskCode.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        t.sampleId.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        t.sampleName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        t.assignedAnalystName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        t.testProtocol.toLowerCase().includes(searchTerm.toLowerCase());
+        (t.taskCode || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (t.sampleId || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (t.accessionNo || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (t.sampleName || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (t.assignedAnalystName || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (t.testProtocol || '').toLowerCase().includes(searchTerm.toLowerCase());
 
       const matchesPriority = selectedPriority === 'ALL' || t.priority === selectedPriority;
       const matchesStatus = selectedStatus === 'ALL' || t.status === selectedStatus;

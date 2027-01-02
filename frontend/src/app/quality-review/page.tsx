@@ -165,11 +165,20 @@ export default function QualityReviewAndCoaPage() {
   const filteredBatches = useMemo(() => {
     return batches.filter((b) => {
       const q = searchQuery.toLowerCase().trim();
+      const matchesSample = Array.isArray(b.samples)
+        ? b.samples.some(
+            (s: any) =>
+              (s.accessionNo || '').toLowerCase().includes(q) ||
+              (s.sampleCode || '').toLowerCase().includes(q) ||
+              (s.recordNumber || '').toLowerCase().includes(q)
+          )
+        : false;
       const matchesSearch =
         !q ||
         b.batchNumber?.toLowerCase().includes(q) ||
         b.drugProduct?.toLowerCase().includes(q) ||
-        b.dosageForm?.toLowerCase().includes(q);
+        b.dosageForm?.toLowerCase().includes(q) ||
+        matchesSample;
 
       const matchesStatus =
         statusFilter === 'ALL' ||
@@ -185,12 +194,21 @@ export default function QualityReviewAndCoaPage() {
   const filteredCoas = useMemo(() => {
     return coas.filter((c) => {
       const q = searchQuery.toLowerCase().trim();
+      const matchesSample = Array.isArray(c.batch?.samples)
+        ? c.batch.samples.some(
+            (s: any) =>
+              (s.accessionNo || '').toLowerCase().includes(q) ||
+              (s.sampleCode || '').toLowerCase().includes(q) ||
+              (s.recordNumber || '').toLowerCase().includes(q)
+          )
+        : false;
       return (
         !q ||
         c.certificateNumber?.toLowerCase().includes(q) ||
         c.batch?.batchNumber?.toLowerCase().includes(q) ||
         c.batch?.drugProduct?.toLowerCase().includes(q) ||
-        c.authorizedBy?.fullName?.toLowerCase().includes(q)
+        c.authorizedBy?.fullName?.toLowerCase().includes(q) ||
+        matchesSample
       );
     });
   }, [coas, searchQuery]);
